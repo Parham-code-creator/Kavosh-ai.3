@@ -6,7 +6,6 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// ==================== چت Gemini ====================
 const GEMINI_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-4-hydrogen',
@@ -19,9 +18,7 @@ app.post('/api/groq', async (req, res) => {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return res.status(500).json({
-        error: { message: 'GEMINI_API_KEY is not set on the server' }
-      });
+      return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
     }
 
     const messages = req.body.messages || [];
@@ -47,7 +44,6 @@ app.post('/api/groq', async (req, res) => {
     };
 
     let lastError = null;
-
     for (const model of GEMINI_MODELS) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -57,21 +53,16 @@ app.post('/api/groq', async (req, res) => {
           body: JSON.stringify(body)
         });
         const data = await response.json();
-
         if (response.ok) {
           const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
           if (text) {
-            return res.json({
-              choices: [{ message: { role: 'assistant', content: text } }]
-            });
+            return res.json({ choices: [{ message: { role: 'assistant', content: text } }] });
           }
           lastError = { message: `Empty response from ${model}` };
           continue;
         }
-
         const errMsg = data.error?.message || JSON.stringify(data);
         lastError = { message: errMsg };
-
         if (
           errMsg.includes('high demand') ||
           errMsg.includes('RESOURCE_EXHAUSTED') ||
@@ -80,33 +71,26 @@ app.post('/api/groq', async (req, res) => {
           response.status === 429 ||
           response.status === 503
         ) continue;
-
         return res.status(response.status).json({ error: { message: errMsg } });
       } catch (e) {
         lastError = { message: e.message };
       }
     }
-
-    return res.status(503).json({
-      error: { message: lastError?.message || 'All Gemini models unavailable' }
-    });
+    return res.status(503).json({ error: { message: lastError?.message || 'All Gemini models unavailable' } });
   } catch (error) {
     res.status(500).json({ error: { message: error.message || 'Proxy error' } });
   }
 });
 
-// ==================== ساخت تصویر (Flux روی Hugging Face) ====================
 app.post('/api/image', async (req, res) => {
   try {
     const { prompt } = req.body;
-    if (!prompt) {
-      return res.status(400).json({ error: 'prompt is required' });
-    }
+    if (!prompt) return res.status(400).json({ error: 'prompt is required' });
 
     const token = process.env.HF_TOKEN;
     if (!token) {
       return res.status(500).json({
-        error: 'HF_TOKEN is not set. Add Hugging Face token in server environment.'
+        error: 'HF_TOKEN is not set. Add Hugging Face token in Environment variables.'
       });
     }
 
@@ -133,14 +117,13 @@ app.post('/api/image', async (req, res) => {
 
     const buffer = await response.arrayBuffer();
     const base64 = Buffer.from(buffer).toString('base64');
-    res.json({ url: `data:image/jpeg;base64,${base64}` });
+    return res.json({ url: `data:image/jpeg;base64,${base64}` });
   } catch (err) {
     console.error('Image Error:', err);
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
-// ==================== ایتا ====================
 app.post('/api/eitaa', async (req, res) => {
   try {
     const { token, chatId, text } = req.body;
