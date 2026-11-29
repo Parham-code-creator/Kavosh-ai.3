@@ -1486,7 +1486,7 @@
             const hasPersian = /[\u0600-\u06FF]/.test(text);
 
             try {
-                const promptRes = await fetch("https://kavosh-ai-3-bo3z.onrender.com/api/groq", {
+                const promptRes = await fetch("/api/groq", {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1520,7 +1520,7 @@
             currentAbortController = new AbortController();
 
             try {
-                const imgRes = await fetch("https://kavosh-ai-3-bo3z.onrender.com/api/image", {
+                const imgRes = await fetch("/api/image", {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -1567,16 +1567,14 @@
                 if (loadingEl) loadingEl.remove();
                 setProcessingState(false);
 
+                const realErr = (e && e.message) ? e.message : String(e);
                 container.innerHTML += `
                     <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                         <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
                         <div class="msg-ai p-4 rounded-2xl rounded-tl-md text-sm text-amber-200 max-w-[85%] border border-amber-500/30 space-y-2">
-                            <div>⚠️ ${currentLang === 'en' ? 'Image API is not configured on the server yet.' : 'API ساخت تصویر هنوز روی سرور تنظیم نشده است.'}</div>
-                            <div class="text-xs text-slate-400 leading-relaxed">
-                                ${currentLang === 'en' 
-                                    ? 'You need to add <code>/api/image</code> endpoint with a real model (Flux / Stability / SDXL).' 
-                                    : 'باید مسیر <code>/api/image</code> را در بک‌اند با یک مدل واقعی (Flux یا Stability) اضافه کنید.'}
-                            </div>
+                            <div>⚠️ ${currentLang === 'en' ? 'Image generation failed' : 'ساخت تصویر ناموفق بود'}</div>
+                            <div class="text-xs text-slate-400 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(realErr)}</div>
+                            <div class="text-[10px] text-slate-500">اگر نوشته HF_TOKEN یا 401/403 است، توکن هاگینگ‌فیس را در Environment سرور چک کنید.</div>
                         </div>
                     </div>`;
             }
@@ -1721,7 +1719,7 @@ Rules:
 - برای سلام و احوال‌پرسی ساده، بخش فرآیند لازم نیست.`;
 
             try {
-                const res = await fetch("https://kavosh-ai-3-bo3z.onrender.com/api/groq", {
+                const res = await fetch("/api/groq", {
                     method: 'POST',
                     headers: { 
                         'Content-Type': 'application/json'
@@ -2500,7 +2498,7 @@ Rules:
                 const cfg = JSON.parse(localStorage.getItem('kavosh_eitaa') || '{}');
                 if (!cfg.token || !cfg.chatId) return;
                 // از بک‌اند پروکسی استفاده می‌شود تا توکن لو نرود
-                await fetch('https://kavosh-ai-3-bo3z.onrender.com/api/eitaa', {
+                await fetch('/api/eitaa', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ token: cfg.token, chatId: cfg.chatId, text })
