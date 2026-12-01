@@ -729,6 +729,11 @@
             <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
+                <div class="flex gap-2">
+                    <input type="tel" id="login-phone" required placeholder="شماره موبایل (09xxxxxxxxx)" pattern="09[0-9]{9}" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                    <button type="button" id="btn-login-otp" onclick="sendLoginOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
+                </div>
+                <input type="text" id="login-otp" required maxlength="6" placeholder="کد تأیید پیامک" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                 <button type="submit" id="ui-login-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ورود به حساب</button>
             </form>
             <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4" style="display: none;">
@@ -2628,8 +2633,22 @@ Rules:
                 isNew: true,
                 createdAt: Date.now()
             };
+            // حداکثر ۳ حساب روی هر دستگاه
+            const deviceId = getOrCreateDeviceId();
+            let deviceAccounts = [];
+            try { deviceAccounts = JSON.parse(localStorage.getItem('kavosh_device_accounts') || '[]'); } catch(e) {}
+            if (deviceAccounts.length >= 3 && !deviceAccounts.includes(newUser.username)) {
+                showToast('روی این دستگاه حداکثر ۳ حساب می‌توان ساخت', 'error');
+                return;
+            }
+            newUser.sessions = [{ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 }];
             usersDB.push(newUser);
             localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+            if (!deviceAccounts.includes(newUser.username)) {
+                deviceAccounts.push(newUser.username);
+                localStorage.setItem('kavosh_device_accounts', JSON.stringify(deviceAccounts.slice(-3)));
+            }
+            syncUserToServer(newUser);
             currentUser = newUser;
             localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
             updateUIForUser(username, false, false);
@@ -3004,32 +3023,109 @@ Rules:
             }
         }
 
-        function handleLogin(e) {
+        async function sendLoginOtp() {
+            const phone = (document.getElementById('login-phone')?.value || '').trim();
+            if (!/^09[0-9]{9}$/.test(phone)) { showToast('شماره موبایل معتبر وارد کنید', 'error'); return; }
+            try {
+                const res = await fetch('/api/send-otp', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || 'ارسال ناموفق');
+                showToast('کد تأیید ارسال شد');
+            } catch (e) {
+                showToast(e.message || 'خطا در ارسال کد', 'error');
+            }
+        }
+
+        async function handleLogin(e) {
             e.preventDefault();
             const username = document.getElementById('login-username').value.trim();
             const password = document.getElementById('login-password').value;
+            const phone = (document.getElementById('login-phone')?.value || '').trim();
+            const otp = (document.getElementById('login-otp')?.value || '').trim();
+
+            if (!/^09[0-9]{9}$/.test(phone)) { showToast('شماره موبایل معتبر وارد کنید', 'error'); return; }
+            if (!otp) { showToast('کد تأیید را وارد کنید', 'error'); return; }
+
+            // تأیید OTP
+            try {
+                const res = await fetch('/api/verify-otp', {
+                    method: 'POST', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone, code: otp })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { showToast(data.error || 'کد تأیید نادرست است', 'error'); return; }
+            } catch (err) {
+                showToast('خطا در بررسی کد تأیید', 'error');
+                return;
+            }
+
+            // محدودیت ۳ نشست همزمان روی هر حساب
+            const deviceId = getOrCreateDeviceId();
+
             if (username === 'parham' && password === '13951395') {
-                currentUser = { username: 'parham', isAdmin: true };
+                currentUser = { username: 'parham', isAdmin: true, phone };
                 updateUIForUser('parham (مدیر کل)', true, false);
             } else if (username === 'radin' && password === '13951395') {
-                currentUser = { username: 'radin', isVice: true };
+                currentUser = { username: 'radin', isVice: true, phone };
                 updateUIForUser('radin (معاون)', false, true);
             } else {
+                // همگام کاربران از سرور
+                await pullUsersFromServer();
                 const user = usersDB.find(u => u.username === username && u.password === password);
                 if (!user) { showToast(currentLang === 'en' ? 'Invalid username or password.' : 'نام کاربری یا رمز عبور اشتباه است.', 'error'); return; }
+                if (user.phone && user.phone !== phone) {
+                    showToast('شماره موبایل با حساب مطابقت ندارد', 'error');
+                    return;
+                }
                 if (user.banUntil && Date.now() < user.banUntil) {
                     showToast(currentLang === 'en' ? 'Your account is banned.' : 'حساب کاربری شما تا تاریخ مشخصی مسدود است.', 'error');
                     return;
                 }
+                // حداکثر ۳ نفر/دستگاه همزمان روی یک حساب
+                user.sessions = Array.isArray(user.sessions) ? user.sessions : [];
+                user.sessions = user.sessions.filter(s => s.until > Date.now());
+                if (!user.sessions.find(s => s.deviceId === deviceId)) {
+                    if (user.sessions.length >= 3) {
+                        showToast('این حساب حداکثر توسط ۳ نفر/دستگاه همزمان قابل استفاده است', 'error');
+                        return;
+                    }
+                    user.sessions.push({ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+                }
+                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
+                syncUserToServer(user);
                 currentUser = user;
                 updateUIForUser(user.username, false, false);
             }
             localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
             updateQuotaUI();
-            loadUserChats();
+            await loadUserChats();
             newChat();
             closeAuthModal();
             showToast(currentLang === 'en' ? 'Logged in successfully.' : 'با موفقیت وارد شدید.');
+        }
+
+        function getOrCreateDeviceId() {
+            let id = localStorage.getItem('kavosh_device_id');
+            if (!id) {
+                id = 'dev_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+                localStorage.setItem('kavosh_device_id', id);
+            }
+            return id;
+        }
+
+        async function pullUsersFromServer() {
+            try {
+                const res = await fetch('/api/users-sync');
+                if (!res.ok) return;
+                const data = await res.json();
+                if (Array.isArray(data.users) && data.users.length) {
+                    usersDB = data.users;
+                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
+                }
+            } catch(e) {}
         }
 
         function updateUIForUser(username, isAdmin, isVice) {
