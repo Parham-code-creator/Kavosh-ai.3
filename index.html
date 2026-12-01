@@ -1601,15 +1601,35 @@ Rules:
                 if (loadingEl) loadingEl.remove();
                 setProcessingState(false);
 
-                if (!imgRes.ok) {
-                    const errData = await imgRes.json().catch(() => ({}));
-                    throw new Error(errData.error || errData.message || `HTTP ${imgRes.status}`);
+                let imageUrl = null;
+                let usedProvider = '';
+
+                if (imgRes.ok) {
+                    const imgData = await imgRes.json();
+                    imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
+                    usedProvider = imgData.provider || '';
                 }
 
-                const imgData = await imgRes.json();
-                const imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
-
-                if (!imageUrl) throw new Error('No image URL in response');
+                // اگر سرور (Gemini سهمیه / HF بسته) شکست خورد، مستقیم از مرورگر تصویر بگیر
+                if (!imageUrl) {
+                    const q = encodeURIComponent(String(finalPrompt).slice(0, 250));
+                    const directUrl = `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&model=flux&enhance=false&seed=${Date.now() % 99999}`;
+                    // تست سریع لود
+                    const ok = await new Promise((resolve) => {
+                        const im = new Image();
+                        im.onload = () => resolve(true);
+                        im.onerror = () => resolve(false);
+                        im.src = directUrl;
+                        setTimeout(() => resolve(!!im.complete && im.naturalWidth > 0), 25000);
+                    });
+                    if (ok) {
+                        imageUrl = directUrl;
+                        usedProvider = 'browser-fallback';
+                    } else {
+                        const errData = await imgRes.json().catch(() => ({}));
+                        throw new Error(errData.error || errData.message || 'همه سرویس‌های تصویر در دسترس نیستند');
+                    }
+                }
 
                 incrementQuota('img');
                 container.innerHTML += `
