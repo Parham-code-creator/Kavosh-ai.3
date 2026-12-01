@@ -322,6 +322,69 @@ app.post('/api/eitaa', async (req, res) => {
   }
 });
 
+
+const fs = require('fs');
+const SETTINGS_PATH = path.join(__dirname, 'kavosh-settings.json');
+
+const defaultSettings = {
+  planPrices: {
+    'پریمیوم': 25000,
+    'پرو': 50000,
+    'پرو پریمیوم': 75000,
+    'پرو مکس': 100000,
+    'پیشرفته': 125000,
+    'حرفه‌ای': 150000,
+    'اولترا': 175000
+  },
+  theme: 'default',
+  discountCodes: []
+};
+
+function readSettings() {
+  try {
+    if (fs.existsSync(SETTINGS_PATH)) {
+      const raw = JSON.parse(fs.readFileSync(SETTINGS_PATH, 'utf8'));
+      return {
+        planPrices: { ...defaultSettings.planPrices, ...(raw.planPrices || {}) },
+        theme: raw.theme || 'default',
+        discountCodes: Array.isArray(raw.discountCodes) ? raw.discountCodes : []
+      };
+    }
+  } catch (e) {
+    console.error('readSettings', e.message);
+  }
+  return JSON.parse(JSON.stringify(defaultSettings));
+}
+
+function writeSettings(data) {
+  fs.writeFileSync(SETTINGS_PATH, JSON.stringify(data, null, 2), 'utf8');
+}
+
+// تنظیمات سراسری (برای همه کاربران)
+app.get('/api/settings', (req, res) => {
+  res.json(readSettings());
+});
+
+app.post('/api/settings', (req, res) => {
+  try {
+    const current = readSettings();
+    const body = req.body || {};
+    if (body.planPrices && typeof body.planPrices === 'object') {
+      current.planPrices = { ...current.planPrices, ...body.planPrices };
+    }
+    if (typeof body.theme === 'string' && body.theme) {
+      current.theme = body.theme;
+    }
+    if (Array.isArray(body.discountCodes)) {
+      current.discountCodes = body.discountCodes;
+    }
+    writeSettings(current);
+    res.json({ ok: true, settings: current });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.use(express.static(path.join(__dirname)));
 
 app.get('*', (req, res) => {
