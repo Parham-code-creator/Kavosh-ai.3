@@ -68,6 +68,46 @@
     <!-- آیکون‌های FontAwesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <style>
+
+        /* نشانگر فکر کردن دایره‌ای (نقطه‌ای) */
+        .think-orbit {
+            position: relative;
+            width: 44px;
+            height: 44px;
+            flex-shrink: 0;
+        }
+        .think-orbit span {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 7px;
+            height: 7px;
+            margin: -3.5px;
+            border-radius: 50%;
+            background: #94a3b8;
+            animation: think-pulse 1.2s ease-in-out infinite;
+        }
+        .think-orbit span:nth-child(1) { transform: rotate(0deg) translateY(-16px); animation-delay: 0s; }
+        .think-orbit span:nth-child(2) { transform: rotate(45deg) translateY(-16px); animation-delay: 0.1s; }
+        .think-orbit span:nth-child(3) { transform: rotate(90deg) translateY(-16px); animation-delay: 0.2s; }
+        .think-orbit span:nth-child(4) { transform: rotate(135deg) translateY(-16px); animation-delay: 0.3s; }
+        .think-orbit span:nth-child(5) { transform: rotate(180deg) translateY(-16px); animation-delay: 0.4s; }
+        .think-orbit span:nth-child(6) { transform: rotate(225deg) translateY(-16px); animation-delay: 0.5s; }
+        .think-orbit span:nth-child(7) { transform: rotate(270deg) translateY(-16px); animation-delay: 0.6s; }
+        .think-orbit span:nth-child(8) { transform: rotate(315deg) translateY(-16px); animation-delay: 0.7s; }
+        @keyframes think-pulse {
+            0%, 100% { opacity: 0.25; transform: rotate(var(--r, 0deg)) translateY(-16px) scale(0.85); }
+            50% { opacity: 1; background: #e2e8f0; transform: rotate(var(--r, 0deg)) translateY(-16px) scale(1.15); }
+        }
+        .think-orbit span:nth-child(1) { --r: 0deg; }
+        .think-orbit span:nth-child(2) { --r: 45deg; }
+        .think-orbit span:nth-child(3) { --r: 90deg; }
+        .think-orbit span:nth-child(4) { --r: 135deg; }
+        .think-orbit span:nth-child(5) { --r: 180deg; }
+        .think-orbit span:nth-child(6) { --r: 225deg; }
+        .think-orbit span:nth-child(7) { --r: 270deg; }
+        .think-orbit span:nth-child(8) { --r: 315deg; }
+
         body {
             font-family: 'Vazirmatn', sans-serif;
             background: radial-gradient(ellipse at top, #0f172a 0%, #020617 60%, #000000 100%);
@@ -1568,7 +1608,7 @@
                 <div id="${loadingId}" class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-lg shadow-violet-500/30">ک</div>
                     <div class="msg-ai w-full max-w-[450px] p-6 rounded-2xl rounded-tl-md flex flex-col items-center justify-center text-white space-y-3">
-                        <div class="w-10 h-10 border-4 border-violet-400/30 border-t-violet-400 rounded-full animate-spin"></div>
+                        <div class="think-orbit"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
                         <div id="${loadingId}-text" class="text-sm font-bold text-amber-300 text-center tracking-wide">${t.imgLoadingText}</div>
                         <div class="text-[11px] text-slate-400">${currentLang === 'en' ? 'Please wait...' : 'لطفاً صبر کنید...'}</div>
                     </div>
@@ -1869,17 +1909,16 @@ Rules:
             container.innerHTML += `
                 <div id="${loadingId}" class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-lg shadow-sky-500/30">ک</div>
-                    <div class="msg-ai px-4 py-3 rounded-2xl rounded-tl-md text-sm text-slate-300 space-y-1.5 min-w-[180px]">
-                        <div class="flex items-center gap-2">
-                            <span class="inline-flex gap-1">
-                                <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style="animation-delay:0ms"></span>
-                                <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style="animation-delay:150ms"></span>
-                                <span class="w-1.5 h-1.5 rounded-full bg-sky-400 animate-bounce" style="animation-delay:300ms"></span>
-                            </span>
-                            <span id="${loadingId}-timer" class="text-slate-400 text-xs">${currentLang === 'en' ? 'Working on it' : 'در حال کار روی آن'}...</span>
+                    <div class="msg-ai px-5 py-4 rounded-2xl rounded-tl-md text-sm text-slate-300 space-y-3 min-w-[200px] flex flex-col items-center">
+                        <div class="think-orbit" aria-label="thinking">
+                            <span></span><span></span><span></span><span></span>
+                            <span></span><span></span><span></span><span></span>
                         </div>
-                        <div id="${loadingId}-steps" class="text-[10px] text-slate-500 space-y-0.5 pr-1 border-r-2 border-sky-500/30 mr-1">
-                            <div>${currentLang === 'en' ? 'Analyzing your request...' : 'در حال بررسی درخواست شما...'}</div>
+                        <div class="text-center space-y-1">
+                            <div id="${loadingId}-timer" class="text-slate-300 text-xs font-medium">${currentLang === 'en' ? 'Thinking...' : 'در حال فکر کردن...'}</div>
+                            <div id="${loadingId}-steps" class="text-[10px] text-slate-500">
+                                <div>${currentLang === 'en' ? 'Analyzing your request...' : 'در حال بررسی درخواست شما...'}</div>
+                            </div>
                         </div>
                     </div>
                 </div>`;
@@ -2139,29 +2178,94 @@ Rules:
         function saveCurrentChatToStorage(messagesHtml, title) {
             if (!currentUser) return;
             if (!currentChatId) currentChatId = 'chat_' + Date.now();
+            const autoTitle = (title || 'گفتگو');
+            const shortTitle = autoTitle.length > 25 ? autoTitle.substring(0, 25) + '...' : autoTitle;
             let existingIndex = chatsDB.findIndex(c => c.id === currentChatId);
-            const chatObj = { id: currentChatId, title: title.length > 25 ? title.substring(0, 25) + '...' : title, html: messagesHtml, updatedAt: Date.now() };
-            if (existingIndex >= 0) chatsDB[existingIndex] = chatObj;
-            else chatsDB.unshift(chatObj);
+            if (existingIndex >= 0) {
+                const prev = chatsDB[existingIndex];
+                chatsDB[existingIndex] = {
+                    ...prev,
+                    title: prev.titleLocked ? prev.title : shortTitle,
+                    html: messagesHtml,
+                    updatedAt: Date.now(),
+                    expiresAt: prev.expiresAt || (Date.now() + 365*24*60*60*1000)
+                };
+            } else {
+                chatsDB.unshift({
+                    id: currentChatId,
+                    title: shortTitle,
+                    titleLocked: false,
+                    html: messagesHtml,
+                    updatedAt: Date.now(),
+                    expiresAt: Date.now() + 365*24*60*60*1000
+                });
+            }
             try { localStorage.setItem(`kavosh_chats_${currentUser.username}`, JSON.stringify(chatsDB)); } catch(e) {}
+            if (typeof persistChats === 'function') persistChats();
             renderChatHistoryList();
         }
 
         function renderChatHistoryList() {
             const list = document.getElementById('chat-history-list');
             const t = translations[currentLang];
-            if (!chatsDB || chatsDB.length === 0) {
-                list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">${t.noChats}</div>`;
+            if (!list) return;
+            if (!currentUser) {
+                list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">برای دیدن تاریخچه وارد شوید</div>`;
                 return;
             }
-            list.innerHTML = chatsDB.map(c => `
-                <div class="p-2.5 text-sm text-slate-300 bg-slate-800/40 hover:bg-slate-800/70 rounded-xl flex items-center justify-between group transition border border-transparent hover:border-slate-700/50">
-                    <div onclick="loadChat('${c.id}')" class="cursor-pointer truncate flex items-center gap-2.5 flex-1">
-                        <i class="fa-regular fa-message text-sky-400/70 text-xs"></i> <span>${escapeHtml(c.title)}</span>
+            if (!chatsDB || chatsDB.length === 0) {
+                list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">${t.noChats || 'گفتگویی نیست'}</div>`;
+                return;
+            }
+            list.innerHTML = chatsDB.map(c => {
+                const expMs = c.expiresAt || ((c.updatedAt || Date.now()) + 365*24*60*60*1000);
+                const exp = new Date(expMs).toLocaleDateString('fa-IR');
+                return `
+                <div class="relative p-2.5 text-sm text-slate-300 bg-slate-800/40 hover:bg-slate-800/70 rounded-xl transition border border-transparent hover:border-slate-700/50">
+                    <div class="flex items-center justify-between gap-2">
+                        <div onclick="loadChat('${c.id}')" class="cursor-pointer truncate flex items-center gap-2.5 flex-1 min-w-0">
+                            <i class="fa-regular fa-message text-sky-400/70 text-xs shrink-0"></i>
+                            <span class="truncate">${escapeHtml(c.title || 'گفتگو')}</span>
+                        </div>
+                        <button type="button" onclick="toggleChatMenu(event, '${c.id}')" class="shrink-0 text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-700/70" title="گزینه‌ها">
+                            <i class="fa-solid fa-ellipsis-vertical text-sm"></i>
+                        </button>
                     </div>
-                    <button onclick="confirmDeleteSingleChat(event, '${c.id}')" class="text-slate-500 hover:text-red-400 p-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition"><i class="fa-solid fa-trash-can text-xs"></i></button>
-                </div>
-            `).join('');
+                    <div class="text-[10px] text-slate-500 mt-1">تاریخ انقضا: ${exp} (یک سال)</div>
+                    <div id="chat-menu-${c.id}" style="display:none;" class="absolute left-2 top-10 z-[60] min-w-[150px] rounded-xl bg-slate-900 border border-slate-600 shadow-2xl py-1 text-xs">
+                        <button type="button" onclick="renameChatPrompt('${c.id}')" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-slate-200">ویرایش نام</button>
+                        <button type="button" onclick="confirmDeleteSingleChat(event, '${c.id}')" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-red-400">حذف تاریخچه</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function toggleChatMenu(e, chatId) {
+            e.stopPropagation();
+            document.querySelectorAll('[id^="chat-menu-"]').forEach(el => {
+                if (el.id !== 'chat-menu-' + chatId) el.style.display = 'none';
+            });
+            const menu = document.getElementById('chat-menu-' + chatId);
+            if (menu) menu.style.display = (menu.style.display === 'none' || !menu.style.display) ? 'block' : 'none';
+        }
+
+        document.addEventListener('click', () => {
+            document.querySelectorAll('[id^="chat-menu-"]').forEach(el => el.style.display = 'none');
+        });
+
+        function renameChatPrompt(chatId) {
+            const chat = chatsDB.find(c => c.id === chatId);
+            if (!chat) return;
+            const name = prompt('نام جدید تاریخچه:', chat.title || '');
+            if (name == null) return;
+            const t = String(name).trim();
+            if (!t) { showToast('نام نمی‌تواند خالی باشد', 'error'); return; }
+            chat.title = t.slice(0, 40);
+            chat.titleLocked = true;
+            try { localStorage.setItem('kavosh_chats_' + currentUser.username, JSON.stringify(chatsDB)); } catch(e) {}
+            if (typeof persistChats === 'function') persistChats();
+            renderChatHistoryList();
+            showToast('نام تاریخچه ذخیره شد');
         }
 
         function loadChat(chatId) {
@@ -2315,7 +2419,7 @@ Rules:
                 tierBadge.innerText = t.free;
                 return;
             }
-            tierBadge.innerText = currentUser.isAdmin ? "Admin" : (currentUser.isVice ? "Vice" : (currentUser.tier || t.free));
+            tierBadge.innerText = currentUser.isAdmin ? "Admin" : (currentUser.isVice ? "Vice" : (currentUser.tier || currentUser.plan || t.free));
             if (currentUser.isAdmin || currentUser.isVice) {
                 quotaText.innerText = t.unlimited; quotaBar.style.width = "100%";
                 imgQuotaText.innerText = t.unlimited; imgQuotaBar.style.width = "100%";
@@ -2398,7 +2502,7 @@ Rules:
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
             const finalPrice = selectedPlan.finalPrice != null ? selectedPlan.finalPrice : parsePriceNumber(selectedPlan.price);
-            const isFree = finalPrice === 0 || (appliedDiscount && appliedDiscount.type === 'percent' && Number(appliedDiscount.percent) >= 100);
+            const isFree = finalPrice === 0 || (appliedDiscount && Number(appliedDiscount.percent) >= 100) || (appliedDiscount && appliedDiscount.type === 'amount' && finalPrice === 0);
 
             // فقط با تخفیف ۱۰۰٪ / مبلغ صفر: بدون نام و رسید
             if (isFree) {
@@ -2433,20 +2537,25 @@ Rules:
         }
 
         function activatePlanForUser(username, planName, months) {
-            const m = parseInt(months) || 1;
+            const m = parseInt(months, 10) || 1;
             const expires = Date.now() + m * 30 * 24 * 60 * 60 * 1000;
             const u = usersDB.find(x => x.username === username);
             if (u) {
                 u.plan = planName;
+                u.tier = planName;
                 u.planExpires = expires;
                 try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
             }
             if (currentUser && currentUser.username === username) {
                 currentUser.plan = planName;
+                currentUser.tier = planName;
                 currentUser.planExpires = expires;
                 try { localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser)); } catch(e) {}
-                if (typeof updateUIForUser === 'function') updateUIForUser();
+                const label = currentUser.isAdmin ? (currentUser.username + ' (مدیر)') : (currentUser.username || 'User');
+                updateUIForUser(label, !!currentUser.isAdmin, !!currentUser.isVice);
+                updateQuotaUI();
             }
+            showToast('اشتراک «' + planName + '» فعال شد');
         }
 
         function openAuthModal() { document.getElementById('auth-modal').style.display = 'flex'; }
@@ -3129,10 +3238,13 @@ Rules:
         }
 
         function updateUIForUser(username, isAdmin, isVice) {
-            document.getElementById('user-display-name').innerText = username;
+            const name = (username && String(username) !== 'undefined')
+                ? String(username)
+                : ((currentUser && currentUser.username) ? currentUser.username : 'User');
+            document.getElementById('user-display-name').innerText = name;
             document.getElementById('user-status-text').innerText = isAdmin ? 'Admin' : (isVice ? 'Vice' : 'User');
-            document.getElementById('user-avatar').innerText = username.charAt(0).toUpperCase();
-            document.getElementById('ui-auth-btn-text').innerText = username;
+            document.getElementById('user-avatar').innerText = (name.charAt(0) || 'U').toUpperCase();
+            document.getElementById('ui-auth-btn-text').innerText = name;
             document.getElementById('admin-panel-btn').style.display = (isAdmin || isVice) ? 'block' : 'none';
             document.getElementById('logout-btn').style.display = 'block';
         }
