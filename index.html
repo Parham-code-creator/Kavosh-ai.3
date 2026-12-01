@@ -1536,7 +1536,7 @@
                 </div>`;
             container.scrollTop = container.scrollHeight;
 
-            // ---- ساخت پرامپت دقیق با مدل ----
+            // ---- ساخت پرامپت دقیق ولی وفادار به درخواست کاربر ----
             let finalPrompt = text;
             const hasPersian = /[\u0600-\u06FF]/.test(text);
 
@@ -1549,25 +1549,36 @@
                         messages: [
                             {
                                 role: "system",
-                                content: hasPersian
-                                    ? "You are an expert image-prompt engineer. The user writes in Persian. Convert their request into ONE highly detailed English image generation prompt. Include subject, style, lighting, colors, composition, quality tags. Output ONLY the English prompt, nothing else."
-                                    : "You are an expert image-prompt engineer. Convert the user request into ONE highly detailed English image generation prompt. Include subject, style, lighting, colors, composition, quality tags. Output ONLY the English prompt, nothing else."
+                                content: `You convert image requests into a SHORT English prompt for an image model.
+Rules:
+- Stay 100% faithful to the user's subject. Do NOT change the subject or add unrelated objects/people/scenes.
+- If the user writes Persian, translate accurately to English.
+- Add only light quality words: high quality, detailed, sharp focus.
+- Do NOT invent a different scene.
+- Output ONLY one English prompt line, no quotes, no explanation.`
                             },
                             { role: "user", content: text }
                         ],
-                        temperature: 0.35,
-                        max_tokens: 220
+                        temperature: 0.2,
+                        max_tokens: 120
                     })
                 });
 
                 if (promptRes.ok) {
                     const promptData = await promptRes.json();
                     if (promptData.choices?.[0]?.message?.content) {
-                        finalPrompt = promptData.choices[0].message.content.trim().replace(/^["']|["']$/g, '');
+                        let p = promptData.choices[0].message.content.trim().replace(/^["']|["']$/g, '');
+                        // اگر مدل خیلی منحرف شد، همان متن کاربر را با پیشوند ساده بفرست
+                        if (p && p.length < 400) finalPrompt = p;
                     }
                 }
             } catch (e) {
                 console.warn("Prompt enhancement failed", e);
+            }
+
+            // اگر فارسی ماند، حداقل برچسب انگلیسی بگذار
+            if (/[\u0600-\u06FF]/.test(finalPrompt)) {
+                finalPrompt = 'High quality detailed image of: ' + text;
             }
 
             // ساخت تصویر از طریق بک‌اند خود سایت (بدون هیچ سرویس Pollinations)
@@ -1607,6 +1618,7 @@
                         <div class="msg-ai p-3 rounded-2xl rounded-tl-md text-sm space-y-3 max-w-[90%]">
                             <img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="${escapeHtml(text)}" loading="lazy" />
                             <div class="text-[11px] text-slate-400 px-1">${escapeHtml(text)}</div>
+                            <div class="text-[10px] text-slate-500 px-1 dir-ltr text-left">prompt: ${escapeHtml(finalPrompt).slice(0, 180)}</div>
                         </div>
                     </div>`;
                 container.scrollTop = container.scrollHeight;
@@ -3142,7 +3154,7 @@ Rules:
 
         function closeSidebarMobile() {
             const sidebar = document.getElementById('sidebar');
-            const overlay = document.getElementById('mobile-overlay'); 
+            const overlay = document.getElementById('mobile-overlay');
             if (sidebar) sidebar.classList.remove('mobile-open');
             if (overlay) overlay.classList.remove('active');
         }
