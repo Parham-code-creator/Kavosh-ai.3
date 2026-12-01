@@ -7,14 +7,14 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// ذخیره موقت OTP
-const otpStore = new Map();
+// ذخیره موقت کدهای OTP در حافظه سرور
+const otpStore = new Map(); // phone -> { code, expires }
 
 function generateOtp() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-// ==================== OTP با sms.ir ====================
+// ==================== ارسال کد تأیید پیامکی ====================
 app.post('/api/send-otp', async (req, res) => {
   try {
     const phone = String(req.body.phone || '').trim();
@@ -25,9 +25,11 @@ app.post('/api/send-otp', async (req, res) => {
     const code = generateOtp();
     otpStore.set(phone, { code, expires: Date.now() + 5 * 60 * 1000 });
 
+    // sms.ir
     const apiKey = process.env.SMSIR_API_KEY || process.env.SMS_API_KEY;
     const templateId = Number(process.env.SMSIR_TEMPLATE_ID || process.env.SMS_TEMPLATE_ID || 0);
-    const paramName = process.env.SMSIR_PARAM_NAME || 'code';
+    // نام پارامتر داخل قالب sms.ir (مثلاً CODE)
+    const paramName = process.env.SMSIR_PARAM_NAME || 'CODE';
 
     if (apiKey && templateId) {
       try {
@@ -41,11 +43,14 @@ app.post('/api/send-otp', async (req, res) => {
           body: JSON.stringify({
             mobile: phone,
             templateId: templateId,
-            parameters: [{ name: paramName, value: code }]
+            parameters: [
+              { name: paramName, value: code }
+            ]
           })
         });
         const smsData = await smsRes.json().catch(() => ({}));
         console.log('sms.ir response:', JSON.stringify(smsData));
+        // status === 1 یعنی موفق
         if (!(smsData.status === 1 || smsRes.ok)) {
           console.error('SMS.ir error:', smsData);
           console.log(`[OTP DEV] ${phone} => ${code}`);
@@ -55,9 +60,11 @@ app.post('/api/send-otp', async (req, res) => {
         console.log(`[OTP DEV] ${phone} => ${code}`);
       }
     } else {
+      // بدون کلید/قالب: فقط لاگ برای تست
       console.log(`[OTP DEV - set SMSIR_API_KEY and SMSIR_TEMPLATE_ID] ${phone} => ${code}`);
     }
 
+    // برای دیباگ روی Render می‌توانی موقتاً true کنی؛ در تولید false بماند
     const expose = process.env.OTP_EXPOSE_CODE === 'true';
     return res.json({
       ok: true,
@@ -69,13 +76,16 @@ app.post('/api/send-otp', async (req, res) => {
   }
 });
 
+// ==================== بررسی کد تأیید ====================
 app.post('/api/verify-otp', async (req, res) => {
   try {
     const phone = String(req.body.phone || '').trim();
     const code = String(req.body.code || '').trim();
     const row = otpStore.get(phone);
 
-    if (!row) return res.status(400).json({ error: 'کدی برای این شماره درخواست نشده است' });
+    if (!row) {
+      return res.status(400).json({ error: 'کدی برای این شماره درخواست نشده است' });
+    }
     if (Date.now() > row.expires) {
       otpStore.delete(phone);
       return res.status(400).json({ error: 'کد منقضی شده است. دوباره ارسال کنید' });
@@ -91,7 +101,6 @@ app.post('/api/verify-otp', async (req, res) => {
   }
 });
 
-// ==================== Gemini ====================
 const GEMINI_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-4-hydrogen',
@@ -129,6 +138,7 @@ app.post('/api/groq', async (req, res) => {
       }
     };
 
+    // اگر کلاینت مدل خاصی فرستاد، اول همان را امتحان کن
     const requested = (req.body.model || '').trim();
     const modelsToTry = [];
     if (requested && requested !== 'auto') modelsToTry.push(requested);
@@ -184,66 +194,85 @@ app.post('/api/groq', async (req, res) => {
   }
 });
 
-// ==================== تصویر ====================
 app.post('/api/image', async (req, res) => {
   try {
     const { prompt } = req.body;
     if (!prompt) return res.status(400).json({ error: 'prompt is required' });
 
-    const token = process.env.HF_TOKEN;
-    if (!token) {
-      return res.status(500).json({ error: 'HF_TOKEN is not set in Environment' });
+    const errors = [];
+
+    // 1) Hugging Face FLUX
+    const hfToken = process.env.HF_TOKEN;
+    if (hfToken) {
+      const endpoints = [
+        'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',
+        'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell'
+      ];
+      for (const url of endpoints) {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${hfToken}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              inputs: prompt,
+              parameters: { width: 1024, height: 1024 }
+            })
+          });
+          if (!response.ok) {
+            errors.push('HF ' + url + ': ' + (await response.text()).slice(0, 200));
+            continue;
+          }
+          const contentType = response.headers.get('content-type') || '';
+          if (contentType.includes('application/json')) {
+            errors.push('HF json: ' + JSON.stringify(await response.json()).slice(0, 200));
+            continue;
+          }
+          const buffer = await response.arrayBuffer();
+          const base64 = Buffer.from(buffer).toString('base64');
+          return res.json({ url: `data:image/jpeg;base64,${base64}`, provider: 'huggingface' });
+        } catch (e) {
+          errors.push('HF fetch: ' + (e.message || String(e)));
+        }
+      }
+    } else {
+      errors.push('HF_TOKEN not set');
     }
 
-    const endpoints = [
-      'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',
-      'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell'
-    ];
-
-    let lastErr = null;
-    for (const url of endpoints) {
-      try {
-        const response = await fetch(url, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            inputs: prompt,
-            parameters: { width: 1024, height: 1024 }
-          })
-        });
-
-        if (!response.ok) {
-          lastErr = await response.text();
-          continue;
-        }
-
+    // 2) Fallback: Pollinations (بدون کلید؛ اگر HF از سرور در دسترس نباشد)
+    try {
+      const q = encodeURIComponent(String(prompt).slice(0, 400));
+      const pollUrl = `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&seed=${Date.now()}`;
+      const response = await fetch(pollUrl, {
+        method: 'GET',
+        headers: { 'Accept': 'image/*' }
+      });
+      if (response.ok) {
         const contentType = response.headers.get('content-type') || '';
-        if (contentType.includes('application/json')) {
-          const data = await response.json();
-          lastErr = JSON.stringify(data);
-          continue;
+        if (contentType.startsWith('image/')) {
+          const buffer = await response.arrayBuffer();
+          const base64 = Buffer.from(buffer).toString('base64');
+          const mime = contentType.split(';')[0] || 'image/jpeg';
+          return res.json({ url: `data:${mime};base64,${base64}`, provider: 'pollinations-fallback' });
         }
-
-        const buffer = await response.arrayBuffer();
-        const base64 = Buffer.from(buffer).toString('base64');
-        return res.json({ url: `data:image/jpeg;base64,${base64}` });
-      } catch (e) {
-        lastErr = e.message || String(e);
+        // بعضی پاسخ‌ها مستقیم URL می‌دهند
+        return res.json({ url: pollUrl, provider: 'pollinations-fallback' });
       }
+      errors.push('Pollinations: HTTP ' + response.status);
+    } catch (e) {
+      errors.push('Pollinations fetch: ' + (e.message || String(e)));
     }
 
     return res.status(500).json({
-      error: `Image provider unreachable: ${lastErr || 'fetch failed'}`
+      error: 'Image provider unreachable: ' + errors.join(' | ')
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
 
-// ==================== ایتا ====================
 app.post('/api/eitaa', async (req, res) => {
   try {
     const { token, chatId, text } = req.body;
