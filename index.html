@@ -2501,13 +2501,13 @@ Rules:
         function handleReceiptSubmit(e) {
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
-            const finalPrice = selectedPlan.finalPrice != null ? selectedPlan.finalPrice : parsePriceNumber(selectedPlan.price);
-            const isFree = finalPrice === 0 || (appliedDiscount && Number(appliedDiscount.percent) >= 100) || (appliedDiscount && appliedDiscount.type === 'amount' && finalPrice === 0);
+            const finalPrice = selectedPlan.finalPrice != null ? Number(selectedPlan.finalPrice) : parsePriceNumber(selectedPlan.price);
+            const pct = appliedDiscount ? Number(appliedDiscount.percent) : 0;
+            const isFree = finalPrice === 0 || pct >= 100;
 
-            // فقط با تخفیف ۱۰۰٪ / مبلغ صفر: بدون نام و رسید
+            // تخفیف ۱۰۰٪ / مبلغ صفر
             if (isFree) {
-                activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration);
-                showToast('اشتراک با کد تخفیف ۱۰۰٪ فعال شد');
+                activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration || '1');
                 closePlansModal();
                 return;
             }
@@ -2539,13 +2539,18 @@ Rules:
         function activatePlanForUser(username, planName, months) {
             const m = parseInt(months, 10) || 1;
             const expires = Date.now() + m * 30 * 24 * 60 * 60 * 1000;
-            const u = usersDB.find(x => x.username === username);
+            let u = usersDB.find(x => x.username === username);
+            if (!u && currentUser && currentUser.username === username) {
+                // حساب‌های ادمین که در usersDB نیستند
+                u = currentUser;
+                if (!usersDB.find(x => x.username === username)) usersDB.push(currentUser);
+            }
             if (u) {
                 u.plan = planName;
                 u.tier = planName;
                 u.planExpires = expires;
-                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
             }
+            try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
             if (currentUser && currentUser.username === username) {
                 currentUser.plan = planName;
                 currentUser.tier = planName;
@@ -2555,6 +2560,8 @@ Rules:
                 updateUIForUser(label, !!currentUser.isAdmin, !!currentUser.isVice);
                 updateQuotaUI();
             }
+            const badge = document.getElementById('sub-tier-badge');
+            if (badge) badge.innerText = planName;
             showToast('اشتراک «' + planName + '» فعال شد');
         }
 
@@ -3033,30 +3040,35 @@ Rules:
             }
 
             appliedDiscount = { ...found, type: dtype, percent, amount };
-            if (selectedPlan && selectedPlan.price != null) {
-                const raw = parsePriceNumber(selectedPlan.price);
-                const base = selectedPlan.basePrice != null ? selectedPlan.basePrice : raw;
-                selectedPlan.basePrice = base;
-                let final = base;
-                if (dtype === 'percent') final = Math.round(base * (1 - percent / 100));
-                else final = Math.max(0, base - amount);
-                selectedPlan.finalPrice = final;
-                document.getElementById('selected-plan-price').innerText = final.toLocaleString('fa-IR');
-                updateReceiptRequirement(final, dtype, percent);
-                if (msg) {
-                    msg.classList.remove('hidden');
-                    const desc = found.description ? ` — ${escapeHtml(found.description)}` : '';
-                    const discLabel = dtype === 'amount'
-                        ? (amount.toLocaleString('fa-IR') + ' تومان')
-                        : (percent + '٪');
-                    msg.innerHTML = `✓ کد <b dir="ltr">${escapeHtml(found.code)}</b> با تخفیف <b>${discLabel}</b> اعمال شد${desc}<br>
-                        قیمت قبل: <s>${base.toLocaleString('fa-IR')}</s> تومان<br>
-                        مبلغ نهایی: <b class="text-emerald-300">${final.toLocaleString('fa-IR')}</b> تومان
-                        ${final === 0 ? '<br><span class="text-sky-300">رایگان — نیازی به آپلود رسید نیست</span>' : ''}`;
-                }
+            if (!selectedPlan) {
+                showToast('اول یک اشتراک را انتخاب کنید، بعد کد را اعمال کنید', 'error');
+                return;
+            }
+            const raw = parsePriceNumber(selectedPlan.price);
+            const base = selectedPlan.basePrice != null ? selectedPlan.basePrice : raw;
+            selectedPlan.basePrice = base;
+            let final = base;
+            if (dtype === 'percent') final = Math.round(base * (1 - percent / 100));
+            else final = Math.max(0, base - amount);
+            // اطمینان از صفر شدن برای ۱۰۰٪
+            if (dtype === 'percent' && percent >= 100) final = 0;
+            selectedPlan.finalPrice = final;
+            const priceEl = document.getElementById('selected-plan-price');
+            if (priceEl) priceEl.innerText = final.toLocaleString('fa-IR');
+            updateReceiptRequirement(final, dtype, percent);
+            if (msg) {
+                msg.classList.remove('hidden');
+                const desc = found.description ? ` — ${escapeHtml(found.description)}` : '';
+                const discLabel = dtype === 'amount'
+                    ? (amount.toLocaleString('fa-IR') + ' تومان')
+                    : (percent + '٪');
+                msg.innerHTML = `✓ کد <b dir="ltr">${escapeHtml(found.code)}</b> با تخفیف <b>${discLabel}</b> اعمال شد${desc}<br>
+                    قیمت قبل: <s>${base.toLocaleString('fa-IR')}</s> تومان<br>
+                    مبلغ نهایی: <b class="text-emerald-300">${final.toLocaleString('fa-IR')}</b> تومان
+                    ${final === 0 ? '<br><span class="text-sky-300">رایگان — نیازی به آپلود رسید نیست. روی دکمه فعال‌سازی بزنید.</span>' : ''}`;
             }
             const toastLabel = dtype === 'amount' ? (amount.toLocaleString('fa-IR') + ' تومان') : (percent + '٪');
-            showToast('تخفیف ' + toastLabel + ' اعمال شد');
+            showToast('تخفیف ' + toastLabel + ' اعمال شد' + (final === 0 ? ' — رایگان' : ''));
         }
 
         function updateReceiptRequirement(finalPrice, dtype, percent) {
@@ -3132,18 +3144,43 @@ Rules:
             }
         }
 
+        let loginOtpTimer = null;
         async function sendLoginOtp() {
             const phone = (document.getElementById('login-phone')?.value || '').trim();
+            const btn = document.getElementById('btn-login-otp');
             if (!/^09[0-9]{9}$/.test(phone)) { showToast('شماره موبایل معتبر وارد کنید', 'error'); return; }
+            if (btn) { btn.disabled = true; btn.textContent = '...'; }
             try {
                 const res = await fetch('/api/send-otp', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ phone })
                 });
                 const data = await res.json().catch(() => ({}));
-                if (!res.ok) throw new Error(data.error || 'ارسال ناموفق');
-                showToast('کد تأیید ارسال شد');
+                if (!res.ok) throw new Error(data.error || data.message || 'ارسال ناموفق');
+
+                if (data.devCode) {
+                    showToast('کد تست: ' + data.devCode + (data.smsOk === false ? ' (پیامک ارسال نشد)' : ''));
+                    const otpInput = document.getElementById('login-otp');
+                    if (otpInput) otpInput.value = data.devCode;
+                } else if (data.smsOk === false) {
+                    showToast(data.message || 'پیامک ارسال نشد', 'error');
+                } else {
+                    showToast('کد تأیید ارسال شد');
+                }
+
+                // شمارش معکوس ۶۰ ثانیه
+                let left = 60;
+                if (loginOtpTimer) clearInterval(loginOtpTimer);
+                loginOtpTimer = setInterval(() => {
+                    left--;
+                    if (btn) btn.textContent = left > 0 ? (left + 'ث') : 'ارسال کد';
+                    if (left <= 0) {
+                        clearInterval(loginOtpTimer);
+                        if (btn) btn.disabled = false;
+                    }
+                }, 1000);
             } catch (e) {
+                if (btn) { btn.disabled = false; btn.textContent = 'ارسال کد'; }
                 showToast(e.message || 'خطا در ارسال کد', 'error');
             }
         }
