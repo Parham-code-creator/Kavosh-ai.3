@@ -385,6 +385,67 @@ app.post('/api/settings', (req, res) => {
   }
 });
 
+
+const USERS_PATH = path.join(__dirname, 'kavosh-users.json');
+const CHATS_DIR = path.join(__dirname, 'kavosh-chats');
+try { if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true }); } catch(e) {}
+
+function readUsersFile() {
+  try {
+    if (fs.existsSync(USERS_PATH)) return JSON.parse(fs.readFileSync(USERS_PATH, 'utf8'));
+  } catch (e) {}
+  return [];
+}
+function writeUsersFile(users) {
+  fs.writeFileSync(USERS_PATH, JSON.stringify(users, null, 2), 'utf8');
+}
+
+app.get('/api/users-sync', (req, res) => {
+  res.json({ users: readUsersFile() });
+});
+
+app.post('/api/users-sync', (req, res) => {
+  try {
+    const user = req.body && req.body.user;
+    if (!user || !user.username) return res.status(400).json({ error: 'user required' });
+    let users = readUsersFile();
+    const idx = users.findIndex(u => u.username === user.username);
+    if (idx >= 0) users[idx] = { ...users[idx], ...user };
+    else users.push(user);
+    writeUsersFile(users);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get('/api/user-chats', (req, res) => {
+  try {
+    const username = String(req.query.username || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
+    if (!username) return res.status(400).json({ error: 'username required' });
+    const file = path.join(CHATS_DIR, username + '.json');
+    if (!fs.existsSync(file)) return res.json({ chats: [] });
+    const chats = JSON.parse(fs.readFileSync(file, 'utf8'));
+    res.json({ chats: Array.isArray(chats) ? chats : [] });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/user-chats', (req, res) => {
+  try {
+    const username = String((req.body && req.body.username) || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
+    const chats = (req.body && req.body.chats) || [];
+    if (!username) return res.status(400).json({ error: 'username required' });
+    if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
+    const file = path.join(CHATS_DIR, username + '.json');
+    fs.writeFileSync(file, JSON.stringify(chats, null, 2), 'utf8');
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.use(express.static(path.join(__dirname)));
 
 app.get('*', (req, res) => {
