@@ -705,8 +705,11 @@
                 </div>
                 <div class="bg-slate-950/80 p-4 rounded-xl text-xs text-slate-400 border border-slate-700/40"><span id="ui-card-label">شماره کارت:</span> <span class="font-mono font-bold text-amber-300 tracking-wider">6219 8619 5040 0118</span> (پرهام خان احمدی)</div>
                 <form onsubmit="handleReceiptSubmit(event)" class="space-y-3">
-                    <input type="text" id="payer-name" required placeholder="نام و نام خانوادگی واریزکننده" class="w-full bg-slate-900 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
-                    <input type="file" id="receipt-file" accept="image/*" required class="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-slate-800 file:text-slate-200 file:cursor-pointer">
+                    <div id="payment-fields">
+                        <input type="text" id="payer-name" placeholder="نام و نام خانوادگی واریزکننده" class="w-full bg-slate-900 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition mb-3">
+                        <input type="file" id="receipt-file" accept="image/*" class="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-slate-800 file:text-slate-200 file:cursor-pointer">
+                    </div>
+                    <p id="free-plan-hint" class="text-[11px] text-sky-300 hidden">کد تخفیف ۱۰۰٪ اعمال شده — نیازی به نام و رسید نیست.</p>
                     <button type="submit" id="ui-receipt-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-amber-500/20">ارسال رسید فاکتور</button>
                 </form>
             </div>
@@ -2389,11 +2392,10 @@ Rules:
         function handleReceiptSubmit(e) {
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
-            const payerName = document.getElementById('payer-name').value.trim() || currentUser.username;
             const finalPrice = selectedPlan.finalPrice != null ? selectedPlan.finalPrice : parsePriceNumber(selectedPlan.price);
-            const isFree = finalPrice === 0 || (appliedDiscount && appliedDiscount.type === 'percent' && appliedDiscount.percent >= 100);
+            const isFree = finalPrice === 0 || (appliedDiscount && appliedDiscount.type === 'percent' && Number(appliedDiscount.percent) >= 100);
 
-            // تخفیف ۱۰۰٪ / رایگان: بدون آپلود رسید فعال شود
+            // فقط با تخفیف ۱۰۰٪ / مبلغ صفر: بدون نام و رسید
             if (isFree) {
                 activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration);
                 showToast('اشتراک با کد تخفیف ۱۰۰٪ فعال شد');
@@ -2401,8 +2403,11 @@ Rules:
                 return;
             }
 
+            const payerName = (document.getElementById('payer-name')?.value || '').trim();
             const fileInput = document.getElementById('receipt-file');
-            if (!fileInput.files.length) { showToast('لطفاً تصویر رسید را انتخاب کنید', 'error'); return; }
+            if (!payerName) { showToast('نام واریزکننده را وارد کنید', 'error'); return; }
+            if (!fileInput || !fileInput.files.length) { showToast('لطفاً تصویر رسید را انتخاب کنید', 'error'); return; }
+
             const reader = new FileReader();
             reader.onload = function(evt) {
                 receiptsDB.push({
@@ -2927,17 +2932,21 @@ Rules:
         }
 
         function updateReceiptRequirement(finalPrice, dtype, percent) {
-            const fileInput = document.getElementById('receipt-file');
             const receiptBtn = document.getElementById('ui-receipt-btn');
-            const free = finalPrice === 0 || (dtype === 'percent' && percent >= 100);
-            if (fileInput) {
-                fileInput.required = !free;
-                fileInput.disabled = !!free;
-                fileInput.parentElement && fileInput.parentElement.classList.toggle('opacity-40', !!free);
-            }
+            const fields = document.getElementById('payment-fields');
+            const hint = document.getElementById('free-plan-hint');
+            const free = finalPrice === 0 || (dtype === 'percent' && Number(percent) >= 100);
+            if (fields) fields.style.display = free ? 'none' : 'block';
+            if (hint) hint.classList.toggle('hidden', !free);
             if (receiptBtn) {
-                receiptBtn.textContent = free ? 'فعال‌سازی رایگان اشتراک' : (translations[currentLang]?.receiptBtn || 'ارسال رسید فاکتور');
+                receiptBtn.textContent = free
+                    ? 'فعال‌سازی رایگان اشتراک'
+                    : (translations[currentLang]?.receiptBtn || 'ارسال رسید فاکتور');
             }
+            const payer = document.getElementById('payer-name');
+            const fileInput = document.getElementById('receipt-file');
+            if (payer) payer.required = !free;
+            if (fileInput) fileInput.required = !free;
         }
 
         function notifyUsersAboutDiscount() {
