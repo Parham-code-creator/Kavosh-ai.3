@@ -199,106 +199,100 @@ app.post('/api/image', async (req, res) => {
     const { prompt } = req.body;
     if (!prompt) return res.status(400).json({ error: 'prompt is required' });
 
-    // پرامپت را تمیز کن تا تصویر نامربوط کمتر شود
-    let cleanPrompt = String(prompt).replace(/\s+/g, ' ').trim().slice(0, 400);
+    let cleanPrompt = String(prompt).replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!cleanPrompt) return res.status(400).json({ error: 'empty prompt' });
 
     const errors = [];
-    const hfToken = process.env.HF_TOKEN;
+    const geminiKey = process.env.GEMINI_API_KEY;
 
-    const hfModels = [
-      'stabilityai/stable-diffusion-xl-base-1.0',
-      'black-forest-labs/FLUX.1-dev',
-      'runwayml/stable-diffusion-v1-5'
-    ];
+    // 1) Gemini Image (چون از Render به Google وصل می‌شود)
+    if (geminiKey) {
+      const imageModels = [
+        'gemini-2.5-flash-image',
+        'gemini-3.1-flash-image-preview',
+        'gemini-2.0-flash-preview-image-generation'
+      ];
 
-    if (hfToken) {
-      for (const model of hfModels) {
-        const urls = [
-          `https://api-inference.huggingface.co/models/${model}`
-        ];
-        for (const url of urls) {
-          try {
-            const response = await fetch(url, {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${hfToken}`,
-                'Content-Type': 'application/json',
-                Accept: 'image/png'
-              },
-              body: JSON.stringify({
-                inputs: cleanPrompt,
-                parameters: {
-                  width: 1024,
-                  height: 1024,
-                  guidance_scale: 7.5,
-                  num_inference_steps: 30
-                }
-              })
-            });
-
-            if (!response.ok) {
-              const t = await response.text();
-              errors.push(`${model}: ${t.slice(0, 180)}`);
-              if (t.includes('loading') || response.status === 503) {
-                await new Promise(r => setTimeout(r, 3000));
+      for (const model of imageModels) {
+        try {
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{
+                role: 'user',
+                parts: [{ text: `Generate an image: ${cleanPrompt}` }]
+              }],
+              generationConfig: {
+                responseModalities: ['TEXT', 'IMAGE'],
+                imageConfig: { aspectRatio: '1:1' }
               }
-              continue;
-            }
+            })
+          });
 
-            const contentType = response.headers.get('content-type') || '';
-            if (contentType.includes('application/json')) {
-              errors.push(`${model} json: ` + JSON.stringify(await response.json()).slice(0, 180));
-              continue;
-            }
-
-            const buffer = await response.arrayBuffer();
-            if (!buffer || buffer.byteLength < 1000) {
-              errors.push(`${model}: empty image`);
-              continue;
-            }
-            const base64 = Buffer.from(buffer).toString('base64');
-            const mime = contentType.startsWith('image/') ? contentType.split(';')[0] : 'image/png';
-            return res.json({
-              url: `data:${mime};base64,${base64}`,
-              provider: model,
-              prompt: cleanPrompt
-            });
-          } catch (e) {
-            errors.push(`${model} fetch: ${e.message || e}`);
+          const data = await response.json().catch(() => ({}));
+          if (!response.ok) {
+            errors.push(`${model}: ${(data.error && data.error.message) || response.status}`);
+            continue;
           }
+
+          const parts = data.candidates?.[0]?.content?.parts || [];
+          for (const part of parts) {
+            const inline = part.inlineData || part.inline_data;
+            if (inline && inline.data) {
+              const mime = inline.mimeType || inline.mime_type || 'image/png';
+              return res.json({
+                url: `data:${mime};base64,${inline.data}`,
+                provider: model,
+                prompt: cleanPrompt
+              });
+            }
+          }
+          errors.push(`${model}: no image in response`);
+        } catch (e) {
+          errors.push(`${model}: ${e.message || e}`);
         }
       }
     } else {
-      errors.push('HF_TOKEN not set');
+      errors.push('GEMINI_API_KEY not set');
     }
 
-    // Fallback Pollinations با پرامپت تمیز
-    try {
-      const q = encodeURIComponent(cleanPrompt.slice(0, 250));
-      const pollUrl = `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&model=flux&enhance=false&seed=${Date.now() % 100000}`;
-      const response = await fetch(pollUrl, {
-        method: 'GET',
-        headers: { Accept: 'image/*' },
-        redirect: 'follow'
-      });
-      if (response.ok) {
-        const contentType = response.headers.get('content-type') || '';
-        if (contentType.startsWith('image/')) {
-          const buffer = await response.arrayBuffer();
-          const base64 = Buffer.from(buffer).toString('base64');
-          const mime = contentType.split(';')[0] || 'image/jpeg';
-          return res.json({
-            url: `data:${mime};base64,${base64}`,
-            provider: 'pollinations',
-            prompt: cleanPrompt
-          });
+    // 2) Hugging Face (اگر از سرور در دسترس بود)
+    const hfToken = process.env.HF_TOKEN;
+    if (hfToken) {
+      try {
+        const response = await fetch(
+          'https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-xl-base-1.0',
+          {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${hfToken}`,
+              'Content-Type': 'application/json',
+              Accept: 'image/png'
+            },
+            body: JSON.stringify({ inputs: cleanPrompt })
+          }
+        );
+        if (response.ok) {
+          const contentType = response.headers.get('content-type') || '';
+          if (!contentType.includes('application/json')) {
+            const buffer = await response.arrayBuffer();
+            if (buffer.byteLength > 1000) {
+              const base64 = Buffer.from(buffer).toString('base64');
+              return res.json({
+                url: `data:image/png;base64,${base64}`,
+                provider: 'hf-sdxl',
+                prompt: cleanPrompt
+              });
+            }
+          }
+        } else {
+          errors.push('HF: ' + (await response.text()).slice(0, 120));
         }
-      } else {
-        errors.push('Pollinations HTTP ' + response.status);
+      } catch (e) {
+        errors.push('HF: ' + (e.message || e));
       }
-    } catch (e) {
-      errors.push('Pollinations: ' + (e.message || e));
     }
 
     return res.status(500).json({
@@ -328,7 +322,7 @@ app.post('/api/eitaa', async (req, res) => {
   }
 });
 
-app.use(express.static(path.join(__dirname))); 
+app.use(express.static(path.join(__dirname)));
 
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
