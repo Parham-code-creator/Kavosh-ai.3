@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -6,7 +7,100 @@ const app = express();
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// ==================== چت Gemini ====================
+// ذخیره موقت کدهای OTP در حافظه سرور
+const otpStore = new Map(); // phone -> { code, expires }
+
+function generateOtp() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+// ==================== ارسال کد تأیید پیامکی ====================
+app.post('/api/send-otp', async (req, res) => {
+  try {
+    const phone = String(req.body.phone || '').trim();
+    if (!/^09[0-9]{9}$/.test(phone)) {
+      return res.status(400).json({ error: 'شماره موبایل نامعتبر است' });
+    }
+
+    const code = generateOtp();
+    otpStore.set(phone, { code, expires: Date.now() + 5 * 60 * 1000 });
+
+    // sms.ir
+    const apiKey = process.env.SMSIR_API_KEY || process.env.SMS_API_KEY;
+    const templateId = Number(process.env.SMSIR_TEMPLATE_ID || process.env.SMS_TEMPLATE_ID || 0);
+    // نام پارامتر داخل قالب sms.ir (مثلاً CODE)
+    const paramName = process.env.SMSIR_PARAM_NAME || 'CODE';
+
+    if (apiKey && templateId) {
+      try {
+        const smsRes = await fetch('https://api.sms.ir/v1/send/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'x-api-key': apiKey
+          },
+          body: JSON.stringify({
+            mobile: phone,
+            templateId: templateId,
+            parameters: [
+              { name: paramName, value: code }
+            ]
+          })
+        });
+        const smsData = await smsRes.json().catch(() => ({}));
+        console.log('sms.ir response:', JSON.stringify(smsData));
+        // status === 1 یعنی موفق
+        if (!(smsData.status === 1 || smsRes.ok)) {
+          console.error('SMS.ir error:', smsData);
+          console.log(`[OTP DEV] ${phone} => ${code}`);
+        }
+      } catch (e) {
+        console.error('SMS send failed:', e.message);
+        console.log(`[OTP DEV] ${phone} => ${code}`);
+      }
+    } else {
+      // بدون کلید/قالب: فقط لاگ برای تست
+      console.log(`[OTP DEV - set SMSIR_API_KEY and SMSIR_TEMPLATE_ID] ${phone} => ${code}`);
+    }
+
+    // برای دیباگ روی Render می‌توانی موقتاً true کنی؛ در تولید false بماند
+    const expose = process.env.OTP_EXPOSE_CODE === 'true';
+    return res.json({
+      ok: true,
+      message: 'کد تأیید ارسال شد',
+      ...(expose ? { devCode: code } : {})
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// ==================== بررسی کد تأیید ====================
+app.post('/api/verify-otp', async (req, res) => {
+  try {
+    const phone = String(req.body.phone || '').trim();
+    const code = String(req.body.code || '').trim();
+    const row = otpStore.get(phone);
+
+    if (!row) {
+      return res.status(400).json({ error: 'کدی برای این شماره درخواست نشده است' });
+    }
+    if (Date.now() > row.expires) {
+      otpStore.delete(phone);
+      return res.status(400).json({ error: 'کد منقضی شده است. دوباره ارسال کنید' });
+    }
+    if (row.code !== code) {
+      return res.status(400).json({ error: 'کد تأیید نادرست است' });
+    }
+
+    otpStore.delete(phone);
+    return res.json({ ok: true, verified: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 const GEMINI_MODELS = [
   'gemini-3.5-flash-lite',
   'gemini-4-hydrogen',
@@ -19,9 +113,7 @@ app.post('/api/groq', async (req, res) => {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
-      return res.status(500).json({
-        error: { message: 'GEMINI_API_KEY is not set on the server' }
-      });
+      return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
     }
 
     const messages = req.body.messages || [];
@@ -46,9 +138,16 @@ app.post('/api/groq', async (req, res) => {
       }
     };
 
-    let lastError = null;
+    // اگر کلاینت مدل خاصی فرستاد، اول همان را امتحان کن
+    const requested = (req.body.model || '').trim();
+    const modelsToTry = [];
+    if (requested && requested !== 'auto') modelsToTry.push(requested);
+    for (const m of GEMINI_MODELS) {
+      if (!modelsToTry.includes(m)) modelsToTry.push(m);
+    }
 
-    for (const model of GEMINI_MODELS) {
+    let lastError = null;
+    for (const model of modelsToTry) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         const response = await fetch(url, {
@@ -95,63 +194,78 @@ app.post('/api/groq', async (req, res) => {
   }
 });
 
-// ==================== ساخت تصویر (Flux روی Hugging Face) ====================
 app.post('/api/image', async (req, res) => {
   try {
     const { prompt } = req.body;
-    if (!prompt) {
-      return res.status(400).json({ error: 'prompt is required' });
-    }
+    if (!prompt) return res.status(400).json({ error: 'prompt is required' });
 
     const token = process.env.HF_TOKEN;
     if (!token) {
-      return res.status(500).json({
-        error: 'HF_TOKEN is not set. Add Hugging Face token in server environment.'
-      });
+      return res.status(500).json({ error: 'HF_TOKEN is not set in Environment' });
     }
 
-    const response = await fetch(
-      'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell',
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          inputs: prompt,
-          parameters: { width: 1024, height: 1024 }
-        })
+    const endpoints = [
+      'https://router.huggingface.co/hf-inference/models/black-forest-labs/FLUX.1-schnell',
+      'https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell'
+    ];
+
+    let lastErr = null;
+
+    for (const url of endpoints) {
+      try {
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            inputs: prompt,
+            parameters: { width: 1024, height: 1024 }
+          })
+        });
+
+        if (!response.ok) {
+          lastErr = await response.text();
+          continue;
+        }
+
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await response.json();
+          lastErr = JSON.stringify(data);
+          continue;
+        }
+
+        const buffer = await response.arrayBuffer();
+        const base64 = Buffer.from(buffer).toString('base64');
+        return res.json({ url: `data:image/jpeg;base64,${base64}` });
+      } catch (e) {
+        lastErr = e.message || String(e);
       }
-    );
-
-    if (!response.ok) {
-      const err = await response.text();
-      console.error('HF Error:', err);
-      return res.status(500).json({ error: err || 'Image generation failed' });
     }
 
-    const buffer = await response.arrayBuffer();
-    const base64 = Buffer.from(buffer).toString('base64');
-    res.json({ url: `data:image/jpeg;base64,${base64}` });
+    return res.status(500).json({
+      error: `Image provider unreachable: ${lastErr || 'fetch failed'}`
+    });
   } catch (err) {
-    console.error('Image Error:', err);
-    res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message });
   }
 });
 
-// ==================== ایتا ====================
 app.post('/api/eitaa', async (req, res) => {
   try {
     const { token, chatId, text } = req.body;
     if (!token || !chatId || !text) {
       return res.status(400).json({ error: 'token, chatId and text are required' });
     }
+
     const response = await fetch('https://eitaayar.ir/api/app/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, chat_id: chatId, text })
     });
+
     res.json(await response.json());
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -159,6 +273,7 @@ app.post('/api/eitaa', async (req, res) => {
 });
 
 app.use(express.static(path.join(__dirname)));
+
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
