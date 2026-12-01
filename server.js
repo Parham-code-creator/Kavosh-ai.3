@@ -199,21 +199,23 @@ app.post('/api/image', async (req, res) => {
     const { prompt } = req.body;
     if (!prompt) return res.status(400).json({ error: 'prompt is required' });
 
+    // پرامپت را تمیز کن تا تصویر نامربوط کمتر شود
+    let cleanPrompt = String(prompt).replace(/\s+/g, ' ').trim().slice(0, 400);
+    if (!cleanPrompt) return res.status(400).json({ error: 'empty prompt' });
+
     const errors = [];
     const hfToken = process.env.HF_TOKEN;
 
-    // مدل‌های به‌روزتر برای Inference API
     const hfModels = [
-      'black-forest-labs/FLUX.1-dev',
       'stabilityai/stable-diffusion-xl-base-1.0',
+      'black-forest-labs/FLUX.1-dev',
       'runwayml/stable-diffusion-v1-5'
     ];
 
     if (hfToken) {
       for (const model of hfModels) {
         const urls = [
-          `https://api-inference.huggingface.co/models/${model}`,
-          `https://router.huggingface.co/hf-inference/models/${model}`
+          `https://api-inference.huggingface.co/models/${model}`
         ];
         for (const url of urls) {
           try {
@@ -225,17 +227,21 @@ app.post('/api/image', async (req, res) => {
                 Accept: 'image/png'
               },
               body: JSON.stringify({
-                inputs: prompt,
-                parameters: { width: 1024, height: 1024 }
+                inputs: cleanPrompt,
+                parameters: {
+                  width: 1024,
+                  height: 1024,
+                  guidance_scale: 7.5,
+                  num_inference_steps: 30
+                }
               })
             });
 
             if (!response.ok) {
               const t = await response.text();
               errors.push(`${model}: ${t.slice(0, 180)}`);
-              // مدل در حال لود
               if (t.includes('loading') || response.status === 503) {
-                await new Promise(r => setTimeout(r, 2500));
+                await new Promise(r => setTimeout(r, 3000));
               }
               continue;
             }
@@ -247,13 +253,17 @@ app.post('/api/image', async (req, res) => {
             }
 
             const buffer = await response.arrayBuffer();
-            if (!buffer || buffer.byteLength < 500) {
+            if (!buffer || buffer.byteLength < 1000) {
               errors.push(`${model}: empty image`);
               continue;
             }
             const base64 = Buffer.from(buffer).toString('base64');
             const mime = contentType.startsWith('image/') ? contentType.split(';')[0] : 'image/png';
-            return res.json({ url: `data:${mime};base64,${base64}`, provider: model });
+            return res.json({
+              url: `data:${mime};base64,${base64}`,
+              provider: model,
+              prompt: cleanPrompt
+            });
           } catch (e) {
             errors.push(`${model} fetch: ${e.message || e}`);
           }
@@ -263,39 +273,32 @@ app.post('/api/image', async (req, res) => {
       errors.push('HF_TOKEN not set');
     }
 
-    // Fallback: Pollinations (URL مستقیم تصویر)
+    // Fallback Pollinations با پرامپت تمیز
     try {
-      const q = encodeURIComponent(String(prompt).slice(0, 300));
-      const candidates = [
-        `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&model=flux&seed=${Date.now()}`,
-        `https://gen.pollinations.ai/image/${q}?width=1024&height=1024`
-      ];
-      for (const pollUrl of candidates) {
-        try {
-          const response = await fetch(pollUrl, {
-            method: 'GET',
-            headers: { Accept: 'image/*' },
-            redirect: 'follow'
+      const q = encodeURIComponent(cleanPrompt.slice(0, 250));
+      const pollUrl = `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&model=flux&enhance=false&seed=${Date.now() % 100000}`;
+      const response = await fetch(pollUrl, {
+        method: 'GET',
+        headers: { Accept: 'image/*' },
+        redirect: 'follow'
+      });
+      if (response.ok) {
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.startsWith('image/')) {
+          const buffer = await response.arrayBuffer();
+          const base64 = Buffer.from(buffer).toString('base64');
+          const mime = contentType.split(';')[0] || 'image/jpeg';
+          return res.json({
+            url: `data:${mime};base64,${base64}`,
+            provider: 'pollinations',
+            prompt: cleanPrompt
           });
-          if (response.ok) {
-            const contentType = response.headers.get('content-type') || '';
-            if (contentType.startsWith('image/')) {
-              const buffer = await response.arrayBuffer();
-              const base64 = Buffer.from(buffer).toString('base64');
-              const mime = contentType.split(';')[0] || 'image/jpeg';
-              return res.json({ url: `data:${mime};base64,${base64}`, provider: 'pollinations' });
-            }
-          } else {
-            errors.push('Pollinations HTTP ' + response.status + ' ' + pollUrl.slice(0, 60));
-          }
-        } catch (e) {
-          errors.push('Pollinations: ' + (e.message || e));
         }
-        // اگر fetch از سرور بسته بود، حداقل URL بده تا فرانت نشان دهد
-        return res.json({ url: candidates[0], provider: 'pollinations-url' });
+      } else {
+        errors.push('Pollinations HTTP ' + response.status);
       }
     } catch (e) {
-      errors.push('Pollinations outer: ' + (e.message || e));
+      errors.push('Pollinations: ' + (e.message || e));
     }
 
     return res.status(500).json({
@@ -325,7 +328,7 @@ app.post('/api/eitaa', async (req, res) => {
   }
 });
 
-app.use(express.static(path.join(__dirname)));
+app.use(express.static(path.join(__dirname))); 
 
 app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
