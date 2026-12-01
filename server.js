@@ -25,11 +25,14 @@ app.post('/api/send-otp', async (req, res) => {
     const code = generateOtp();
     otpStore.set(phone, { code, expires: Date.now() + 5 * 60 * 1000 });
 
-    // sms.ir
+    // sms.ir — پارامتر قالب معمولاً code است (نه CODE)
     const apiKey = process.env.SMSIR_API_KEY || process.env.SMS_API_KEY;
     const templateId = Number(process.env.SMSIR_TEMPLATE_ID || process.env.SMS_TEMPLATE_ID || 0);
-    // نام پارامتر داخل قالب sms.ir (مثلاً CODE)
-    const paramName = process.env.SMSIR_PARAM_NAME || 'CODE';
+    const paramName = process.env.SMSIR_PARAM_NAME || 'code';
+    const expose = process.env.OTP_EXPOSE_CODE === 'true';
+
+    let smsOk = false;
+    let smsError = null;
 
     if (apiKey && templateId) {
       try {
@@ -44,32 +47,33 @@ app.post('/api/send-otp', async (req, res) => {
             mobile: phone,
             templateId: templateId,
             parameters: [
-              { name: paramName, value: code }
+              { name: paramName, value: String(code) }
             ]
           })
         });
         const smsData = await smsRes.json().catch(() => ({}));
         console.log('sms.ir response:', JSON.stringify(smsData));
-        // status === 1 یعنی موفق
-        if (!(smsData.status === 1 || smsRes.ok)) {
-          console.error('SMS.ir error:', smsData);
-          console.log(`[OTP DEV] ${phone} => ${code}`);
+        if (smsData.status === 1) {
+          smsOk = true;
+        } else {
+          smsError = (smsData.message || smsData.Message || JSON.stringify(smsData)).toString();
+          console.error('SMS.ir error:', smsError);
         }
       } catch (e) {
-        console.error('SMS send failed:', e.message);
-        console.log(`[OTP DEV] ${phone} => ${code}`);
+        smsError = e.message || String(e);
+        console.error('SMS send failed:', smsError);
       }
     } else {
-      // بدون کلید/قالب: فقط لاگ برای تست
-      console.log(`[OTP DEV - set SMSIR_API_KEY and SMSIR_TEMPLATE_ID] ${phone} => ${code}`);
+      smsError = 'SMSIR_API_KEY یا SMSIR_TEMPLATE_ID تنظیم نشده';
+      console.log(`[OTP DEV] ${phone} => ${code} (${smsError})`);
     }
 
-    // برای دیباگ روی Render می‌توانی موقتاً true کنی؛ در تولید false بماند
-    const expose = process.env.OTP_EXPOSE_CODE === 'true';
+    // حتی اگر SMS خطا داد، کد در حافظه هست (برای تست با OTP_EXPOSE_CODE)
     return res.json({
       ok: true,
-      message: 'کد تأیید ارسال شد',
-      ...(expose ? { devCode: code } : {})
+      message: smsOk ? 'کد تأیید ارسال شد' : ('ارسال پیامک ناموفق: ' + (smsError || 'unknown')),
+      smsOk,
+      ...(expose || !smsOk ? { devCode: code } : {})
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
