@@ -937,7 +937,7 @@
         let currentAbortController = null;
         let currentTimer = null;
         let currentInterval = null;
-        let lastImageRequestTime = 0; // برای مدیریت محدودیت 45 ثانیه‌ای Pollinations
+        let lastImageRequestTime = 0; // rate limit helper
 
         // قیمت‌های پایه ماهانه برای هر پلن (قابل ویرایش توسط مدیر)
         const DEFAULT_BASE_PRICES = { 
@@ -1764,7 +1764,7 @@ Rules:
                 finalPrompt = 'High quality detailed image of: ' + text;
             }
 
-            // ساخت تصویر از طریق بک‌اند خود سایت (بدون هیچ سرویس Pollinations)
+            // ساخت تصویر از طریق بک‌اند خود سایت (Gemini / HuggingFace)
             lastImageRequestTime = Date.now();
             currentAbortController = new AbortController();
 
@@ -1793,25 +1793,9 @@ Rules:
                     usedProvider = imgData.provider || '';
                 }
 
-                // اگر سرور (Gemini سهمیه / HF بسته) شکست خورد، مستقیم از مرورگر تصویر بگیر
                 if (!imageUrl) {
-                    const q = encodeURIComponent(String(finalPrompt).slice(0, 250));
-                    const directUrl = `https://image.pollinations.ai/prompt/${q}?width=1024&height=1024&nologo=true&model=flux&enhance=false&seed=${Date.now() % 99999}`;
-                    // تست سریع لود
-                    const ok = await new Promise((resolve) => {
-                        const im = new Image();
-                        im.onload = () => resolve(true);
-                        im.onerror = () => resolve(false);
-                        im.src = directUrl;
-                        setTimeout(() => resolve(!!im.complete && im.naturalWidth > 0), 25000);
-                    });
-                    if (ok) {
-                        imageUrl = directUrl;
-                        usedProvider = 'browser-fallback';
-                    } else {
-                        const errData = await imgRes.json().catch(() => ({}));
-                        throw new Error(errData.error || errData.message || 'همه سرویس‌های تصویر در دسترس نیستند');
-                    }
+                    const errData = await imgRes.json().catch(() => ({}));
+                    throw new Error(errData.error || errData.message || 'سرویس ساخت تصویر در دسترس نیست. کلید GEMINI_API_KEY یا HF_TOKEN را در سرور بررسی کنید.');
                 }
 
                 incrementQuota('img');
