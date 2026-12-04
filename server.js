@@ -1,4 +1,4 @@
-require('dotenv').config();    
+require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -201,23 +201,95 @@ app.post('/api/groq', async (req, res) => {
 
 app.post('/api/image', async (req, res) => {
   try {
-    const { prompt } = req.body;
+    const { prompt, width, height } = req.body || {};
     if (!prompt) return res.status(400).json({ error: 'prompt is required' });
 
-    let cleanPrompt = String(prompt).replace(/\s+/g, ' ').trim().slice(0, 500);
+    let cleanPrompt = String(prompt).replace(/\s+/g, ' ').trim().slice(0, 600);
     if (!cleanPrompt) return res.status(400).json({ error: 'empty prompt' });
 
     const errors = [];
-    const geminiKey = process.env.GEMINI_API_KEY;
+    const w = 512;
+    const h = 512;
 
-    // 1) Gemini Image (چون از Render به Google وصل می‌شود)
+    // ========== 1) AI Horde — رایگان (بدون کارت) ==========
+    // https://stablehorde.net — کلید ناشناس 0000000000 یا کلید ثبت‌نام رایگان
+    try {
+      const hordeKey = process.env.AI_HORDE_API_KEY || '0000000000';
+      const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: hordeKey,
+          'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir'
+        },
+        body: JSON.stringify({
+          prompt: cleanPrompt,
+          params: {
+            width: w,
+            height: h,
+            steps: 25,
+            cfg_scale: 7,
+            n: 1,
+            sampler_name: 'k_euler'
+          },
+          nsfw: false,
+          censor_nsfw: true,
+          models: ['stable_diffusion'],
+          r2: true
+        })
+      });
+      const submitData = await submitRes.json().catch(() => ({}));
+      if (!submitRes.ok || !submitData.id) {
+        errors.push('AIHorde submit: ' + JSON.stringify(submitData).slice(0, 180));
+      } else {
+        const id = submitData.id;
+        let imageUrl = null;
+        // حداکثر ~90 ثانیه polling
+        for (let i = 0; i < 30; i++) {
+          await new Promise(r => setTimeout(r, 3000));
+          const stRes = await fetch(`https://stablehorde.net/api/v2/generate/check/${id}`, {
+            headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
+          });
+          const st = await stRes.json().catch(() => ({}));
+          if (st.done === 1 || st.done === true) {
+            const st2 = await fetch(`https://stablehorde.net/api/v2/generate/status/${id}`, {
+              headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
+            });
+            const final = await st2.json().catch(() => ({}));
+            const gen = (final.generations && final.generations[0]) || null;
+            if (gen && gen.img) {
+              // R2 = لینک مستقیم؛ در غیر این صورت base64
+              if (String(gen.img).startsWith('http')) {
+                imageUrl = gen.img;
+              } else {
+                imageUrl = `data:image/webp;base64,${gen.img}`;
+              }
+            }
+            break;
+          }
+          if (st.faulted) {
+            errors.push('AIHorde faulted');
+            break;
+          }
+        }
+        if (imageUrl) {
+          return res.json({ url: imageUrl, provider: 'ai-horde', prompt: cleanPrompt });
+        }
+        if (!errors.find(e => String(e).includes('AIHorde'))) {
+          errors.push('AIHorde: timeout or empty result');
+        }
+      }
+    } catch (e) {
+      errors.push('AIHorde: ' + (e.message || e));
+    }
+
+    // ========== 2) Gemini (سقف رایگان Google AI Studio) ==========
+    const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
       const imageModels = [
         'gemini-2.5-flash-image',
-        'gemini-3.1-flash-image-preview',
         'gemini-2.0-flash-preview-image-generation'
       ];
-
       for (const model of imageModels) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
@@ -225,23 +297,15 @@ app.post('/api/image', async (req, res) => {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              contents: [{
-                role: 'user',
-                parts: [{ text: `Generate an image: ${cleanPrompt}` }]
-              }],
-              generationConfig: {
-                responseModalities: ['TEXT', 'IMAGE'],
-                imageConfig: { aspectRatio: '1:1' }
-              }
+              contents: [{ role: 'user', parts: [{ text: `Generate a high-quality image: ${cleanPrompt}` }] }],
+              generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
             })
           });
-
           const data = await response.json().catch(() => ({}));
           if (!response.ok) {
             errors.push(`${model}: ${(data.error && data.error.message) || response.status}`);
             continue;
           }
-
           const parts = data.candidates?.[0]?.content?.parts || [];
           for (const part of parts) {
             const inline = part.inlineData || part.inline_data;
@@ -254,43 +318,39 @@ app.post('/api/image', async (req, res) => {
               });
             }
           }
-          errors.push(`${model}: no image in response`);
+          errors.push(`${model}: no image`);
         } catch (e) {
           errors.push(`${model}: ${e.message || e}`);
         }
       }
-    } else {
-      errors.push('GEMINI_API_KEY not set');
     }
 
-    // 2) Hugging Face (اگر از سرور در دسترس بود)
+    // ========== 3) Hugging Face (توکن رایگان) ==========
     const hfToken = process.env.HF_TOKEN;
     if (hfToken) {
       try {
-        const response = await fetch(
-          'https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-xl-base-1.0',
-          {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${hfToken}`,
-              'Content-Type': 'application/json',
-              Accept: 'image/png'
-            },
-            body: JSON.stringify({ inputs: cleanPrompt })
-          }
-        );
+        const response = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${hfToken}`,
+            'Content-Type': 'application/json',
+            Accept: 'image/png'
+          },
+          body: JSON.stringify({ inputs: cleanPrompt })
+        });
         if (response.ok) {
-          const contentType = response.headers.get('content-type') || '';
-          if (!contentType.includes('application/json')) {
-            const buffer = await response.arrayBuffer();
-            if (buffer.byteLength > 1000) {
-              const base64 = Buffer.from(buffer).toString('base64');
+          const ct = (response.headers.get('content-type') || '').toLowerCase();
+          if (!ct.includes('application/json')) {
+            const buffer = Buffer.from(await response.arrayBuffer());
+            if (buffer.byteLength > 2000) {
               return res.json({
-                url: `data:image/png;base64,${base64}`,
-                provider: 'hf-sdxl',
+                url: `data:image/png;base64,${buffer.toString('base64')}`,
+                provider: 'hf:FLUX.1-schnell',
                 prompt: cleanPrompt
               });
             }
+          } else {
+            errors.push('HF: ' + (await response.text()).slice(0, 120));
           }
         } else {
           errors.push('HF: ' + (await response.text()).slice(0, 120));
@@ -301,12 +361,14 @@ app.post('/api/image', async (req, res) => {
     }
 
     return res.status(500).json({
-      error: 'Image provider unreachable: ' + errors.join(' | ')
+      error: 'Image provider unreachable: ' + errors.join(' | '),
+      hint: 'سرویس رایگان AI Horde شلوغ است؛ چند دقیقه بعد دوباره تلاش کنید یا GEMINI_API_KEY بگذارید.'
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
   }
 });
+
 
 app.post('/api/eitaa', async (req, res) => {
   try {
