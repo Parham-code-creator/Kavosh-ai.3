@@ -534,10 +534,16 @@
                     </button>
                 </div>
             </div>
+        
+            <div id="enamad-badge-wrap" class="flex flex-col items-center gap-2 pt-12 pb-8 mt-6 border-t border-slate-800/40 shrink-0">
+                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                </a>
+            </div>
         </div>
 
         <!-- Input Box (Grok-style large centered) -->
-        <div class="p-4 md:p-6 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent">
+        <div class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
             <div class="max-w-3xl mx-auto space-y-3">
                 <!-- انتخاب مدل -->
                 <div class="flex items-center justify-between gap-2 px-1">
@@ -593,16 +599,11 @@
                     <button onclick="fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-
-                <!-- نماد رسمی اینماد (کد پنل اینماد) -->
-                <div class="flex flex-col items-center gap-2 pt-2 pb-2" id="enamad-badge-wrap">
-                    <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
-                        <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce" alt="اینماد" style="cursor:pointer" code="aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
-                    </a>
-                </div>
-                <div class="text-center text-xs text-slate-500" id="ui-copyright">
+                <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
+
+
             </div>
         </div>
     </main>
@@ -1518,6 +1519,28 @@
             if (btn) btn.classList.remove('bg-red-600', 'animate-pulse');
         }
 
+
+        function getEnamadFooterHTML() {
+            return `<div id="enamad-badge-wrap" class="flex flex-col items-center gap-2 pt-12 pb-8 mt-6 border-t border-slate-800/40 shrink-0">
+                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                </a>
+            </div>`;
+        }
+
+        function ensureEnamadFooter() {
+            const container = document.getElementById('chat-container');
+            if (!container) return;
+            let el = document.getElementById('enamad-badge-wrap');
+            if (el && el.parentElement === container) {
+                container.appendChild(el); // همیشه ته لیست بماند
+                return;
+            }
+            if (el) el.remove();
+            container.insertAdjacentHTML('beforeend', getEnamadFooterHTML());
+        }
+
+
         function newChat() {
             currentChatId = 'chat_' + Date.now();
             const t = translations[currentLang];
@@ -1546,7 +1569,7 @@
                             <i class="fa-solid fa-gem text-amber-400"></i> ${isFa ? 'ارتقای اشتراک' : 'Upgrade'}
                         </button>
                     </div>
-                </div>`;
+                </div>` + getEnamadFooterHTML();
             
             // Show suggestions again
             const sugg = document.getElementById('input-suggestions');
@@ -1680,6 +1703,7 @@
                     </div>
                 </div>`;
             input.value = '';
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
 
             const loadingId = 'img-loading-' + Date.now();
@@ -1692,6 +1716,7 @@
                         <div class="text-[11px] text-slate-400">${currentLang === 'en' ? 'Please wait...' : 'لطفاً صبر کنید...'}</div>
                     </div>
                 </div>`;
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
 
             // ---- ساخت پرامپت دقیق ولی وفادار به درخواست کاربر ----
@@ -1799,7 +1824,8 @@ Rules:
                             <div class="text-[10px] text-slate-500 px-1 dir-ltr text-left">prompt: ${escapeHtml(finalPrompt).slice(0, 180)}</div>
                         </div>
                     </div>`;
-                container.scrollTop = container.scrollHeight;
+                ensureEnamadFooter();
+            container.scrollTop = container.scrollHeight;
                 saveCurrentChatToStorage(container.innerHTML, t.imagePrefix + text);
 
             } catch (e) {
@@ -1980,6 +2006,7 @@ Rules:
             const sentFiles = attachedFiles.slice();
             attachedFiles = [];
             updateAttachPreview();
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
 
             // نشانگر «در حال کار روی آن» با تایمر زنده
@@ -2001,6 +2028,7 @@ Rules:
                         </div>
                     </div>
                 </div>`;
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
 
             // تایمر و مراحل ساختگی شفاف برای کاربر
@@ -2163,6 +2191,7 @@ Rules:
                         </div>
                     </div>
                 </div>`;
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
             if (!isError) saveCurrentChatToStorage(container.innerHTML, text);
         }
@@ -2351,8 +2380,9 @@ Rules:
             const chat = chatsDB.find(c => c.id === chatId);
             if (!chat) return;
             currentChatId = chatId;
-            document.getElementById('chat-container').innerHTML = chat.html;
+            document.getElementById('chat-container').innerHTML = chat.html; ensureEnamadFooter();
             const container = document.getElementById('chat-container');
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
         }
 
@@ -2470,6 +2500,7 @@ Rules:
                         </button>
                     </div>
                 </div>`;
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
         }
 
