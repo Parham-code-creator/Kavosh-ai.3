@@ -2750,8 +2750,18 @@ Rules:
                 if (!res.ok) {
                     throw new Error(data.error || data.message || 'ارسال ناموفق');
                 }
-                if (status) status.textContent = 'کد ارسال شد';
-                showToast('کد تأیید ارسال شد');
+                if (data.devCode) {
+                    if (status) status.textContent = 'کد تست: ' + data.devCode;
+                    showToast('کد تست: ' + data.devCode + (data.smsOk === false ? ' (پیامک واقعی ارسال نشد)' : ''), data.smsOk === false ? 'error' : undefined);
+                    const otpInput = document.getElementById('reg-otp');
+                    if (otpInput) otpInput.value = data.devCode;
+                } else if (data.smsOk === false) {
+                    if (status) status.textContent = 'پیامک ارسال نشد';
+                    showToast(data.message || 'پیامک ارسال نشد — تنظیمات SMS.ir را در Render چک کنید', 'error');
+                } else {
+                    if (status) status.textContent = 'کد ارسال شد';
+                    showToast('کد تأیید ارسال شد');
+                }
                 // کول‌داون ۶۰ ثانیه
                 let left = 60;
                 if (otpCooldownTimer) clearInterval(otpCooldownTimer);
