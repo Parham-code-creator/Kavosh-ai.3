@@ -24,7 +24,7 @@ app.post('/api/send-otp', async (req, res) => {
     }
 
     const code = generateOtp();
-    otpStore.set(phone, { code, expires: Date.now() + 5 * 60 * 1000 });
+    otpStore.set(phone, { code, expires: Date.now() + 3 * 60 * 1000 });
 
     // sms.ir — پارامتر قالب معمولاً code است (نه CODE)
     const apiKey = process.env.SMSIR_API_KEY || process.env.SMS_API_KEY;
@@ -93,7 +93,7 @@ app.post('/api/verify-otp', async (req, res) => {
     }
     if (Date.now() > row.expires) {
       otpStore.delete(phone);
-      return res.status(400).json({ error: 'کد منقضی شده است. دوباره ارسال کنید' });
+      return res.status(400).json({ error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
     }
     if (row.code !== code) {
       return res.status(400).json({ error: 'کد تأیید نادرست است' });

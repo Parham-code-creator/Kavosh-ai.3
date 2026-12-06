@@ -2971,10 +2971,7 @@ Rules:
                 showToast('کد تأیید موبایل نادرست یا منقضی است', 'error');
                 return;
             }
-            if (usersDB.find(u => u.username === username)) {
-                showToast(currentLang === 'en' ? 'Username already exists.' : 'این نام کاربری قبلاً ثبت شده است.', 'error');
-                return;
-            }
+
             if (usersDB.find(u => u.phone === phone)) {
                 showToast('این شماره موبایل قبلاً ثبت شده است', 'error');
                 return;
