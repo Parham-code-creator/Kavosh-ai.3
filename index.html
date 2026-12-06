@@ -2972,10 +2972,6 @@ Rules:
                 return;
             }
 
-            if (usersDB.find(u => u.phone === phone)) {
-                showToast('این شماره موبایل قبلاً ثبت شده است', 'error');
-                return;
-            }
             const newUser = {
                 username,
                 phone,
