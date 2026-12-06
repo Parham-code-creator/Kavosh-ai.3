@@ -545,26 +545,8 @@
         <!-- Input Box (Grok-style large centered) -->
         <div class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
             <div class="max-w-3xl mx-auto space-y-3">
-                <!-- انتخاب مدل -->
-                <div class="flex items-center justify-between gap-2 px-1">
-                    <div class="relative">
-                        <button type="button" id="model-picker-btn" onclick="toggleModelPicker()" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-800/70 border border-slate-700/50 text-xs text-slate-200 hover:bg-slate-700/80 transition">
-                            <i class="fa-solid fa-chevron-down text-[10px] text-slate-400"></i>
-                            <span id="model-picker-label">Fast</span>
-                        </button>
-                        <div id="model-picker-menu" style="display:none;" class="absolute bottom-full mb-2 right-0 min-w-[180px] rounded-2xl bg-slate-900 border border-slate-700/60 shadow-2xl p-1.5 z-50">
-                            <button type="button" onclick="selectAiModel('fast')" class="model-opt w-full text-right px-3 py-2 rounded-xl text-xs text-slate-200 hover:bg-slate-800 flex items-center justify-between gap-3"><span>Fast</span><i class="fa-solid fa-check text-sky-400 text-[10px] model-check" data-m="fast"></i></button>
-                            <button type="button" onclick="selectAiModel('build')" class="model-opt w-full text-right px-3 py-2 rounded-xl text-xs text-slate-200 hover:bg-slate-800 flex items-center justify-between gap-3"><span>Build</span><i class="fa-solid fa-check text-sky-400 text-[10px] model-check hidden" data-m="build"></i></button>
-                            <button type="button" onclick="selectAiModel('auto')" class="model-opt w-full text-right px-3 py-2 rounded-xl text-xs text-slate-200 hover:bg-slate-800 flex items-center justify-between gap-3"><span>Auto</span><i class="fa-solid fa-check text-sky-400 text-[10px] model-check hidden" data-m="auto"></i></button>
-                            <button type="button" onclick="selectAiModel('expert')" class="model-opt w-full text-right px-3 py-2 rounded-xl text-xs text-slate-200 hover:bg-slate-800 flex items-center justify-between gap-3"><span>Expert</span><i class="fa-solid fa-check text-sky-400 text-[10px] model-check hidden" data-m="expert"></i></button>
-                            <button type="button" onclick="selectAiModel('heavy')" class="model-opt w-full text-right px-3 py-2 rounded-xl text-xs text-slate-200 hover:bg-slate-800 flex items-center justify-between gap-3"><span>Heavy</span><i class="fa-solid fa-check text-sky-400 text-[10px] model-check hidden" data-m="heavy"></i></button>
-                            <div class="my-1 border-t border-slate-700/50"></div>
-                            <button type="button" onclick="selectAiModel('premium'); openPlansModal();" class="w-full text-right px-3 py-2 rounded-xl text-xs text-slate-200 hover:bg-slate-800 flex items-center justify-between gap-2">
-                                <span class="flex items-center gap-2">Premium <span class="text-[10px] bg-slate-100 text-slate-900 px-2 py-0.5 rounded-full font-bold">تخفیف 50%</span></span>
-                            </button>
-                        </div>
-                    </div>
-                    <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[50%]"></div>
+                <div class="flex items-center justify-end gap-2 px-1">
+                    <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[80%]"></div>
                 </div>
 
                 <div class="relative glass-strong border border-slate-700/50 rounded-full shadow-2xl input-glow transition-all duration-300 flex items-center px-2 py-1.5 gap-1">
@@ -743,14 +725,12 @@
                     </div>
                     <div id="discount-applied-msg" class="text-xs text-emerald-400 hidden"></div>
                 </div>
-                <div class="bg-slate-950/80 p-4 rounded-xl text-xs text-slate-400 border border-slate-700/40"><span id="ui-card-label">شماره کارت:</span> <span class="font-mono font-bold text-amber-300 tracking-wider">6219 8619 5040 0118</span> (پرهام خان احمدی)</div>
+                <div class="bg-slate-950/80 p-4 rounded-xl text-xs text-slate-300 border border-slate-700/40 leading-relaxed">
+                    پرداخت امن از طریق <span class="text-amber-300 font-bold">درگاه سپ (سامان)</span>
+                </div>
                 <form onsubmit="handleReceiptSubmit(event)" class="space-y-3">
-                    <div id="payment-fields">
-                        <input type="text" id="payer-name" placeholder="نام و نام خانوادگی واریزکننده" class="w-full bg-slate-900 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition mb-3">
-                        <input type="file" id="receipt-file" accept="image/*" class="w-full text-xs text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:bg-slate-800 file:text-slate-200 file:cursor-pointer">
-                    </div>
-                    <p id="free-plan-hint" class="text-[11px] text-sky-300 hidden">کد تخفیف ۱۰۰٪ اعمال شده — نیازی به نام و رسید نیست.</p>
-                    <button type="submit" id="ui-receipt-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-amber-500/20">ارسال رسید فاکتور</button>
+                    <p id="free-plan-hint" class="text-[11px] text-sky-300 hidden">کد تخفیف ۱۰۰٪ اعمال شده — بدون پرداخت فعال می‌شود.</p>
+                    <button type="submit" id="ui-receipt-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-amber-500/20">پرداخت آنلاین با سپ</button>
                 </form>
             </div>
         </div>
@@ -1015,7 +995,7 @@
                 plansTitle: "خرید اشتراک ویژه",
                 payHeader: "پرداخت اشتراک:",
                 cardLabel: "شماره کارت:",
-                receiptBtn: "ارسال رسید فاکتور",
+                receiptBtn: "پرداخت آنلاین با سپ",
                 adminTitle: "پنل مدیریت",
                 adminUsersTitle: "مدیریت کاربران و مسدودسازی",
                 adminRecTitle: "فاکتورها و رسیدهای واریزی در انتظار تأیید",
@@ -2267,17 +2247,47 @@ Rules:
             renderChatHistoryList();
         }
 
+
+        function makeChatTitle(raw) {
+            let t = String(raw || '').trim().replace(/\s+/g, ' ');
+            // پیشوندهای رایج سوال/درخواست را حذف کن
+            t = t.replace(/^(لطفاً?|خواهشاً?|میشه|می\s*شود|می‌شود|بگو|توضیح بده|توضیح بدهید|برام|برای من|کمک کن|کمکم کن)\s+/gi, '');
+            t = t.replace(/^(please|can you|could you|tell me|explain)\s+/gi, '');
+            t = t.replace(/[؟?!.…]+$/g, '').trim();
+
+            // اگر سوالی است، به شکل موضوع دربیاور
+            const qMatch = t.match(/^(چی|چه چیزی|چیست|چیه|چطور|چگونه|آیا|چرا|کجا|کی|چه|who|what|how|why|where|when)\s+(.+)$/i);
+            if (qMatch) {
+                const rest = qMatch[2].trim();
+                t = rest ? ('درباره ' + rest) : t;
+            }
+
+            // دستور ساخت تصویر
+            if (/^(یک\s*)?(تصویر|عکس|نقاشی)\b/i.test(t) || /بساز|بکش/i.test(t)) {
+                t = t.replace(/^(لطفاً?\s*)?/i, '');
+                if (!/^تصویر\b/i.test(t)) t = 'تصویر: ' + t.replace(/^(یک\s*)?(تصویر|عکس)\s*/i, '');
+            }
+
+            // کوتاه‌سازی هوشمند
+            const words = t.split(/\s+/).filter(Boolean);
+            if (words.length > 6) t = words.slice(0, 6).join(' ');
+            if (t.length > 30) t = t.slice(0, 30).replace(/\s+\S*$/, '') + '…';
+            if (!t || t.length < 2) t = currentLang === 'en' ? 'New chat' : 'گفتگوی جدید';
+            return t;
+        }
+
         function saveCurrentChatToStorage(messagesHtml, title) {
             if (!currentUser) return;
             if (!currentChatId) currentChatId = 'chat_' + Date.now();
-            const autoTitle = (title || 'گفتگو');
-            const shortTitle = autoTitle.length > 25 ? autoTitle.substring(0, 25) + '...' : autoTitle;
+            const topicTitle = makeChatTitle(title || 'گفتگو');
             let existingIndex = chatsDB.findIndex(c => c.id === currentChatId);
             if (existingIndex >= 0) {
                 const prev = chatsDB[existingIndex];
+                // عنوان فقط بار اول از روی موضوع ساخته می‌شود؛ عین سوال تکرار نمی‌شود
+                const keepTitle = prev.titleLocked || (prev.title && prev.title !== 'گفتگو' && prev.title !== 'گفتگوی جدید');
                 chatsDB[existingIndex] = {
                     ...prev,
-                    title: prev.titleLocked ? prev.title : shortTitle,
+                    title: keepTitle ? prev.title : topicTitle,
                     html: messagesHtml,
                     updatedAt: Date.now(),
                     expiresAt: prev.expiresAt || (Date.now() + 365*24*60*60*1000)
@@ -2285,7 +2295,7 @@ Rules:
             } else {
                 chatsDB.unshift({
                     id: currentChatId,
-                    title: shortTitle,
+                    title: topicTitle,
                     titleLocked: false,
                     html: messagesHtml,
                     updatedAt: Date.now(),
@@ -2599,35 +2609,76 @@ Rules:
             const pct = appliedDiscount ? Number(appliedDiscount.percent) : 0;
             const isFree = finalPrice === 0 || pct >= 100;
 
-            // تخفیف ۱۰۰٪ / مبلغ صفر
+            // تخفیف ۱۰۰٪ / مبلغ صفر — بدون درگاه
             if (isFree) {
                 activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration || '1');
                 closePlansModal();
                 return;
             }
 
-            const payerName = (document.getElementById('payer-name')?.value || '').trim();
-            const fileInput = document.getElementById('receipt-file');
-            if (!payerName) { showToast('نام واریزکننده را وارد کنید', 'error'); return; }
-            if (!fileInput || !fileInput.files.length) { showToast('لطفاً تصویر رسید را انتخاب کنید', 'error'); return; }
+            startSepPayment(finalPrice);
+        }
 
-            const reader = new FileReader();
-            reader.onload = function(evt) {
-                receiptsDB.push({
-                    id: 'rec_' + Date.now(),
-                    username: currentUser.username,
-                    payerName,
-                    planName: selectedPlan.name,
-                    planPrice: finalPrice,
-                    image: evt.target.result,
-                    status: 'pending',
-                    discountCode: appliedDiscount ? appliedDiscount.code : null
+        async function startSepPayment(amountToman) {
+            try {
+                showToast('در حال اتصال به درگاه سپ...');
+                const res = await fetch('/api/payment/sep/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        amountToman,
+                        planName: selectedPlan.name,
+                        username: currentUser.username,
+                        months: selectedDuration || '1',
+                        cellNumber: currentUser.phone || ''
+                    })
                 });
-                try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch(e) {}
-                showToast(currentLang === 'en' ? 'Receipt submitted successfully.' : 'فاکتور با موفقیت ارسال شد.');
-                closePlansModal();
-            };
-            reader.readAsDataURL(fileInput.files[0]);
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.token) {
+                    throw new Error(data.error || (data.detail && JSON.stringify(data.detail)) || 'خطا در ایجاد پرداخت');
+                }
+                // هدایت با POST به صفحه پرداخت سپ
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = data.paymentUrl || 'https://sep.shaparak.ir/OnlinePG/OnlinePG';
+                form.acceptCharset = 'UTF-8';
+                const input = document.createElement('input');
+                input.type = 'hidden';
+                input.name = 'Token';
+                input.value = data.token;
+                form.appendChild(input);
+                document.body.appendChild(form);
+                form.submit();
+            } catch (err) {
+                showToast(err.message || 'خطا در اتصال به درگاه', 'error');
+            }
+        }
+
+        async function handlePaymentReturnFromUrl() {
+            try {
+                const params = new URLSearchParams(location.search);
+                const pay = params.get('payment');
+                if (!pay) return;
+                if (pay === 'success') {
+                    const plan = params.get('plan');
+                    const months = params.get('months') || '1';
+                    const user = params.get('user');
+                    if (plan && user && currentUser && currentUser.username === user) {
+                        activatePlanForUser(user, plan, months);
+                        showToast('پرداخت موفق — اشتراک فعال شد ✓');
+                    } else if (plan && user) {
+                        showToast('پرداخت موفق بود. با همان حساب وارد شوید تا اشتراک اعمال شود.');
+                    } else {
+                        showToast('پرداخت موفق ثبت شد');
+                    }
+                } else if (pay === 'failed') {
+                    showToast('پرداخت ناموفق بود یا لغو شد', 'error');
+                }
+                // پاک کردن query از آدرس
+                const url = new URL(location.href);
+                url.search = '';
+                history.replaceState({}, '', url.pathname);
+            } catch (e) {}
         }
 
         function activatePlanForUser(username, planName, months) {

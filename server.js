@@ -199,6 +199,179 @@ app.post('/api/groq', async (req, res) => {
   }
 });
 
+
+// ==================== درگاه SEP (پرداخت الکترونیک سامان) ====================
+const SEP_TOKEN_URL = process.env.SEP_TOKEN_URL || 'https://sep.shaparak.ir/onlinepg/onlinepg';
+const SEP_PAYMENT_URL = process.env.SEP_PAYMENT_URL || 'https://sep.shaparak.ir/OnlinePG/OnlinePG';
+const SEP_VERIFY_URL = process.env.SEP_VERIFY_URL || 'https://sep.shaparak.ir/verifyTxnRandomSessionkey/ipg/VerifyTransaction';
+const pendingPayments = new Map(); // resNum -> payment meta
+
+function getPublicBaseUrl(req) {
+  const envBase = process.env.PUBLIC_BASE_URL || process.env.SITE_URL;
+  if (envBase) return envBase.replace(/\/$/, '');
+  const proto = (req.headers['x-forwarded-proto'] || req.protocol || 'https').toString().split(',')[0];
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  return `${proto}://${host}`;
+}
+
+app.post('/api/payment/sep/create', async (req, res) => {
+  try {
+    const terminalId = process.env.SEP_TERMINAL_ID || process.env.SEP_TERMINAL || '';
+    if (!terminalId) {
+      return res.status(500).json({ error: 'SEP_TERMINAL_ID در سرور تنظیم نشده است' });
+    }
+
+    const { amountToman, planName, username, months, cellNumber } = req.body || {};
+    const amount = Math.round(Number(amountToman) || 0);
+    if (!amount || amount < 1000) {
+      return res.status(400).json({ error: 'مبلغ نامعتبر است (حداقل ۱۰۰۰ تومان)' });
+    }
+    if (!username || !planName) {
+      return res.status(400).json({ error: 'username و planName الزامی است' });
+    }
+
+    // مبلغ درگاه سپ معمولاً به ریال است
+    const amountRial = amount * 10;
+    const resNum = 'KAV' + Date.now() + Math.floor(Math.random() * 900 + 100);
+    const redirectUrl = getPublicBaseUrl(req) + '/api/payment/sep/callback';
+
+    const tokenBody = {
+      action: 'Token',
+      TerminalId: terminalId,
+      Amount: amountRial,
+      ResNum: resNum,
+      RedirectUrl: redirectUrl,
+      CellNumber: (cellNumber || '').replace(/^0/, '') || undefined
+    };
+
+    const tokenRes = await fetch(SEP_TOKEN_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(tokenBody)
+    });
+    const tokenData = await tokenRes.json().catch(() => ({}));
+    // پاسخ موفق معمولاً status=1 و token
+    const token = tokenData.token || tokenData.Token;
+    const status = tokenData.status != null ? Number(tokenData.status) : Number(tokenData.Status);
+    if (!token || (status !== 1 && status !== 0 && !tokenData.token)) {
+      // بعضی نسخه‌ها فقط token برمی‌گردانند
+      if (!token) {
+        return res.status(502).json({
+          error: 'دریافت توکن سپ ناموفق',
+          detail: tokenData.errorDesc || tokenData.errorCode || tokenData
+        });
+      }
+    }
+
+    pendingPayments.set(resNum, {
+      username,
+      planName,
+      months: Number(months) || 1,
+      amountToman: amount,
+      amountRial,
+      createdAt: Date.now(),
+      status: 'pending'
+    });
+
+    // فرم HTML برای هدایت کاربر (POST با فیلد Token)
+    return res.json({
+      ok: true,
+      token,
+      resNum,
+      paymentUrl: SEP_PAYMENT_URL,
+      amountToman: amount
+    });
+  } catch (e) {
+    console.error('SEP create error', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+async function sepVerify(refNum) {
+  const terminalId = process.env.SEP_TERMINAL_ID || process.env.SEP_TERMINAL || '';
+  const response = await fetch(SEP_VERIFY_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      RefNum: refNum,
+      TerminalNumber: Number(terminalId) || terminalId
+    })
+  });
+  const data = await response.json().catch(() => ({}));
+  return data;
+}
+
+app.all('/api/payment/sep/callback', async (req, res) => {
+  try {
+    const body = { ...(req.query || {}), ...(req.body || {}) };
+    const state = String(body.State || body.state || '').toLowerCase();
+    const status = String(body.Status || body.status || '');
+    const refNum = body.RefNum || body.refNum || '';
+    const resNum = body.ResNum || body.resNum || '';
+    const meta = pendingPayments.get(resNum) || null;
+
+    const okState = state === 'ok' || status === '0' || status === '00' || String(body.State) === 'OK';
+    let verified = false;
+    let verifyData = null;
+
+    if (okState && refNum) {
+      try {
+        verifyData = await sepVerify(refNum);
+        // ResultCode === 0 موفق؛ یا Success true
+        const rc = verifyData.ResultCode != null ? Number(verifyData.ResultCode) : null;
+        if (rc === 0 || verifyData.Success === true || verifyData.success === true) {
+          verified = true;
+        }
+        // بعضی پاسخ‌ها مبلغ را برمی‌گردانند (مثبت = موفق در SOAP قدیمی)
+        if (!verified && typeof verifyData === 'number' && verifyData > 0) verified = true;
+        if (!verified && verifyData.TransactionDetail && Number(verifyData.TransactionDetail.OrginalAmount || verifyData.TransactionDetail.OriginalAmount) > 0) {
+          verified = true;
+        }
+      } catch (e) {
+        console.error('SEP verify error', e);
+      }
+    }
+
+    if (meta) {
+      meta.status = verified ? 'paid' : 'failed';
+      meta.refNum = refNum;
+      meta.verifyData = verifyData;
+      pendingPayments.set(resNum, meta);
+    }
+
+    // صفحه نتیجه ساده + هدایت به سایت
+    const site = (process.env.PUBLIC_BASE_URL || 'https://kavosh-ai-3.ir').replace(/\/$/, '');
+    if (verified && meta) {
+      const q = new URLSearchParams({
+        pay: 'ok',
+        plan: meta.planName,
+        months: String(meta.months),
+        user: meta.username,
+        resNum
+      });
+      return res.redirect(302, site + '/?payment=success&' + q.toString());
+    }
+    return res.redirect(302, site + '/?payment=failed&resNum=' + encodeURIComponent(resNum || ''));
+  } catch (e) {
+    console.error('SEP callback', e);
+    res.status(500).send('callback error');
+  }
+});
+
+app.get('/api/payment/sep/status', (req, res) => {
+  const resNum = String(req.query.resNum || '');
+  const meta = pendingPayments.get(resNum);
+  if (!meta) return res.json({ ok: false, status: 'not_found' });
+  res.json({
+    ok: true,
+    status: meta.status,
+    planName: meta.planName,
+    months: meta.months,
+    username: meta.username,
+    amountToman: meta.amountToman
+  });
+});
+
 app.post('/api/image', async (req, res) => {
   try {
     const { prompt, width, height } = req.body || {};
