@@ -108,12 +108,15 @@ app.post('/api/send-otp', async (req, res) => {
       console.error('Email OTP failed:', mailError);
     }
 
+    // کد تأیید هرگز روی صفحه به کاربر عادی برنمی‌گردد
+    if (expose) {
+      console.log(`[OTP DEV LOG ONLY] ${email} => ${code}`);
+    }
     return res.json({
       ok: true,
       message: mailOk ? 'کد تأیید به ایمیل ارسال شد' : ('ارسال ایمیل ناموفق: ' + (mailError || 'unknown')),
-      smsOk: mailOk, // سازگاری با فرانت قدیمی
-      mailOk,
-      ...(expose || !mailOk ? { devCode: code } : {})
+      smsOk: mailOk,
+      mailOk
     });
   } catch (err) {
     res.status(500).json({ error: err.message });

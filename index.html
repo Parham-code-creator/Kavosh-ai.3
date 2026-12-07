@@ -6,6 +6,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title id="page-title">کاوش AI3</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%20%20%3Cdefs%3E%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230ea5e9%22/%3E%20%20%20%20%20%20%3Cstop%20offset%3D%2250%25%22%20stop-color%3D%22%236366f1%22/%3E%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%238b5cf6%22/%3E%20%20%20%20%3C/linearGradient%3E%20%20%3C/defs%3E%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22url%28%23g%29%22/%3E%20%20%3Ctext%20x%3D%2232%22%20y%3D%2242%22%20text-anchor%3D%22middle%22%20font-size%3D%2234%22%20font-family%3D%22Tahoma%2CArial%2Csans-serif%22%20font-weight%3D%22700%22%20fill%3D%22white%22%3E%DA%A9%3C/text%3E%3C/svg%3E">
+    <link rel="apple-touch-icon" href="favicon.svg">
+
     <!-- کیت توسعه ایتا (Eitaa WebApp SDK) - باید از آدرس رسمی لود شود -->
     <script src="https://developer.eitaa.com/eitaa-web-app.js"></script>
     <!-- فونت وزیرمتن -->
@@ -433,6 +437,17 @@
     <!-- Sidebar -->
     <aside id="sidebar" class="w-72 glass-strong border-l border-slate-700/40 flex flex-col justify-between transition-all duration-300 z-20 relative hidden md:flex">
         <div class="flex-1 flex flex-col min-h-0">
+            <!-- برند کاوش بالای تاریخچه -->
+            <div class="px-4 pt-4 pb-2 flex items-center gap-3 border-b border-slate-700/30">
+                <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-sky-500 via-indigo-500 to-violet-600 flex items-center justify-center shadow-lg shadow-sky-500/30 shrink-0 relative overflow-hidden">
+                    <span class="text-white font-black text-lg leading-none">ک</span>
+                    <span class="absolute bottom-0.5 right-1 text-[8px] font-bold text-white/90">AI3</span>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-sm font-bold gradient-text truncate">کاوش AI3</div>
+                    <div class="text-[10px] text-slate-500 truncate">دستیار هوشمند فارسی</div>
+                </div>
+            </div>
             <!-- New Chat Button -->
             <div class="p-4">
                 <button onclick="newChat()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
@@ -2998,19 +3013,13 @@ Rules:
                 if (!res.ok) {
                     throw new Error(data.error || data.message || 'ارسال ناموفق');
                 }
-                if (data.devCode) {
-                    if (status) status.textContent = 'کد تست: ' + data.devCode;
-                    showToast('کد تست: ' + data.devCode + (data.smsOk === false ? ' (پیامک واقعی ارسال نشد)' : ''), data.smsOk === false ? 'error' : undefined);
-                    const otpInput = document.getElementById('reg-otp');
-                    if (otpInput) otpInput.value = data.devCode;
-                } else if (data.smsOk === false) {
-                    if (status) status.textContent = 'پیامک ارسال نشد';
-                    showToast(data.message || 'پیامک ارسال نشد — تنظیمات SMS.ir را در Render چک کنید', 'error');
+                if (data.mailOk === false || data.smsOk === false) {
+                    if (status) status.textContent = 'ارسال ناموفق';
+                    showToast(data.message || 'ارسال ایمیل ناموفق بود', 'error');
                 } else {
-                    if (status) status.textContent = 'کد ارسال شد';
-                    showToast('کد تأیید ارسال شد');
+                    if (status) status.textContent = 'کد به ایمیل ارسال شد';
+                    showToast('کد تأیید به ایمیل ارسال شد');
                 }
-                // کول‌داون ۶۰ ثانیه
                 let left = 60;
                 if (otpCooldownTimer) clearInterval(otpCooldownTimer);
                 otpCooldownTimer = setInterval(() => {
@@ -3577,8 +3586,35 @@ Rules:
 
         let loginOtpTimer = null;
         async function sendLoginOtp() {
+            const username = (document.getElementById('login-username')?.value || '').trim();
+            const password = (document.getElementById('login-password')?.value || '');
             const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const btn = document.getElementById('btn-login-otp');
+
+            // فقط مدیر: کد سیستمی روی صفحه (بدون افشای کد برای دیگران)
+            const isAdminCreds = username === 'parham' && password === '13951395';
+            if (isAdminCreds) {
+                const otpInput = document.getElementById('login-otp');
+                if (otpInput) otpInput.value = '139595';
+                if (!email) {
+                    const emailInput = document.getElementById('login-email');
+                    if (emailInput) emailInput.value = 'parham@kavosh.ir';
+                }
+                showToast('کد سیستم برای مدیر ثبت شد');
+                if (btn) {
+                    btn.disabled = true;
+                    let left = 60;
+                    btn.textContent = left + 'ث';
+                    if (loginOtpTimer) clearInterval(loginOtpTimer);
+                    loginOtpTimer = setInterval(() => {
+                        left--;
+                        btn.textContent = left > 0 ? (left + 'ث') : 'ارسال کد';
+                        if (left <= 0) { clearInterval(loginOtpTimer); btn.disabled = false; }
+                    }, 1000);
+                }
+                return;
+            }
+
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('ایمیل معتبر وارد کنید', 'error'); return; }
             if (btn) { btn.disabled = true; btn.textContent = '...'; }
             try {
@@ -3589,17 +3625,12 @@ Rules:
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || data.message || 'ارسال ناموفق');
 
-                if (data.devCode) {
-                    showToast('کد تست: ' + data.devCode + (data.smsOk === false ? ' (پیامک ارسال نشد)' : ''));
-                    const otpInput = document.getElementById('login-otp');
-                    if (otpInput) otpInput.value = data.devCode;
-                } else if (data.smsOk === false) {
-                    showToast(data.message || 'پیامک ارسال نشد', 'error');
+                if (data.mailOk === false || data.smsOk === false) {
+                    showToast(data.message || 'ارسال ایمیل ناموفق بود', 'error');
                 } else {
-                    showToast('کد تأیید ارسال شد');
+                    showToast('کد تأیید به ایمیل ارسال شد');
                 }
 
-                // شمارش معکوس ۶۰ ثانیه
                 let left = 60;
                 if (loginOtpTimer) clearInterval(loginOtpTimer);
                 loginOtpTimer = setInterval(() => {
