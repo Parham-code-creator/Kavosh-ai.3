@@ -1218,63 +1218,88 @@
             initEitaaWebApp(); // ورود یکپارچه از ایتا (بدون فرم جدا)
         });
 
+        function isInsideEitaa() {
+            try {
+                return !!(window.Eitaa && window.Eitaa.WebApp && (window.Eitaa.WebApp.initData || window.Eitaa.WebApp.initDataUnsafe));
+            } catch (e) { return false; }
+        }
+
         function initEitaaWebApp() {
             try {
                 const wa = window.Eitaa && window.Eitaa.WebApp;
                 if (!wa) {
-                    console.log('Eitaa SDK not active (only works inside Eitaa app)');
+                    // SDK گاهی دیر لود می‌شود
+                    setTimeout(() => {
+                        if (window.Eitaa && window.Eitaa.WebApp) initEitaaWebApp();
+                    }, 400);
                     return;
                 }
+
+                document.body.classList.add('eitaa-webapp');
                 if (typeof wa.ready === 'function') wa.ready();
                 if (typeof wa.expand === 'function') wa.expand();
+                try { if (wa.disableVerticalSwipes) wa.disableVerticalSwipes(); } catch (e) {}
 
                 if (wa.colorScheme === 'light' || (wa.themeParams && wa.themeParams.bg_color === '#ffffff')) {
                     document.body.classList.add('day-mode');
                 }
 
                 if (wa.BackButton) {
-                    wa.BackButton.show();
-                    wa.BackButton.onClick(() => {
-                        if (window.history.length > 1) window.history.back();
-                        else if (typeof wa.close === 'function') wa.close();
-                    });
+                    try {
+                        wa.BackButton.show();
+                        wa.BackButton.onClick(() => {
+                            if (window.history.length > 1) window.history.back();
+                            else if (typeof wa.close === 'function') wa.close();
+                        });
+                    } catch (e) {}
                 }
 
-                // ورود یکپارچه ایتا: initData را به سرور بفرست و بدون فرم لاگین وارد شو
-                const initData = wa.initData || '';
-                if (initData) {
-                    fetch('/api/eitaa-auth', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ initData })
-                    })
-                    .then(r => r.json())
-                    .then(data => {
-                        if (!data || !data.ok || !data.user) {
-                            // fallback به initDataUnsafe فقط برای UX (سرور باید اصلی باشد)
-                            console.warn('eitaa-auth failed', data);
-                            tryEitaaClientFallback(wa);
-                            return;
-                        }
-                        loginFromEitaaUser(data.user);
-                    })
-                    .catch(err => {
-                        console.warn('eitaa-auth network', err);
-                        tryEitaaClientFallback(wa);
-                    });
-                } else {
-                    tryEitaaClientFallback(wa);
-                }
+                // ورود یکپارچه: بدون فرم لاگین
+                authenticateWithEitaa(wa);
+                // یک بار دیگر بعد از کوتاهی (بعضی کلاینت‌ها initData را دیر می‌دهند)
+                setTimeout(() => authenticateWithEitaa(wa), 800);
             } catch (e) {
                 console.warn('Eitaa init error:', e);
             }
         }
 
+        let eitaaAuthDone = false;
+        function authenticateWithEitaa(wa) {
+            if (eitaaAuthDone) return;
+            const initData = (wa && wa.initData) ? String(wa.initData) : '';
+            if (initData) {
+                fetch('/api/eitaa-auth', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ initData })
+                })
+                .then(r => r.json().then(data => ({ okHttp: r.ok, data })))
+                .then(({ data }) => {
+                    if (data && data.ok && data.user) {
+                        eitaaAuthDone = true;
+                        loginFromEitaaUser(data.user);
+                        return;
+                    }
+                    console.warn('eitaa-auth failed', data);
+                    tryEitaaClientFallback(wa);
+                })
+                .catch(err => {
+                    console.warn('eitaa-auth network', err);
+                    tryEitaaClientFallback(wa);
+                });
+            } else {
+                tryEitaaClientFallback(wa);
+            }
+        }
+
         function tryEitaaClientFallback(wa) {
             try {
+                if (eitaaAuthDone) return;
                 if (wa && wa.initDataUnsafe && wa.initDataUnsafe.user) {
                     const eu = wa.initDataUnsafe.user;
                     const eitaaId = String(eu.id);
+                    if (!eitaaId) return;
+                    eitaaAuthDone = true;
                     loginFromEitaaUser({
                         username: (eu.username ? String(eu.username) : ('eitaa_' + eitaaId)).replace(/\s+/g, '_'),
                         eitaaId,
@@ -1288,13 +1313,13 @@
 
         function loginFromEitaaUser(user) {
             if (!user) return;
-            let existing = (usersDB || []).find(u => u.eitaaId === user.eitaaId || u.username === user.username);
+            let existing = (usersDB || []).find(u => (user.eitaaId && u.eitaaId === user.eitaaId) || u.username === user.username);
             if (!existing) {
                 existing = {
                     username: user.username,
                     eitaaId: user.eitaaId,
                     displayName: user.displayName || user.username,
-                    email: '',
+                    email: user.email || '',
                     tier: user.tier || 'رایگان',
                     fromEitaa: true,
                     createdAt: Date.now()
@@ -1316,10 +1341,15 @@
             updateUIForUser(currentUser.displayName || currentUser.username, !!currentUser.isAdmin, !!currentUser.isVice);
             updateQuotaUI();
             if (typeof loadUserChats === 'function') loadUserChats();
-            // مخفی کردن نیاز به ورود
+            try {
+                if (typeof closeAuthModal === 'function') closeAuthModal();
+                const authModal = document.getElementById('auth-modal');
+                if (authModal) authModal.style.display = 'none';
+            } catch (e) {}
             const authBtn = document.getElementById('ui-auth-btn-text');
             if (authBtn) authBtn.innerText = currentUser.displayName || currentUser.username;
-            document.getElementById('logout-btn').style.display = 'block';
+            const logoutBtn = document.getElementById('logout-btn');
+            if (logoutBtn) logoutBtn.style.display = 'block';
         }
 
         function applyLanguage(lang) {
@@ -2288,7 +2318,7 @@ Rules:
                 <h1>کاوش AI3</h1>
                 <div class="meta">${new Date().toLocaleString('fa-IR')}</div>
                 <pre>${safe}</pre>
-                <script>window.onload=function(){window.print();}</script>
+                <scr` + `ipt>window.onload=function(){window.print();}</scr` + `ipt>
             </body></html>`);
             w.document.close();
         }
@@ -2875,7 +2905,9 @@ Rules:
             showToast('اشتراک «' + planName + '» فعال شد');
         }
 
-        function openAuthModal() { document.getElementById('auth-modal').style.display = 'flex'; }
+        function openAuthModal() {
+            if (currentUser && currentUser.fromEitaa) return;
+ document.getElementById('auth-modal').style.display = 'flex'; }
         function closeAuthModal() { document.getElementById('auth-modal').style.display = 'none'; }
 
         function switchTab(tab) {

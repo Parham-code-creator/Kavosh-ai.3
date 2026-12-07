@@ -3,78 +3,113 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
+const nodemailer = require('nodemailer');
 const app = express();
 
 app.use(cors());
 app.use(express.json({ limit: '10mb' }));
 
-// ذخیره موقت کدهای OTP در حافظه سرور
-const otpStore = new Map(); // phone -> { code, expires }
+// ذخیره موقت کدهای OTP در حافظه سرور (کلید = ایمیل)
+const otpStore = new Map(); // email -> { code, expires }
 
 function generateOtp() {
   return String(Math.floor(100000 + Math.random() * 900000));
 }
 
-// ==================== ارسال کد تأیید پیامکی ====================
+function normalizeEmail(email) {
+  return String(email || '').trim().toLowerCase();
+}
+
+function isValidEmail(email) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+}
+
+async function sendOtpEmail(to, code) {
+  const expose = process.env.OTP_EXPOSE_CODE === 'true';
+  // 1) SMTP (Gmail / لیارا / میزبان‌میل و ...)
+  const host = process.env.SMTP_HOST;
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const port = Number(process.env.SMTP_PORT || 587);
+  const from = process.env.SMTP_FROM || user || 'noreply@kavosh-ai-3.ir';
+
+  if (host && user && pass) {
+    const transporter = nodemailer.createTransport({
+      host,
+      port,
+      secure: port === 465,
+      auth: { user, pass }
+    });
+    await transporter.sendMail({
+      from: `کاوش AI3 <${from}>`,
+      to,
+      subject: 'کد تأیید کاوش AI3',
+      text: `کد تأیید شما: ${code}\n\nاین کد تا ۳ دقیقه معتبر است.\nاگر شما درخواست نداده‌اید، این ایمیل را نادیده بگیرید.`,
+      html: `<div dir="rtl" style="font-family:Tahoma,sans-serif;line-height:1.8">
+        <h2>کد تأیید کاوش AI3</h2>
+        <p>کد تأیید شما:</p>
+        <p style="font-size:28px;font-weight:bold;letter-spacing:4px">${code}</p>
+        <p>این کد تا <b>۳ دقیقه</b> معتبر است.</p>
+      </div>`
+    });
+    return { ok: true, provider: 'smtp' };
+  }
+
+  // 2) Resend API (اختیاری)
+  const resendKey = process.env.RESEND_API_KEY;
+  if (resendKey) {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${resendKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        from: process.env.RESEND_FROM || 'Kavosh AI3 <onboarding@resend.dev>',
+        to: [to],
+        subject: 'کد تأیید کاوش AI3',
+        html: `<div dir="rtl"><p>کد تأیید شما: <b>${code}</b></p><p>اعتبار: ۳ دقیقه</p></div>`
+      })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data.message || JSON.stringify(data) || 'Resend failed');
+    return { ok: true, provider: 'resend' };
+  }
+
+  const err = 'SMTP_HOST/SMTP_USER/SMTP_PASS یا RESEND_API_KEY تنظیم نشده';
+  console.log(`[OTP DEV] ${to} => ${code} (${err})`);
+  return { ok: false, error: err, expose: true };
+}
+
+// ==================== ارسال کد تأیید ایمیل ====================
 app.post('/api/send-otp', async (req, res) => {
   try {
-    const phone = String(req.body.phone || '').trim();
-    if (!/^09[0-9]{9}$/.test(phone)) {
-      return res.status(400).json({ error: 'شماره موبایل نامعتبر است' });
+    const email = normalizeEmail(req.body.email || req.body.phone || '');
+    if (!isValidEmail(email)) {
+      return res.status(400).json({ error: 'ایمیل نامعتبر است' });
     }
 
     const code = generateOtp();
-    otpStore.set(phone, { code, expires: Date.now() + 3 * 60 * 1000 });
-
-    // sms.ir — پارامتر قالب معمولاً code است (نه CODE)
-    const apiKey = process.env.SMSIR_API_KEY || process.env.SMS_API_KEY;
-    const templateId = Number(process.env.SMSIR_TEMPLATE_ID || process.env.SMS_TEMPLATE_ID || 0);
-    const paramName = process.env.SMSIR_PARAM_NAME || 'code';
+    otpStore.set(email, { code, expires: Date.now() + 3 * 60 * 1000 });
     const expose = process.env.OTP_EXPOSE_CODE === 'true';
 
-    let smsOk = false;
-    let smsError = null;
-
-    if (apiKey && templateId) {
-      try {
-        const smsRes = await fetch('https://api.sms.ir/v1/send/verify', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json',
-            'x-api-key': apiKey
-          },
-          body: JSON.stringify({
-            mobile: phone,
-            templateId: templateId,
-            parameters: [
-              { name: paramName, value: String(code) }
-            ]
-          })
-        });
-        const smsData = await smsRes.json().catch(() => ({}));
-        console.log('sms.ir response:', JSON.stringify(smsData));
-        if (smsData.status === 1) {
-          smsOk = true;
-        } else {
-          smsError = (smsData.message || smsData.Message || JSON.stringify(smsData)).toString();
-          console.error('SMS.ir error:', smsError);
-        }
-      } catch (e) {
-        smsError = e.message || String(e);
-        console.error('SMS send failed:', smsError);
-      }
-    } else {
-      smsError = 'SMSIR_API_KEY یا SMSIR_TEMPLATE_ID تنظیم نشده';
-      console.log(`[OTP DEV] ${phone} => ${code} (${smsError})`);
+    let mailOk = false;
+    let mailError = null;
+    try {
+      const result = await sendOtpEmail(email, code);
+      mailOk = !!result.ok;
+      if (!result.ok) mailError = result.error || 'ارسال ایمیل ناموفق';
+    } catch (e) {
+      mailError = e.message || String(e);
+      console.error('Email OTP failed:', mailError);
     }
 
-    // حتی اگر SMS خطا داد، کد در حافظه هست (برای تست با OTP_EXPOSE_CODE)
     return res.json({
       ok: true,
-      message: smsOk ? 'کد تأیید ارسال شد' : ('ارسال پیامک ناموفق: ' + (smsError || 'unknown')),
-      smsOk,
-      ...(expose || !smsOk ? { devCode: code } : {})
+      message: mailOk ? 'کد تأیید به ایمیل ارسال شد' : ('ارسال ایمیل ناموفق: ' + (mailError || 'unknown')),
+      smsOk: mailOk, // سازگاری با فرانت قدیمی
+      mailOk,
+      ...(expose || !mailOk ? { devCode: code } : {})
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -84,22 +119,22 @@ app.post('/api/send-otp', async (req, res) => {
 // ==================== بررسی کد تأیید ====================
 app.post('/api/verify-otp', async (req, res) => {
   try {
-    const phone = String(req.body.phone || '').trim();
+    const email = normalizeEmail(req.body.email || req.body.phone || '');
     const code = String(req.body.code || '').trim();
-    const row = otpStore.get(phone);
+    const row = otpStore.get(email);
 
     if (!row) {
-      return res.status(400).json({ error: 'کدی برای این شماره درخواست نشده است' });
+      return res.status(400).json({ error: 'کدی برای این ایمیل درخواست نشده است' });
     }
     if (Date.now() > row.expires) {
-      otpStore.delete(phone);
+      otpStore.delete(email);
       return res.status(400).json({ error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
     }
     if (row.code !== code) {
       return res.status(400).json({ error: 'کد تأیید نادرست است' });
     }
 
-    otpStore.delete(phone);
+    otpStore.delete(email);
     return res.json({ ok: true, verified: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -690,12 +725,9 @@ const crypto = require('crypto');
 
 // ==================== ورود یکپارچه ایتا (اعتبارسنجی initData) ====================
 // مستندات: https://developer.eitaa.com/docs/Develop/AuthorizationViaHash
-function validateEitaaInitData(initData, botToken) {
-  if (!initData || !botToken) return { ok: false, error: 'missing data' };
+function parseEitaaInitData(initData) {
   const params = new URLSearchParams(initData);
   const hash = params.get('hash');
-  if (!hash) return { ok: false, error: 'hash missing' };
-
   const pairs = [];
   for (const [k, v] of params.entries()) {
     if (k === 'hash') continue;
@@ -703,45 +735,67 @@ function validateEitaaInitData(initData, botToken) {
   }
   pairs.sort();
   const dataCheckString = pairs.join('\n');
-
-  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-  const calculated = crypto.createHmac('sha256', secretKey).update(dataCheckString).digest('hex');
-
-  if (calculated !== hash) {
-    return { ok: false, error: 'invalid hash' };
-  }
-
-  const authDate = Number(params.get('auth_date') || 0);
-  // حداکثر ۲۴ ساعت اعتبار
-  if (authDate && (Date.now() / 1000 - authDate) > 86400) {
-    return { ok: false, error: 'auth_date expired' };
-  }
-
   let user = null;
   try {
     const rawUser = params.get('user');
     if (rawUser) user = JSON.parse(rawUser);
   } catch (e) {}
+  return {
+    hash,
+    dataCheckString,
+    authDate: Number(params.get('auth_date') || 0),
+    deviceId: params.get('device_id') || null,
+    user
+  };
+}
 
-  return { ok: true, user, authDate, deviceId: params.get('device_id') || null };
+function validateEitaaInitData(initData, botToken) {
+  if (!initData) return { ok: false, error: 'missing data' };
+  const parsed = parseEitaaInitData(initData);
+  if (!parsed.hash) return { ok: false, error: 'hash missing' };
+
+  if (botToken) {
+    // مطابق مستند ایتا: HMAC_SHA256(key=WebAppData, msg=botToken)
+    const secretKey1 = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+    const calc1 = crypto.createHmac('sha256', secretKey1).update(parsed.dataCheckString).digest('hex');
+    // حالت جایگزین رایج (مشابه تلگرام)
+    const secretKey2 = crypto.createHmac('sha256', botToken).update('WebAppData').digest();
+    const calc2 = crypto.createHmac('sha256', secretKey2).update(parsed.dataCheckString).digest('hex');
+
+    if (calc1 !== parsed.hash && calc2 !== parsed.hash) {
+      return { ok: false, error: 'invalid hash', user: parsed.user };
+    }
+  } else {
+    // بدون توکن نمی‌توان hash را قطعی تأیید کرد
+    return { ok: false, error: 'EITAA_BOT_TOKEN missing', user: parsed.user };
+  }
+
+  if (parsed.authDate && (Date.now() / 1000 - parsed.authDate) > 86400) {
+    return { ok: false, error: 'auth_date expired' };
+  }
+
+  return { ok: true, user: parsed.user, authDate: parsed.authDate, deviceId: parsed.deviceId };
 }
 
 app.post('/api/eitaa-auth', (req, res) => {
   try {
     const initData = req.body && (req.body.initData || req.body.init_data);
     const botToken = process.env.EITAA_BOT_TOKEN || process.env.EITAA_TOKEN || '';
-    if (!botToken) {
-      return res.status(500).json({ error: 'EITAA_BOT_TOKEN در سرور تنظیم نشده است' });
-    }
     if (!initData) {
       return res.status(400).json({ error: 'initData required' });
     }
     const result = validateEitaaInitData(String(initData), botToken);
     if (!result.ok) {
-      return res.status(401).json({ error: result.error || 'unauthorized' });
+      return res.status(401).json({
+        error: result.error || 'unauthorized',
+        hint: !botToken ? 'EITAA_BOT_TOKEN را در Environment سرور Render قرار دهید' : undefined
+      });
     }
     const u = result.user || {};
     const eitaaId = String(u.id || '');
+    if (!eitaaId) {
+      return res.status(401).json({ error: 'user id missing in initData' });
+    }
     const username = (u.username ? String(u.username) : ('eitaa_' + eitaaId)).replace(/\s+/g, '_');
     const displayName = [u.first_name, u.last_name].filter(Boolean).join(' ') || username;
     return res.json({
