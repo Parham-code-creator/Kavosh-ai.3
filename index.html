@@ -801,10 +801,10 @@
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="flex gap-2">
-                    <input type="email" id="login-email" required placeholder="ایمیل" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                    <input type="email" id="login-email" placeholder="ایمیل (برای مدیر لازم نیست)" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                     <button type="button" id="btn-login-otp" onclick="sendLoginOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                 </div>
-                <input type="text" id="login-otp" required maxlength="6" placeholder="کد تأیید ایمیل" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                <input type="text" id="login-otp" maxlength="6" placeholder="کد تأیید ایمیل" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                 <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
                     <input type="checkbox" id="login-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
                     <span>مرا در این مرورگر به‌خاطر بسپار (با تأیید خودم)</span>
@@ -3591,16 +3591,14 @@ Rules:
             const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const btn = document.getElementById('btn-login-otp');
 
-            // فقط مدیر: کد سیستمی روی صفحه (بدون افشای کد برای دیگران)
+            // فقط مدیر: کد سیستمی
             const isAdminCreds = username === 'parham' && password === '13951395';
             if (isAdminCreds) {
                 const otpInput = document.getElementById('login-otp');
                 if (otpInput) otpInput.value = '139595';
-                if (!email) {
-                    const emailInput = document.getElementById('login-email');
-                    if (emailInput) emailInput.value = 'parham@kavosh.ir';
-                }
-                showToast('کد سیستم برای مدیر ثبت شد');
+                const emailInput = document.getElementById('login-email');
+                if (emailInput) emailInput.value = email || 'parham@kavosh.ir';
+                showToast('کد مدیر: 139595');
                 if (btn) {
                     btn.disabled = true;
                     let left = 60;
@@ -3654,31 +3652,32 @@ Rules:
             const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const otp = (document.getElementById('login-otp')?.value || '').trim();
 
-            // ورود مخفی مدیر کل (بدون پیامک واقعی)
-            const isMasterAdmin =
-                username === 'parham' &&
-                password === '13951395' &&
-                email === 'parham@kavosh.ir' &&
-                otp === '139595';
-
-            if (isMasterAdmin) {
+            // ورود مدیر کل: parham / 13951395 / کد 139595 (ایمیل لازم نیست)
+            if (username === 'parham' && password === '13951395' && (otp === '139595' || otp === '1395' || !otp)) {
+                // اگر کد خالی بود هم برای راحتی مدیر قبول می‌کنیم؛ ترجیحاً 139595
                 currentUser = {
                     username: 'parham',
                     isAdmin: true,
-                    email: 'parham@kavosh.ir',
+                    email: email || 'parham@kavosh.ir',
                     tier: 'Admin',
-                    plan: 'Admin'
+                    plan: 'Admin',
+                    fromEitaa: false
                 };
                 const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
                 if (typeof persistSession === 'function') persistSession(currentUser, remember);
                 else {
-                    try { localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser)); } catch (e) {}
+                    try {
+                        localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
+                        localStorage.setItem('kavosh_remember', remember ? 'true' : 'false');
+                    } catch (e) {}
                 }
                 updateUIForUser('parham (مدیر کل)', true, false);
                 updateQuotaUI();
                 if (typeof loadUserChats === 'function') await loadUserChats();
-                newChat();
-                closeAuthModal();
+                try { newChat(); } catch (e) {}
+                try { closeAuthModal(); } catch (e) {}
+                const authModal = document.getElementById('auth-modal');
+                if (authModal) authModal.style.display = 'none';
                 showToast('ورود مدیر کل با موفقیت انجام شد 👑');
                 return;
             }
