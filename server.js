@@ -3,7 +3,8 @@ const express = require('express');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
-const nodemailer = require('nodemailer');
+let nodemailer = null;
+try { nodemailer = require('nodemailer'); } catch (e) { console.warn('nodemailer not installed — email OTP disabled until npm install'); }
 const app = express();
 
 app.use(cors());
@@ -34,6 +35,9 @@ async function sendOtpEmail(to, code) {
   const from = process.env.SMTP_FROM || user || 'noreply@kavosh-ai-3.ir';
 
   if (host && user && pass) {
+    if (!nodemailer) {
+      return { ok: false, error: 'nodemailer module not installed on server' };
+    }
     const transporter = nodemailer.createTransport({
       host,
       port,
