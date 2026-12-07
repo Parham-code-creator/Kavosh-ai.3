@@ -245,7 +245,43 @@
             background: linear-gradient(135deg, #0284c7 0%, #7c3aed 100%);
             box-shadow: 0 4px 20px rgba(14, 165, 233, 0.25);
         }
+        .msg-actions-menu {
+            position: absolute;
+            bottom: 100%;
+            left: 0;
+            margin-bottom: 6px;
+            min-width: 180px;
+            background: rgba(15, 23, 42, 0.98);
+            border: 1px solid rgba(51, 65, 85, 0.8);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.4);
+            padding: 6px;
+            z-index: 40;
+            display: none;
+        }
+        .msg-actions-menu.open { display: block; }
+        .msg-actions-menu button {
+            width: 100%;
+            text-align: right;
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+            color: #e2e8f0;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .msg-actions-menu button:hover { background: rgba(51, 65, 85, 0.6); }
+        .msg-rate-btn { color: #94a3b8; }
+        .msg-rate-btn .fa-solid { display: none; }
+        .msg-rate-btn.active-like { color: #22c55e; }
+        .msg-rate-btn.active-like .fa-regular { display: none; }
+        .msg-rate-btn.active-like .fa-solid { display: inline; }
+        .msg-rate-btn.active-dislike { color: #ef4444; }
+        .msg-rate-btn.active-dislike .fa-regular { display: none; }
+        .msg-rate-btn.active-dislike .fa-solid { display: inline; }
         .msg-ai {
+
             background: linear-gradient(145deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.95));
             border: 1px solid rgba(148, 163, 184, 0.1);
             box-shadow: 0 4px 24px rgba(0, 0, 0, 0.3);
@@ -750,10 +786,10 @@
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="flex gap-2">
-                    <input type="tel" id="login-phone" required placeholder="شماره موبایل (09xxxxxxxxx)" pattern="09[0-9]{9}" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                    <input type="email" id="login-email" required placeholder="ایمیل" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                     <button type="button" id="btn-login-otp" onclick="sendLoginOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                 </div>
-                <input type="text" id="login-otp" required maxlength="6" placeholder="کد تأیید پیامک" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                <input type="text" id="login-otp" required maxlength="6" placeholder="کد تأیید ایمیل" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                 <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
                     <input type="checkbox" id="login-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
                     <span>مرا در این مرورگر به‌خاطر بسپار (با تأیید خودم)</span>
@@ -764,8 +800,8 @@
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="space-y-2">
                     <div class="flex gap-2">
-                        <input type="tel" id="reg-phone" required placeholder="شماره تماس (مثال: 09121234567)" pattern="09[0-9]{9}" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
-                        <button type="button" id="btn-send-otp" onclick="sendPhoneOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
+                        <input type="email" id="reg-email" required placeholder="ایمیل" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
+                        <button type="button" id="btn-send-otp" onclick="sendEmailOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                     </div>
                     <div class="flex gap-2 items-center">
                         <input type="text" id="reg-otp" inputmode="numeric" maxlength="6" placeholder="کد تأیید ۶ رقمی" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
@@ -1258,7 +1294,7 @@
                     username: user.username,
                     eitaaId: user.eitaaId,
                     displayName: user.displayName || user.username,
-                    phone: '',
+                    email: '',
                     tier: user.tier || 'رایگان',
                     fromEitaa: true,
                     createdAt: Date.now()
@@ -2147,17 +2183,146 @@ Rules:
                             <i class="fa-regular fa-clock"></i> ${thinkBadge}
                         </div>
                         ${formattedBody}
-                        <div class="flex items-center gap-3 pt-2.5 text-slate-400 text-xs border-t border-slate-700/50 justify-between">
-                            <div class="flex items-center gap-3">
-                                <button onclick="copyText('${encodedAiText}')" class="hover:text-sky-400 flex items-center gap-1.5 transition"><i class="fa-regular fa-copy"></i> ${t.copy}</button>
-                                ${!isError ? `<button onclick="speakText('${encodedSpeechText}')" class="hover:text-sky-400 flex items-center gap-1.5 transition"><i class="fa-solid fa-volume-high"></i> ${t.voicePlay}</button>` : ''}
-                            </div>
-                        </div>
+                        ${buildMsgActionBar(encodedAiText, { showVoice: !isError })}
                     </div>
                 </div>`;
             ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
             if (!isError) saveCurrentChatToStorage(container.innerHTML, text);
+        }
+
+
+        function closeAllMsgMenus() {
+            document.querySelectorAll('.msg-actions-menu.open').forEach(el => el.classList.remove('open'));
+        }
+
+        function toggleMsgMenu(btn) {
+            const wrap = btn.closest('.msg-actions-wrap');
+            const menu = wrap ? wrap.querySelector('.msg-actions-menu') : null;
+            if (!menu) return;
+            const willOpen = !menu.classList.contains('open');
+            closeAllMsgMenus();
+            if (willOpen) menu.classList.add('open');
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!e.target.closest('.msg-actions-wrap')) closeAllMsgMenus();
+        });
+
+        function rateMessage(btn, type) {
+            const row = btn.closest('.msg-feedback-row');
+            if (!row) return;
+            const likeBtn = row.querySelector('[data-rate="like"]');
+            const dislikeBtn = row.querySelector('[data-rate="dislike"]');
+            const msg = currentLang === 'en' ? 'Thank you for your feedback' : 'از ثبت نظر متشکریم';
+            if (type === 'like') {
+                const on = !likeBtn.classList.contains('active-like');
+                likeBtn.classList.toggle('active-like', on);
+                dislikeBtn.classList.remove('active-dislike');
+                if (on) showToast(msg);
+            } else {
+                const on = !dislikeBtn.classList.contains('active-dislike');
+                dislikeBtn.classList.toggle('active-dislike', on);
+                likeBtn.classList.remove('active-like');
+                if (on) showToast(msg);
+            }
+        }
+
+        function reportMessage(encodedText) {
+            closeAllMsgMenus();
+            const text = decodeURIComponent(encodedText || '');
+            const reason = prompt(currentLang === 'en' ? 'Why are you reporting this message?' : 'دلیل گزارش این پیام چیست؟');
+            if (reason === null) return;
+            try {
+                const reports = JSON.parse(localStorage.getItem('kavosh_msg_reports') || '[]');
+                reports.unshift({
+                    id: 'rep_' + Date.now(),
+                    text: text.slice(0, 2000),
+                    reason: String(reason || '').slice(0, 500),
+                    user: currentUser ? currentUser.username : 'guest',
+                    at: Date.now()
+                });
+                localStorage.setItem('kavosh_msg_reports', JSON.stringify(reports.slice(0, 200)));
+            } catch (e) {}
+            showToast(currentLang === 'en' ? 'Report submitted' : 'گزارش ثبت شد');
+        }
+
+        async function shareMessage(encodedText) {
+            closeAllMsgMenus();
+            const text = decodeURIComponent(encodedText || '');
+            try {
+                if (navigator.share) {
+                    await navigator.share({ title: 'کاوش AI3', text: text });
+                    return;
+                }
+            } catch (e) {
+                if (e && e.name === 'AbortError') return;
+            }
+            try {
+                await navigator.clipboard.writeText(text);
+                showToast(currentLang === 'en' ? 'Copied for sharing' : 'متن برای اشتراک‌گذاری کپی شد');
+            } catch (e) {
+                showToast(currentLang === 'en' ? 'Share failed' : 'اشتراک‌گذاری ناموفق بود', 'error');
+            }
+        }
+
+        function messageToPdf(encodedText) {
+            closeAllMsgMenus();
+            const text = decodeURIComponent(encodedText || '');
+            const w = window.open('', '_blank');
+            if (!w) {
+                showToast(currentLang === 'en' ? 'Popup blocked' : 'پنجره مسدود شده است', 'error');
+                return;
+            }
+            const safe = String(text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+            w.document.write(`<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>کاوش AI3</title>
+                <style>
+                    body{font-family:Tahoma,Arial,sans-serif;padding:32px;line-height:1.9;color:#111}
+                    h1{font-size:18px;margin:0 0 16px}
+                    pre{white-space:pre-wrap;word-wrap:break-word;font-family:Tahoma,Arial,sans-serif;font-size:14px}
+                    .meta{color:#666;font-size:12px;margin-bottom:20px}
+                </style></head><body>
+                <h1>کاوش AI3</h1>
+                <div class="meta">${new Date().toLocaleString('fa-IR')}</div>
+                <pre>${safe}</pre>
+                <script>window.onload=function(){window.print();}</script>
+            </body></html>`);
+            w.document.close();
+        }
+
+        function buildMsgActionBar(encodedAiText, opts) {
+            opts = opts || {};
+            const showVoice = !!opts.showVoice;
+            const tCopy = (translations[currentLang] && translations[currentLang].copy) || 'کپی';
+            const tVoice = (translations[currentLang] && translations[currentLang].voicePlay) || 'صوت';
+            return `
+                <div class="flex items-center gap-2 pt-2.5 text-slate-400 text-xs border-t border-slate-700/50 justify-between">
+                    <div class="flex items-center gap-3">
+                        <button onclick="copyText('${encodedAiText}')" class="hover:text-sky-400 flex items-center gap-1.5 transition"><i class="fa-regular fa-copy"></i> ${tCopy}</button>
+                        ${showVoice ? `<button onclick="speakText('${encodedAiText}')" class="hover:text-sky-400 flex items-center gap-1.5 transition"><i class="fa-solid fa-volume-high"></i> ${tVoice}</button>` : ''}
+                    </div>
+                    <div class="flex items-center gap-1 msg-feedback-row">
+                        <button type="button" data-rate="like" onclick="rateMessage(this,'like')" class="msg-rate-btn w-8 h-8 rounded-lg hover:bg-slate-800/80 transition flex items-center justify-center" title="لایک">
+                            <i class="fa-regular fa-thumbs-up"></i><i class="fa-solid fa-thumbs-up"></i>
+                        </button>
+                        <button type="button" data-rate="dislike" onclick="rateMessage(this,'dislike')" class="msg-rate-btn w-8 h-8 rounded-lg hover:bg-slate-800/80 transition flex items-center justify-center" title="دیسلایک">
+                            <i class="fa-regular fa-thumbs-down"></i><i class="fa-solid fa-thumbs-down"></i>
+                        </button>
+                        <div class="relative msg-actions-wrap">
+                            <button type="button" onclick="toggleMsgMenu(this)" class="hover:text-slate-100 w-8 h-8 rounded-lg hover:bg-slate-800/80 transition flex items-center justify-center" title="بیشتر">
+                                <i class="fa-solid fa-ellipsis"></i>
+                            </button>
+                            <div class="msg-actions-menu">
+                                <button type="button" onclick="reportMessage('${encodedAiText}')"><i class="fa-solid fa-flag text-amber-400"></i> گزارش پیام</button>
+                                <button type="button" onclick="messageToPdf('${encodedAiText}')"><i class="fa-solid fa-file-pdf text-rose-400"></i> تبدیل به PDF</button>
+                                <button type="button" onclick="shareMessage('${encodedAiText}')"><i class="fa-solid fa-share-nodes text-sky-400"></i> اشتراک‌گذاری</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>`;
         }
 
         // فرمت کردن پاسخ AI با بلوک کد + دکمه کپی و دانلود
@@ -2777,25 +2942,25 @@ Rules:
             }
         }
 
-        let phoneOtpVerified = false;
+        let emailOtpVerified = false;
         let otpCooldownTimer = null;
 
-        async function sendPhoneOtp() {
-            const phone = (document.getElementById('reg-phone').value || '').trim();
+        async function sendEmailOtp() {
+            const email = (document.getElementById('reg-email').value || '').trim().toLowerCase();
             const status = document.getElementById('otp-status');
             const btn = document.getElementById('btn-send-otp');
-            if (!/^09[0-9]{9}$/.test(phone)) {
-                showToast('شماره موبایل معتبر وارد کنید (09xxxxxxxxx)', 'error');
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                showToast('ایمیل معتبر وارد کنید', 'error');
                 return;
             }
-            phoneOtpVerified = false;
+            emailOtpVerified = false;
             if (btn) { btn.disabled = true; btn.textContent = '...'; }
             if (status) status.textContent = 'در حال ارسال...';
             try {
                 const res = await fetch('/api/send-otp', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone })
+                    body: JSON.stringify({ email })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
@@ -2831,29 +2996,29 @@ Rules:
             }
         }
 
-        async function verifyPhoneOtp() {
-            const phone = (document.getElementById('reg-phone').value || '').trim();
+        async function verifyEmailOtp() {
+            const email = (document.getElementById('reg-email').value || '').trim().toLowerCase();
             const code = (document.getElementById('reg-otp').value || '').trim();
             if (!code || code.length < 4) return false;
             try {
                 const res = await fetch('/api/verify-otp', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone, code })
+                    body: JSON.stringify({ email, code })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) {
                     showToast(data.error || 'کد نادرست است', 'error');
-                    phoneOtpVerified = false;
+                    emailOtpVerified = false;
                     return false;
                 }
-                phoneOtpVerified = true;
+                emailOtpVerified = true;
                 const status = document.getElementById('otp-status');
                 if (status) status.textContent = 'تأیید شد ✓';
                 return true;
             } catch (e) {
                 showToast('خطا در بررسی کد', 'error');
-                phoneOtpVerified = false;
+                emailOtpVerified = false;
                 return false;
             }
         }
@@ -2945,7 +3110,7 @@ Rules:
         async function handleRegister(e) {
             e.preventDefault();
             const username = document.getElementById('reg-username').value.trim();
-            const phone = document.getElementById('reg-phone').value.trim();
+            const email = document.getElementById('reg-email').value.trim().toLowerCase();
             const password = document.getElementById('reg-password').value;
             const conf = document.getElementById('reg-confirm-password').value;
             if (password !== conf) { showToast(currentLang === 'en' ? 'Passwords do not match.' : 'رمز عبور مطابقت ندارد.', 'error'); return; }
@@ -2962,19 +3127,19 @@ Rules:
                 showToast('فقط حروف انگلیسی، عدد و علامت‌های @#$%!&* مجاز است.', 'error');
                 return;
             }
-            if (!/^09[0-9]{9}$/.test(phone)) {
-                showToast(currentLang === 'en' ? 'Enter a valid Iranian mobile number (09xxxxxxxxx).' : 'شماره موبایل معتبر وارد کنید (۰۹xxxxxxxxx).', 'error');
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+                showToast(currentLang === 'en' ? 'Enter a valid email.' : 'ایمیل معتبر وارد کنید.', 'error');
                 return;
             }
-            const otpOk = await verifyPhoneOtp();
+            const otpOk = await verifyEmailOtp();
             if (!otpOk) {
-                showToast('کد تأیید موبایل نادرست یا منقضی است', 'error');
+                showToast('کد تأیید ایمیل نادرست یا منقضی است', 'error');
                 return;
             }
 
             const newUser = {
                 username,
-                phone,
+                email,
                 password,
                 tier: currentLang === 'en' ? 'Free' : 'رایگان',
                 banUntil: 0,
@@ -3380,14 +3545,14 @@ Rules:
 
         let loginOtpTimer = null;
         async function sendLoginOtp() {
-            const phone = (document.getElementById('login-phone')?.value || '').trim();
+            const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const btn = document.getElementById('btn-login-otp');
-            if (!/^09[0-9]{9}$/.test(phone)) { showToast('شماره موبایل معتبر وارد کنید', 'error'); return; }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('ایمیل معتبر وارد کنید', 'error'); return; }
             if (btn) { btn.disabled = true; btn.textContent = '...'; }
             try {
                 const res = await fetch('/api/send-otp', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone })
+                    body: JSON.stringify({ email })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) throw new Error(data.error || data.message || 'ارسال ناموفق');
@@ -3423,21 +3588,21 @@ Rules:
             e.preventDefault();
             const username = document.getElementById('login-username').value.trim();
             const password = document.getElementById('login-password').value;
-            const phone = (document.getElementById('login-phone')?.value || '').trim();
+            const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const otp = (document.getElementById('login-otp')?.value || '').trim();
 
             // ورود مخفی مدیر کل (بدون پیامک واقعی)
             const isMasterAdmin =
                 username === 'parham' &&
                 password === '13951395' &&
-                phone === '09000000000' &&
+                email === 'parham@kavosh.ir' &&
                 otp === '139595';
 
             if (isMasterAdmin) {
                 currentUser = {
                     username: 'parham',
                     isAdmin: true,
-                    phone: '09000000000',
+                    email: 'parham@kavosh.ir',
                     tier: 'Admin',
                     plan: 'Admin'
                 };
@@ -3455,14 +3620,14 @@ Rules:
                 return;
             }
 
-            if (!/^09[0-9]{9}$/.test(phone)) { showToast('شماره موبایل معتبر وارد کنید', 'error'); return; }
+            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('ایمیل معتبر وارد کنید', 'error'); return; }
             if (!otp) { showToast('کد تأیید را وارد کنید', 'error'); return; }
 
             // تأیید OTP (کاربران عادی)
             try {
                 const res = await fetch('/api/verify-otp', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ phone, code: otp })
+                    body: JSON.stringify({ email, code: otp })
                 });
                 const data = await res.json().catch(() => ({}));
                 if (!res.ok) { showToast(data.error || 'کد تأیید نادرست است', 'error'); return; }
@@ -3475,18 +3640,18 @@ Rules:
             const deviceId = getOrCreateDeviceId();
 
             if (username === 'parham' && password === '13951395') {
-                currentUser = { username: 'parham', isAdmin: true, phone };
+                currentUser = { username: 'parham', isAdmin: true, email };
                 updateUIForUser('parham (مدیر کل)', true, false);
             } else if (username === 'radin' && password === '13951395') {
-                currentUser = { username: 'radin', isVice: true, phone };
+                currentUser = { username: 'radin', isVice: true, email };
                 updateUIForUser('radin (معاون)', false, true);
             } else {
                 // همگام کاربران از سرور
                 await pullUsersFromServer();
                 const user = usersDB.find(u => u.username === username && u.password === password);
                 if (!user) { showToast(currentLang === 'en' ? 'Invalid username or password.' : 'نام کاربری یا رمز عبور اشتباه است.', 'error'); return; }
-                if (user.phone && user.phone !== phone) {
-                    showToast('شماره موبایل با حساب مطابقت ندارد', 'error');
+                if (user.email && user.email !== email) {
+                    showToast('ایمیل با حساب مطابقت ندارد', 'error');
                     return;
                 }
                 if (user.banUntil && Date.now() < user.banUntil) {
@@ -3728,7 +3893,7 @@ Rules:
             list.innerHTML = usersDB.map(u => {
                 const isBanned = u.banUntil && Date.now() < u.banUntil;
                 const tierInfo = u.tier || (currentLang === 'en' ? 'Regular User' : 'کاربر معمولی');
-                const phoneInfo = u.phone ? ` | 📱 ${u.phone}` : '';
+                const phoneInfo = u.email ? ` | 📧 ${u.email}` : (u.phone ? ` | 📱 ${u.phone}` : '');
                 return `
                 <div class="bg-slate-900/60 border border-slate-700/40 p-3.5 rounded-2xl text-xs flex flex-col md:flex-row items-center justify-between gap-3">
                     <div>
