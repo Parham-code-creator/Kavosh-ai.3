@@ -449,10 +449,18 @@
                 </div>
             </div>
             <!-- New Chat Button -->
-            <div class="p-4">
+            <div class="p-4 pb-2">
                 <button onclick="newChat()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
                     <span class="flex items-center gap-2.5"><i class="fa-solid fa-plus text-sky-200"></i> <span id="ui-new-chat">گفتگوی جدید</span></span>
                     <i class="fa-regular fa-pen-to-square text-sky-200/80"></i>
+                </button>
+            </div>
+
+            <!-- دکمه کتابخانه -->
+            <div class="px-4 pb-2">
+                <button onclick="openLibrary()" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl text-slate-300 hover:bg-slate-800/60 hover:text-sky-300 transition text-sm font-medium border border-transparent hover:border-slate-700/50">
+                    <i class="fa-solid fa-book-open text-sky-400/90"></i>
+                    <span id="ui-library">کتابخانه</span>
                 </button>
             </div>
             
@@ -492,16 +500,36 @@
 
             </div>
 
-            <!-- Recent Chats -->
-            <div class="px-4 py-3 flex items-center justify-between text-xs font-semibold text-slate-500 tracking-wider">
-                <span id="ui-recent-chats">گفتگوهای اخیر</span>
-                <button onclick="confirmClearAllChats()" class="text-slate-500 hover:text-red-400 transition flex items-center gap-1 normal-case text-xs" title="پاک کردن تمام گفتگوها">
-                    <i class="fa-regular fa-trash-can"></i> <span id="ui-clear-all">پاکسازی همه</span>
-                </button>
+            <!-- کتابخانه -->
+            <div class="px-4 py-2 flex items-center justify-between text-xs font-semibold text-slate-500 tracking-wider">
+                <span id="ui-recent-chats">کتابخانه</span>
+                <div class="flex items-center gap-2">
+                    <button onclick="createFolderPrompt()" class="text-slate-500 hover:text-sky-400 transition" title="پوشه جدید">
+                        <i class="fa-solid fa-folder-plus"></i>
+                    </button>
+                    <button onclick="confirmClearAllChats()" class="text-slate-500 hover:text-red-400 transition flex items-center gap-1 normal-case text-xs" title="پاک کردن تمام گفتگوها">
+                        <i class="fa-regular fa-trash-can"></i> <span id="ui-clear-all">پاکسازی</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- جستجو داخل کتابخانه -->
+            <div class="px-3 pb-2">
+                <div class="relative">
+                    <i class="fa-solid fa-magnifying-glass absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs"></i>
+                    <input type="text" id="library-search" oninput="filterLibrary()" placeholder="جستجو در کتابخانه..." class="w-full bg-slate-900/70 border border-slate-700/50 rounded-xl pr-9 pl-3 py-2 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500/50 transition">
+                </div>
+            </div>
+
+            <!-- تب‌های کتابخانه -->
+            <div class="px-3 pb-2 flex gap-1">
+                <button id="lib-tab-chats" onclick="switchLibraryTab('chats')" class="flex-1 py-1.5 rounded-lg text-[11px] font-medium bg-sky-600/20 text-sky-300 border border-sky-500/30">گفتگوها</button>
+                <button id="lib-tab-images" onclick="switchLibraryTab('images')" class="flex-1 py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 border border-transparent hover:border-slate-700/50">تصاویر</button>
+                <button id="lib-tab-folders" onclick="switchLibraryTab('folders')" class="flex-1 py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 border border-transparent hover:border-slate-700/50">پوشه‌ها</button>
             </div>
             
             <div id="chat-history-list" class="px-3 space-y-1.5 overflow-y-auto flex-1 pb-2">
-                <div class="p-3 text-xs text-slate-500 text-center" id="ui-no-chats">هنوز گفتگویی ثبت نشده است.</div>
+                <div class="p-3 text-xs text-slate-500 text-center" id="ui-no-chats">هنوز گفتگویی در کتابخانه ثبت نشده است.</div>
             </div>
         </div>
 
@@ -672,6 +700,29 @@
         </div>
     </div>
 
+    <!-- Feedback Modal (like / dislike) -->
+    <div id="feedback-modal" style="display: none;" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[55] flex items-center justify-center p-4">
+        <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-6 shadow-2xl relative space-y-4 modal-enter">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-bold text-slate-100 flex items-center gap-2">
+                    <i id="feedback-icon" class="fa-solid fa-thumbs-up text-emerald-400"></i>
+                    <span id="feedback-title">بازخورد شما</span>
+                </h3>
+                <button onclick="closeFeedbackModal()" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p class="text-xs text-slate-400 leading-relaxed" id="feedback-desc">اگر مایلید توضیح کوتاهی بنویسید تا به بهبود پاسخ‌ها کمک کند.</p>
+            <textarea id="feedback-text" rows="3" placeholder="توضیح اختیاری..." class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition resize-none"></textarea>
+            <div class="flex flex-col gap-2 pt-1">
+                <button onclick="submitFeedback(true)" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-2.5 rounded-xl text-xs transition shadow-lg">
+                    ارسال بازخورد
+                </button>
+                <button onclick="submitFeedback(false)" class="w-full bg-slate-800/80 hover:bg-slate-700 text-slate-300 font-medium py-2.5 rounded-xl text-xs transition border border-slate-700/50">
+                    ترجیح می‌دهم فقط علامت بزنم
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Profile Modal -->
     <div id="profile-modal" style="display: none;" class="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-6 modal-enter">
@@ -801,7 +852,7 @@
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="flex gap-2">
-                    <input type="email" id="login-email" placeholder="ایمیل (برای مدیر لازم نیست)" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                    <input type="email" id="login-email" placeholder="ایمیل" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                     <button type="button" id="btn-login-otp" onclick="sendLoginOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                 </div>
                 <input type="text" id="login-otp" maxlength="6" placeholder="کد تأیید ایمیل" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
@@ -995,6 +1046,7 @@
                 warningText: "کاوش AI3 یک مدل هوش مصنوعی است و ممکن است اشتباه کند، ازجمله درباره افراد.",
                 copyright: "هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد",
                 newChat: "گفتگوی جدید",
+                library: "کتابخانه",
                 subLevel: "سطح اشتراک:",
                 free: "رایگان",
                 dailyMsg: "پیام روزانه:",
@@ -1006,9 +1058,9 @@
                 aparat: "کاوش آپارات",
                 youtube: "کاوش یوتیوب",
                 ytNote: "نکته: جهت استفاده از کاوش یوتیوب باید فیلتر شکن روشن باشد",
-                recentChats: "گفتگوهای اخیر",
-                clearAll: "پاکسازی همه",
-                noChats: "هنوز گفتگویی ثبت نشده است.",
+                recentChats: "کتابخانه",
+                clearAll: "پاکسازی",
+                noChats: "هنوز گفتگویی در کتابخانه ثبت نشده است.",
                 guest: "کاربر مهمان",
                 welcomeTitle: "سلام! من کاوش AI3 هستم",
                 welcomeDesc: "می‌توانید چت متنی (فارسی/انگلیسی) یا ساخت تصویر انجام دهید. آماده‌ام تا کمکتان کنم.",
@@ -1072,6 +1124,7 @@
                 warningText: "Kavosh AI3 is an AI model and may make mistakes, including about people.",
                 copyright: "Any copying of this artificial intelligence is subject to legal prosecution",
                 newChat: "New Chat",
+                library: "Library",
                 subLevel: "Subscription:",
                 free: "Free",
                 dailyMsg: "Daily Messages:",
@@ -1083,9 +1136,9 @@
                 aparat: "Kavosh Aparat",
                 youtube: "Kavosh YouTube",
                 ytNote: "Note: VPN must be turned on to use Kavosh YouTube",
-                recentChats: "Recent Chats",
-                clearAll: "Clear All",
-                noChats: "No chats recorded yet.",
+                recentChats: "Library",
+                clearAll: "Clear",
+                noChats: "No chats in the library yet.",
                 guest: "Guest User",
                 welcomeTitle: "Hello! I am Kavosh AI3",
                 welcomeDesc: "You can chat with text (Persian/English) or generate images. Ready to help you.",
@@ -1386,6 +1439,8 @@
             document.getElementById('ui-warning-text').innerText = t.warningText;
             document.getElementById('ui-copyright').innerText = t.copyright;
             document.getElementById('ui-new-chat').innerText = t.newChat;
+            const libEl = document.getElementById('ui-library');
+            if (libEl) libEl.innerText = t.library || (lang === 'en' ? 'Library' : 'کتابخانه');
             document.getElementById('ui-sub-level').innerText = t.subLevel;
             document.getElementById('ui-daily-msg').innerText = t.dailyMsg;
             document.getElementById('ui-daily-img').innerText = t.dailyImg;
@@ -1872,6 +1927,18 @@ Rules:
                 ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
                 saveCurrentChatToStorage(container.innerHTML, t.imagePrefix + text);
+                // ذخیره در کتابخانه تصاویر
+                if (typeof saveLibraryImage === 'function') {
+                    saveLibraryImage({
+                        id: 'img_' + Date.now(),
+                        url: imageUrl,
+                        prompt: text,
+                        title: text.slice(0, 80),
+                        finalPrompt: finalPrompt,
+                        at: Date.now(),
+                        chatId: currentChatId || null
+                    });
+                }
 
             } catch (e) {
                 if (e.name === 'AbortError') {
@@ -2254,23 +2321,95 @@ Rules:
             if (!e.target.closest('.msg-actions-wrap')) closeAllMsgMenus();
         });
 
+        let pendingRate = null; // { btn, type, row, likeBtn, dislikeBtn }
+
         function rateMessage(btn, type) {
             const row = btn.closest('.msg-feedback-row');
             if (!row) return;
             const likeBtn = row.querySelector('[data-rate="like"]');
             const dislikeBtn = row.querySelector('[data-rate="dislike"]');
-            const msg = currentLang === 'en' ? 'Thank you for your feedback' : 'از ثبت نظر متشکریم';
-            if (type === 'like') {
-                const on = !likeBtn.classList.contains('active-like');
-                likeBtn.classList.toggle('active-like', on);
-                dislikeBtn.classList.remove('active-dislike');
-                if (on) showToast(msg);
-            } else {
-                const on = !dislikeBtn.classList.contains('active-dislike');
-                dislikeBtn.classList.toggle('active-dislike', on);
+            // اگر قبلاً همین نوع فعال بوده، فقط خاموش کن
+            if (type === 'like' && likeBtn.classList.contains('active-like')) {
                 likeBtn.classList.remove('active-like');
-                if (on) showToast(msg);
+                return;
             }
+            if (type === 'dislike' && dislikeBtn.classList.contains('active-dislike')) {
+                dislikeBtn.classList.remove('active-dislike');
+                return;
+            }
+            pendingRate = { btn, type, row, likeBtn, dislikeBtn };
+            openFeedbackModal(type);
+        }
+
+        function openFeedbackModal(type) {
+            const modal = document.getElementById('feedback-modal');
+            const icon = document.getElementById('feedback-icon');
+            const title = document.getElementById('feedback-title');
+            const desc = document.getElementById('feedback-desc');
+            const textarea = document.getElementById('feedback-text');
+            if (!modal) return;
+            if (type === 'like') {
+                icon.className = 'fa-solid fa-thumbs-up text-emerald-400';
+                title.textContent = currentLang === 'en' ? 'Like feedback' : 'بازخورد لایک';
+                desc.textContent = currentLang === 'en' ? 'Optionally tell us what you liked so we can improve.' : 'اگر مایلید توضیح کوتاهی بنویسید تا به بهبود پاسخ‌ها کمک کند.';
+            } else {
+                icon.className = 'fa-solid fa-thumbs-down text-rose-400';
+                title.textContent = currentLang === 'en' ? 'Dislike feedback' : 'بازخورد دیسلایک';
+                desc.textContent = currentLang === 'en' ? 'Optionally tell us what was wrong so we can improve.' : 'اگر مایلید بگویید چه مشکلی داشت تا بهتر شویم.';
+            }
+            if (textarea) textarea.value = '';
+            modal.style.display = 'flex';
+        }
+
+        function closeFeedbackModal() {
+            const modal = document.getElementById('feedback-modal');
+            if (modal) modal.style.display = 'none';
+            pendingRate = null;
+        }
+
+        function submitFeedback(withText) {
+            if (!pendingRate) { closeFeedbackModal(); return; }
+            const { type, likeBtn, dislikeBtn } = pendingRate;
+            const text = withText ? (document.getElementById('feedback-text')?.value || '').trim() : '';
+
+            // اعمال علامت
+            if (type === 'like') {
+                likeBtn.classList.add('active-like');
+                dislikeBtn.classList.remove('active-dislike');
+            } else {
+                dislikeBtn.classList.add('active-dislike');
+                likeBtn.classList.remove('active-like');
+            }
+
+            // ذخیره بازخورد
+            try {
+                const feedbacks = JSON.parse(localStorage.getItem('kavosh_feedbacks') || '[]');
+                const entry = {
+                    id: 'fb_' + Date.now(),
+                    type, // like | dislike
+                    text: text.slice(0, 1000),
+                    user: currentUser ? currentUser.username : 'guest',
+                    chatId: currentChatId || null,
+                    at: Date.now()
+                };
+                feedbacks.unshift(entry);
+                localStorage.setItem('kavosh_feedbacks', JSON.stringify(feedbacks.slice(0, 300)));
+
+                // اطلاع به مدیر (ایتای داخلی + لاگ)
+                const adminMsg = `📝 بازخورد جدید (${type === 'like' ? '👍 لایک' : '👎 دیسلایک'})\nکاربر: ${entry.user}\n${text ? 'متن: ' + text : '(فقط علامت)'}`;
+                if (typeof sendEitaaMessage === 'function') {
+                    try { sendEitaaMessage(adminMsg); } catch (e) {}
+                }
+                // برای نمایش در پنل ادمین
+                try {
+                    const adminNotes = JSON.parse(localStorage.getItem('kavosh_admin_feedbacks') || '[]');
+                    adminNotes.unshift(entry);
+                    localStorage.setItem('kavosh_admin_feedbacks', JSON.stringify(adminNotes.slice(0, 200)));
+                } catch (e) {}
+            } catch (e) {}
+
+            showToast(currentLang === 'en' ? 'Thank you for your feedback' : 'از ثبت نظر متشکریم');
+            closeFeedbackModal();
         }
 
         function reportMessage(encodedText) {
@@ -2517,21 +2656,193 @@ Rules:
             renderChatHistoryList();
         }
 
+        // ========== کتابخانه پیشرفته ==========
+        let libraryTab = 'chats';
+        let librarySearchQuery = '';
+        let libraryFolders = [];
+
+        function loadLibraryFolders() {
+            try {
+                const key = currentUser ? `kavosh_folders_${currentUser.username}` : 'kavosh_folders_guest';
+                libraryFolders = JSON.parse(localStorage.getItem(key) || '[]');
+            } catch (e) { libraryFolders = []; }
+        }
+        function saveLibraryFolders() {
+            try {
+                const key = currentUser ? `kavosh_folders_${currentUser.username}` : 'kavosh_folders_guest';
+                localStorage.setItem(key, JSON.stringify(libraryFolders));
+            } catch (e) {}
+        }
+        function getLibraryImages() {
+            try {
+                const key = currentUser ? `kavosh_images_${currentUser.username}` : 'kavosh_images_guest';
+                return JSON.parse(localStorage.getItem(key) || '[]');
+            } catch (e) { return []; }
+        }
+        function saveLibraryImage(img) {
+            try {
+                const key = currentUser ? `kavosh_images_${currentUser.username}` : 'kavosh_images_guest';
+                let list = JSON.parse(localStorage.getItem(key) || '[]');
+                list.unshift(img);
+                localStorage.setItem(key, JSON.stringify(list.slice(0, 100)));
+            } catch (e) {}
+        }
+        function switchLibraryTab(tab) {
+            libraryTab = tab;
+            ['chats', 'images', 'folders'].forEach(t => {
+                const btn = document.getElementById('lib-tab-' + t);
+                if (!btn) return;
+                btn.className = t === tab
+                    ? 'flex-1 py-1.5 rounded-lg text-[11px] font-medium bg-sky-600/20 text-sky-300 border border-sky-500/30'
+                    : 'flex-1 py-1.5 rounded-lg text-[11px] font-medium text-slate-400 hover:text-slate-200 border border-transparent hover:border-slate-700/50';
+            });
+            renderChatHistoryList();
+        }
+        function filterLibrary() {
+            const input = document.getElementById('library-search');
+            librarySearchQuery = (input ? input.value : '').trim().toLowerCase();
+            renderChatHistoryList();
+        }
+        function createFolderPrompt() {
+            if (!currentUser) { showToast('لطفاً وارد شوید', 'error'); return; }
+            const name = prompt(currentLang === 'en' ? 'Folder name:' : 'نام پوشه:');
+            if (!name || !name.trim()) return;
+            loadLibraryFolders();
+            libraryFolders.push({ id: 'fld_' + Date.now(), name: name.trim(), createdAt: Date.now() });
+            saveLibraryFolders();
+            switchLibraryTab('folders');
+            showToast(currentLang === 'en' ? 'Folder created' : 'پوشه ساخته شد');
+        }
+        function moveChatToFolder(chatId, folderId) {
+            const chat = chatsDB.find(c => c.id === chatId);
+            if (!chat) return;
+            chat.folderId = folderId || null;
+            try { localStorage.setItem(`kavosh_chats_${currentUser.username}`, JSON.stringify(chatsDB)); } catch(e) {}
+            renderChatHistoryList();
+            showToast(folderId ? 'به پوشه منتقل شد' : 'از پوشه خارج شد');
+        }
+        function openLibrary() {
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('mobile-overlay');
+            if (window.innerWidth < 768 && sidebar) {
+                sidebar.classList.remove('hidden');
+                sidebar.classList.add('mobile-open');
+                if (overlay) overlay.classList.add('active');
+            }
+            const list = document.getElementById('chat-history-list');
+            if (list) {
+                list.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                list.classList.add('ring-2', 'ring-sky-500/40');
+                setTimeout(() => list.classList.remove('ring-2', 'ring-sky-500/40'), 1200);
+            }
+            showToast(currentLang === 'en' ? 'Library opened' : 'کتابخانه باز شد');
+        }
+        function filterByFolder(folderId) {
+            libraryTab = 'chats';
+            switchLibraryTab('chats');
+            if (!folderId) {
+                librarySearchQuery = '';
+                const input = document.getElementById('library-search');
+                if (input) input.value = '';
+                renderChatHistoryList();
+                return;
+            }
+            const list = document.getElementById('chat-history-list');
+            const items = (chatsDB || []).filter(c => c.folderId === folderId);
+            if (!list) return;
+            if (!items.length) {
+                list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">این پوشه خالی است</div>`;
+                return;
+            }
+            loadLibraryFolders();
+            list.innerHTML = items.map(c => {
+                const exp = new Date(c.expiresAt || Date.now()).toLocaleDateString('fa-IR');
+                return `<div class="relative p-2.5 text-sm text-slate-300 bg-slate-800/40 hover:bg-slate-800/70 rounded-xl transition border border-transparent hover:border-slate-700/50">
+                    <div class="flex items-center justify-between gap-2">
+                        <div onclick="loadChat('${c.id}')" class="cursor-pointer truncate flex items-center gap-2.5 flex-1 min-w-0">
+                            <i class="fa-regular fa-message text-sky-400/70 text-xs shrink-0"></i>
+                            <span class="truncate">${escapeHtml(c.title || 'گفتگو')}</span>
+                        </div>
+                        <button type="button" onclick="toggleChatMenu(event, '${c.id}')" class="shrink-0 text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-700/70">
+                            <i class="fa-solid fa-ellipsis-vertical text-sm"></i>
+                        </button>
+                    </div>
+                    <div class="text-[10px] text-slate-500 mt-1">انقضا: ${exp}</div>
+                    <div id="chat-menu-${c.id}" style="display:none;" class="absolute left-2 top-10 z-[60] min-w-[160px] rounded-xl bg-slate-900 border border-slate-600 shadow-2xl py-1 text-xs">
+                        <button type="button" onclick="renameChatPrompt('${c.id}')" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-slate-200">ویرایش نام</button>
+                        <button type="button" onclick="moveChatToFolder('${c.id}', null)" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-slate-200">خروج از پوشه</button>
+                        <button type="button" onclick="confirmDeleteSingleChat(event, '${c.id}')" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-red-400">حذف</button>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+        function promptMoveToFolder(chatId) {
+            loadLibraryFolders();
+            if (!libraryFolders.length) { showToast('ابتدا یک پوشه بسازید', 'error'); return; }
+            const names = libraryFolders.map((f, i) => `${i + 1}. ${f.name}`).join('\n');
+            const choice = prompt((currentLang === 'en' ? 'Enter folder number:\n' : 'شماره پوشه را وارد کنید:\n') + names + '\n0 = بدون پوشه');
+            if (choice === null) return;
+            const idx = parseInt(choice, 10);
+            if (idx === 0) moveChatToFolder(chatId, null);
+            else if (idx > 0 && idx <= libraryFolders.length) moveChatToFolder(chatId, libraryFolders[idx - 1].id);
+            else showToast('شماره نامعتبر', 'error');
+        }
+
         function renderChatHistoryList() {
             const list = document.getElementById('chat-history-list');
             const t = translations[currentLang];
             if (!list) return;
             if (!currentUser) {
-                list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">برای دیدن تاریخچه وارد شوید</div>`;
+                list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">برای دیدن کتابخانه وارد شوید</div>`;
                 return;
             }
-            if (!chatsDB || chatsDB.length === 0) {
+            loadLibraryFolders();
+            const q = librarySearchQuery;
+
+            if (libraryTab === 'images') {
+                let imgs = getLibraryImages();
+                if (q) imgs = imgs.filter(im => ((im.prompt || '') + (im.title || '')).toLowerCase().includes(q));
+                if (!imgs.length) {
+                    list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">هنوز تصویری ذخیره نشده است</div>`;
+                    return;
+                }
+                list.innerHTML = imgs.map(im => `
+                    <div class="p-2 rounded-xl bg-slate-800/40 border border-slate-700/40 space-y-1.5">
+                        <img src="${im.url}" class="w-full rounded-lg max-h-32 object-cover cursor-pointer" onclick="window.open('${im.url}','_blank')" alt="">
+                        <div class="text-[11px] text-slate-300 truncate">${escapeHtml(im.prompt || im.title || 'تصویر')}</div>
+                        <div class="text-[10px] text-slate-500">${new Date(im.at).toLocaleDateString('fa-IR')}</div>
+                    </div>`).join('');
+                return;
+            }
+
+            if (libraryTab === 'folders') {
+                if (!libraryFolders.length) {
+                    list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">پوشه‌ای نیست. با آیکون پوشه بسازید.</div>`;
+                    return;
+                }
+                list.innerHTML = libraryFolders.map(f => {
+                    const count = (chatsDB || []).filter(c => c.folderId === f.id).length;
+                    return `<div class="p-2.5 rounded-xl bg-slate-800/40 hover:bg-slate-800/70 border border-transparent hover:border-slate-700/50 cursor-pointer" onclick="filterByFolder('${f.id}')">
+                        <div class="flex items-center gap-2">
+                            <i class="fa-solid fa-folder text-amber-400"></i>
+                            <span class="text-sm text-slate-200 truncate flex-1">${escapeHtml(f.name)}</span>
+                            <span class="text-[10px] text-slate-500">${count}</span>
+                        </div>
+                    </div>`;
+                }).join('') + `<button onclick="filterByFolder(null)" class="w-full mt-1 text-[11px] text-sky-400 hover:text-sky-300 py-1.5">نمایش همه گفتگوها</button>`;
+                return;
+            }
+
+            let items = chatsDB || [];
+            if (q) items = items.filter(c => (c.title || '').toLowerCase().includes(q));
+            if (!items.length) {
                 list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">${t.noChats || 'گفتگویی نیست'}</div>`;
                 return;
             }
-            list.innerHTML = chatsDB.map(c => {
+            list.innerHTML = items.map(c => {
                 const expMs = c.expiresAt || ((c.updatedAt || Date.now()) + 365*24*60*60*1000);
                 const exp = new Date(expMs).toLocaleDateString('fa-IR');
+                const folderName = c.folderId ? (libraryFolders.find(f => f.id === c.folderId)?.name || '') : '';
                 return `
                 <div class="relative p-2.5 text-sm text-slate-300 bg-slate-800/40 hover:bg-slate-800/70 rounded-xl transition border border-transparent hover:border-slate-700/50">
                     <div class="flex items-center justify-between gap-2">
@@ -2543,9 +2854,13 @@ Rules:
                             <i class="fa-solid fa-ellipsis-vertical text-sm"></i>
                         </button>
                     </div>
-                    <div class="text-[10px] text-slate-500 mt-1">تاریخ انقضا: ${exp} (یک سال)</div>
-                    <div id="chat-menu-${c.id}" style="display:none;" class="absolute left-2 top-10 z-[60] min-w-[150px] rounded-xl bg-slate-900 border border-slate-600 shadow-2xl py-1 text-xs">
+                    <div class="text-[10px] text-slate-500 mt-1 flex items-center gap-2">
+                        <span>انقضا: ${exp}</span>
+                        ${folderName ? `<span class="text-amber-400/80"><i class="fa-solid fa-folder text-[9px]"></i> ${escapeHtml(folderName)}</span>` : ''}
+                    </div>
+                    <div id="chat-menu-${c.id}" style="display:none;" class="absolute left-2 top-10 z-[60] min-w-[160px] rounded-xl bg-slate-900 border border-slate-600 shadow-2xl py-1 text-xs">
                         <button type="button" onclick="renameChatPrompt('${c.id}')" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-slate-200">ویرایش نام</button>
+                        <button type="button" onclick="promptMoveToFolder('${c.id}')" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-slate-200">انتقال به پوشه</button>
                         <button type="button" onclick="confirmDeleteSingleChat(event, '${c.id}')" class="w-full text-right px-3 py-2 hover:bg-slate-800 text-red-400">حذف تاریخچه</button>
                     </div>
                 </div>`;
@@ -3598,7 +3913,7 @@ Rules:
                 if (otpInput) otpInput.value = '139595';
                 const emailInput = document.getElementById('login-email');
                 if (emailInput) emailInput.value = email || 'parham@kavosh.ir';
-                showToast('کد مدیر: 139595');
+                showToast('کد تأیید ثبت شد');
                 if (btn) {
                     btn.disabled = true;
                     let left = 60;
