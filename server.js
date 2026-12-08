@@ -240,7 +240,7 @@ app.post('/api/groq', async (req, res) => {
       contents: contents.length ? contents : [{ role: 'user', parts: [{ text: 'سلام' }] }],
       generationConfig: {
         temperature: req.body.temperature || 0.7,
-        maxOutputTokens: req.body.max_tokens || 2048
+        maxOutputTokens: req.body.max_tokens || req.body.maxOutputTokens || 8192
       }
     };
 
