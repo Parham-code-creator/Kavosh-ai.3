@@ -1675,9 +1675,7 @@
         function newChat() {
             currentChatId = 'chat_' + Date.now();
             conversationMemory = [];
-            if (currentUser) {
-                try { localStorage.setItem('kavosh_last_chat_' + currentUser.username, currentChatId); } catch (e) {}
-            }
+            // آخرین گفتگوی واقعی را با چت خالی جدید بازنویسی نکن
             const t = translations[currentLang];
             const isFa = currentLang === 'fa';
             document.getElementById('chat-container').innerHTML = `
@@ -2258,6 +2256,8 @@ Rules:
             updateAttachPreview();
             ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
+            // ذخیره فوری گفتگو تا با رفرش نپرد
+            try { saveCurrentChatToStorage(container.innerHTML, text); } catch (e) {}
 
             // نشانگر «در حال کار روی آن» با تایمر زنده
             const loadingId = 'loading-' + Date.now();
@@ -3160,18 +3160,20 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function restoreLastChatOrNew() {
             if (!currentUser) { newChat(); return; }
             try { chatsDB = JSON.parse(localStorage.getItem('kavosh_chats_' + currentUser.username)) || []; } catch (e) { chatsDB = []; }
+            // فقط گفتگوهایی که واقعاً پیام دارند
+            const realChats = (chatsDB || []).filter(c => c && c.html && c.html.length > 80 && c.html.indexOf('welcome-screen') < 0);
+            realChats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             let lastId = null;
             try { lastId = localStorage.getItem('kavosh_last_chat_' + currentUser.username); } catch (e) {}
-            if (lastId && chatsDB.some(c => c.id === lastId)) {
-                loadChat(lastId);
+            let target = null;
+            if (lastId) target = realChats.find(c => c.id === lastId) || null;
+            if (!target && realChats.length) target = realChats[0];
+            if (target) {
+                loadChat(target.id);
                 renderChatHistoryList();
                 return;
             }
-            if (chatsDB.length && chatsDB[0] && chatsDB[0].id) {
-                loadChat(chatsDB[0].id);
-                renderChatHistoryList();
-                return;
-            }
+            renderChatHistoryList();
             newChat();
         }
 
