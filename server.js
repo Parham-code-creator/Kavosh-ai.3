@@ -149,11 +149,9 @@ app.post('/api/verify-otp', async (req, res) => {
 });
 
 const GEMINI_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-4-hydrogen',
+  'gemini-2.0-flash',
   'gemini-flash-latest',
-  'gemini-3.8-flash',
-  'gemini-3.6-flash'
+  'gemini-3.5-flash-lite'
 ];
 
 app.post('/api/groq', async (req, res) => {
@@ -240,7 +238,7 @@ app.post('/api/groq', async (req, res) => {
       contents: contents.length ? contents : [{ role: 'user', parts: [{ text: 'سلام' }] }],
       generationConfig: {
         temperature: req.body.temperature || 0.7,
-        maxOutputTokens: req.body.max_tokens || req.body.maxOutputTokens || 8192
+        maxOutputTokens: Math.min(Number(req.body.max_tokens || req.body.maxOutputTokens || 2048), 4096)
       }
     };
 
@@ -259,7 +257,8 @@ app.post('/api/groq', async (req, res) => {
         const response = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
+          body: JSON.stringify(body),
+          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(45000) : undefined
         });
         const data = await response.json();
 
