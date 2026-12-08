@@ -166,15 +166,74 @@ app.post('/api/groq', async (req, res) => {
     const messages = req.body.messages || [];
     const contents = [];
     let systemText = '';
+    const bodyImages = Array.isArray(req.body.images) ? req.body.images : [];
+
+    function partsFromMessage(m) {
+      const parts = [];
+      if (typeof m.content === 'string' && m.content) {
+        parts.push({ text: m.content });
+      } else if (Array.isArray(m.content)) {
+        for (const p of m.content) {
+          if (!p) continue;
+          if (typeof p === 'string') parts.push({ text: p });
+          else if (p.type === 'text' && p.text) parts.push({ text: p.text });
+          else if (p.text) parts.push({ text: p.text });
+          else if (p.inline_data || p.inlineData) {
+            const inline = p.inline_data || p.inlineData;
+            parts.push({
+              inline_data: {
+                mime_type: inline.mime_type || inline.mimeType || 'image/jpeg',
+                data: inline.data
+              }
+            });
+          }
+        }
+      }
+      if (Array.isArray(m.images)) {
+        for (const img of m.images) {
+          if (!img) continue;
+          let data = img.data || img.base64 || '';
+          let mime = img.mimeType || img.mime_type || 'image/jpeg';
+          if (typeof data === 'string' && data.startsWith('data:')) {
+            const m2 = data.match(/^data:([^;]+);base64,(.+)$/);
+            if (m2) { mime = m2[1]; data = m2[2]; }
+          }
+          if (data) parts.push({ inline_data: { mime_type: mime, data } });
+        }
+      }
+      if (!parts.length) parts.push({ text: '' });
+      return parts;
+    }
 
     for (const m of messages) {
       if (m.role === 'system') systemText += (m.content || '') + '\n';
-      else if (m.role === 'user') contents.push({ role: 'user', parts: [{ text: m.content }] });
-      else if (m.role === 'assistant') contents.push({ role: 'model', parts: [{ text: m.content }] });
+      else if (m.role === 'user') contents.push({ role: 'user', parts: partsFromMessage(m) });
+      else if (m.role === 'assistant') contents.push({ role: 'model', parts: [{ text: typeof m.content === 'string' ? m.content : '' }] });
+    }
+
+    // تصاویر سطح بالا (از کلاینت) به آخرین پیام user بچسبد
+    if (bodyImages.length && contents.length) {
+      let lastUser = null;
+      for (let i = contents.length - 1; i >= 0; i--) {
+        if (contents[i].role === 'user') { lastUser = contents[i]; break; }
+      }
+      if (lastUser) {
+        for (const img of bodyImages) {
+          let data = img.data || img.base64 || '';
+          let mime = img.mimeType || img.mime_type || 'image/jpeg';
+          if (typeof data === 'string' && data.startsWith('data:')) {
+            const m2 = data.match(/^data:([^;]+);base64,(.+)$/);
+            if (m2) { mime = m2[1]; data = m2[2]; }
+          }
+          if (data) lastUser.parts.push({ inline_data: { mime_type: mime, data } });
+        }
+      }
     }
 
     if (systemText && contents.length && contents[0].role === 'user') {
-      contents[0].parts[0].text = systemText.trim() + '\n\n' + contents[0].parts[0].text;
+      const firstText = contents[0].parts.find(p => p.text != null);
+      if (firstText) firstText.text = systemText.trim() + '\n\n' + (firstText.text || '');
+      else contents[0].parts.unshift({ text: systemText.trim() });
     }
 
     const body = {
