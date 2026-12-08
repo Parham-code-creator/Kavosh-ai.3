@@ -2106,14 +2106,15 @@ Rules:
             attachedFiles.splice(i, 1);
             updateAttachPreview();
         }
-        function buildMessageWithAttachments(userText) {
-            if (!attachedFiles.length) return userText;
+        function buildMessageWithAttachments(userText, files) {
+            const list = files || attachedFiles || [];
+            if (!list.length) return userText;
             let extra = '\n\n--- فایل‌های پیوست ---\n';
-            for (const f of attachedFiles) {
+            for (const f of list) {
                 if (f.text != null) {
                     extra += `\n[فایل: ${f.name}]\n${f.text}\n`;
                 } else if (f.dataUrl) {
-                    extra += `\n[تصویر پیوست: ${f.name}] (کاربر تصویر ضمیمه کرده؛ اگر نمی‌بینی نام فایل را در نظر بگیر)\n`;
+                    extra += `\n[تصویر پیوست: ${f.name}] تصویر واقعی به مدل ارسال شده؛ آن را ببین و دقیق تحلیل کن\n`;
                 }
             }
             return userText + extra;
@@ -2274,6 +2275,17 @@ Rules:
 - بخش فرآیند کار کوتاه باشد (۳ تا ۶ مورد).
 - برای سلام و احوال‌پرسی ساده، بخش فرآیند لازم نیست.`;
 
+            if (wantsImageInMessage(text)) {
+                systemPrompt += isUserEnglish
+                    ? `
+
+The user also wants an IMAGE. You MUST still write a full useful text explanation (what it is, key facts, details). Never reply with only a short caption. Do not refuse text because an image will be generated separately.`
+                    : `
+
+کاربر علاوه بر توضیح، تصویر هم می‌خواهد. تو باید حتماً توضیح متنی کامل و مفید بنویسی (چیست، ویژگی‌ها، نکات مهم). فقط یک جمله کوتاه ننویس. تصویر جداگانه ساخته می‌شود؛ پس متن را حذف نکن.`;
+            }
+
+
             try {
                 const res = await fetch("/api/groq", {
                     method: 'POST',
@@ -2284,8 +2296,12 @@ Rules:
                         model: (AI_MODEL_MAP[selectedAiModel] || 'gemini-3.5-flash-lite'),
                         messages: [
                             { role: "system", content: systemPrompt },
-                            { role: "user", content: buildMessageWithAttachments(text) }
+                            { role: "user", content: buildMessageWithAttachments(text, sentFiles) }
                         ],
+                        images: (sentFiles || []).filter(f => f.dataUrl).map(f => ({
+                            mimeType: f.type || 'image/jpeg',
+                            data: f.dataUrl
+                        })),
                         temperature: 0.55,
                         max_tokens: 4096
                     }),
@@ -2322,6 +2338,37 @@ Rules:
                 aiReply = currentLang === 'en' 
                     ? `⚠️ Connection failed: ${e.message || 'Network error'}\n\nCheck your internet or API key.`
                     : `⚠️ اتصال برقرار نشد: ${e.message || 'خطای شبکه'}\n\nاینترنت یا کلید API را بررسی کنید.`;
+            }
+
+            // اگر درخواست تصویر+توضیح بود و متن خیلی کوتاه شد، توضیح کامل‌تر بگیر
+            if (!isError && wantsImageInMessage(text) && (!aiReply || aiReply.trim().length < 120)) {
+                try {
+                    const expRes = await fetch('/api/groq', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            model: (typeof AI_MODEL_MAP !== 'undefined' && AI_MODEL_MAP[selectedAiModel]) || 'gemini-3.5-flash-lite',
+                            messages: [
+                                {
+                                    role: 'system',
+                                    content: isUserEnglish
+                                        ? 'Write a clear, informative explanation in English. No image markdown.'
+                                        : 'یک توضیح کامل، خوانا و مفید به فارسی بنویس. فقط متن؛ بدون لینک تصویر.'
+                                },
+                                { role: 'user', content: text }
+                            ],
+                            temperature: 0.5,
+                            max_tokens: 1200
+                        })
+                    });
+                    if (expRes.ok) {
+                        const expData = await expRes.json();
+                        const expText = expData.choices?.[0]?.message?.content;
+                        if (expText && String(expText).trim().length > (aiReply || '').trim().length) {
+                            aiReply = String(expText).trim();
+                        }
+                    }
+                } catch (e) {}
             }
 
             setProcessingState(false);
@@ -2361,8 +2408,8 @@ Rules:
                         <div class="text-[10px] text-slate-500 flex items-center gap-1.5 -mt-1 mb-1">
                             <i class="fa-regular fa-clock"></i> ${thinkBadge}
                         </div>
-                        ${mixedImageHtml}
                         ${formattedBody}
+                        ${mixedImageHtml}
                         ${buildMsgActionBar(encodedAiText, { showVoice: !isError })}
                     </div>
                 </div>`;
