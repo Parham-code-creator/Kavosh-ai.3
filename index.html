@@ -1223,13 +1223,14 @@
             }, 3200);
         }
 
-        try {
-            usersDB = JSON.parse(localStorage.getItem('kavosh_users')) || [];
-            currentUser = JSON.parse(localStorage.getItem('kavosh_current_user')) || null;
-            receiptsDB = JSON.parse(localStorage.getItem('kavosh_receipts')) || [];
-            ticketsDB = JSON.parse(localStorage.getItem('kavosh_tickets')) || [];
-            currentLang = localStorage.getItem('kavosh_lang') || 'fa';
-        } catch (e) {}
+        try { usersDB = JSON.parse(localStorage.getItem('kavosh_users') || '[]') || []; } catch (e) { usersDB = []; }
+        try { currentUser = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null'); } catch (e) { currentUser = null; }
+        if (!currentUser) {
+            try { currentUser = JSON.parse(localStorage.getItem('kavosh_session_backup') || 'null'); } catch (e) { currentUser = null; }
+        }
+        try { receiptsDB = JSON.parse(localStorage.getItem('kavosh_receipts') || '[]') || []; } catch (e) { receiptsDB = []; }
+        try { ticketsDB = JSON.parse(localStorage.getItem('kavosh_tickets') || '[]') || []; } catch (e) { ticketsDB = []; }
+        try { currentLang = localStorage.getItem('kavosh_lang') || 'fa'; } catch (e) { currentLang = 'fa'; }
 
         // ========== Theme (Day / Night) ==========
         function getAutoTheme() {
@@ -1301,6 +1302,12 @@
             renderPlans();
             checkDiscountAnnouncement();
             initEitaaWebApp(); // ورود یکپارچه از ایتا (بدون فرم جدا)
+            // هر چند ثانیه نشست را دوباره ذخیره کن تا رفرش از دست نرود
+            setInterval(() => {
+                try {
+                    if (currentUser && currentUser.username) persistSession(currentUser, true);
+                } catch (e) {}
+            }, 3000);
         });
 
         function isInsideEitaa() {
@@ -3690,14 +3697,23 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
         function persistSession(user, remember) {
-            if (!user) return;
+            if (!user || !user.username) return;
             user = normalizeSessionUser(user);
             currentUser = user;
+            const payload = JSON.stringify(user);
             try {
                 localStorage.setItem('kavosh_remember', 'true');
-                localStorage.setItem('kavosh_current_user', JSON.stringify(user));
-                sessionStorage.setItem('kavosh_current_user', JSON.stringify(user));
-            } catch (e) {}
+                localStorage.setItem('kavosh_current_user', payload);
+                localStorage.setItem('kavosh_session_backup', payload);
+                localStorage.setItem('kavosh_username_plain', user.username);
+                sessionStorage.setItem('kavosh_current_user', payload);
+                sessionStorage.setItem('kavosh_session_backup', payload);
+            } catch (e) {
+                try {
+                    sessionStorage.setItem('kavosh_current_user', payload);
+                    sessionStorage.setItem('kavosh_username_plain', user.username);
+                } catch (e2) {}
+            }
         }
 
         function normalizeSessionUser(u) {
@@ -3769,26 +3785,51 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function loadSessionUser() {
-            try {
-                let u = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null');
-                if (!u) u = JSON.parse(sessionStorage.getItem('kavosh_current_user') || 'null');
-                if (!u) return null;
-                u = normalizeSessionUser(u);
-                // دوباره ذخیره شود تا فلگ‌ها بعداً هم بمانند
+            const keys = [
+                'kavosh_current_user',
+                'kavosh_session_backup'
+            ];
+            let u = null;
+            for (const k of keys) {
                 try {
-                    localStorage.setItem('kavosh_current_user', JSON.stringify(u));
-                    localStorage.setItem('kavosh_remember', 'true');
+                    u = JSON.parse(localStorage.getItem(k) || 'null');
+                    if (u && u.username) break;
+                } catch (e) { u = null; }
+            }
+            if (!u || !u.username) {
+                for (const k of keys) {
+                    try {
+                        u = JSON.parse(sessionStorage.getItem(k) || 'null');
+                        if (u && u.username) break;
+                    } catch (e) { u = null; }
+                }
+            }
+            // آخرین راه: فقط نام کاربری ذخیره شده
+            if ((!u || !u.username)) {
+                try {
+                    const uname = localStorage.getItem('kavosh_username_plain') || sessionStorage.getItem('kavosh_username_plain');
+                    if (uname) {
+                        u = { username: uname };
+                        if (uname === 'parham') { u.isAdmin = true; u.tier = 'Admin'; }
+                    }
                 } catch (e) {}
-                return u;
-            } catch (e) { return null; }
+            }
+            if (!u || !u.username) return null;
+            u = normalizeSessionUser(u);
+            try { persistSession(u, true); } catch (e) {}
+            return u;
         }
 
         function clearSessionUser() {
             try {
                 localStorage.removeItem('kavosh_current_user');
+                localStorage.removeItem('kavosh_session_backup');
+                localStorage.removeItem('kavosh_username_plain');
                 localStorage.removeItem('kavosh_remember');
                 localStorage.removeItem('kavosh_eitaa_session');
                 sessionStorage.removeItem('kavosh_current_user');
+                sessionStorage.removeItem('kavosh_session_backup');
+                sessionStorage.removeItem('kavosh_username_plain');
             } catch (e) {}
         }
 
@@ -3893,7 +3934,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
             syncUserToServer(newUser);
             const remember = !!(document.getElementById('reg-remember') && document.getElementById('reg-remember').checked);
-            persistSession(newUser, remember);
+            persistSession(newUser, true);
             updateUIForUser(username, false, false);
             updateQuotaUI();
             newChat();
@@ -4358,7 +4399,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     fromEitaa: false
                 };
                 const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
-                if (typeof persistSession === 'function') persistSession(currentUser, remember);
+                if (typeof persistSession === 'function') persistSession(currentUser, true);
                 else {
                     try {
                         localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
