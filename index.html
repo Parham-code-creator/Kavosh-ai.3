@@ -2073,7 +2073,7 @@ Rules:
                     attachedFiles.push({ name: f.name, type: f.type, dataUrl });
                 } else {
                     const textContent = await readFileAsText(f);
-                    attachedFiles.push({ name: f.name, type: f.type || 'text', text: textContent.slice(0, 120000) });
+                    attachedFiles.push({ name: f.name, type: f.type || 'text', text: textContent.slice(0, 40000) });
                 }
             }
             updateAttachPreview();
@@ -2134,18 +2134,21 @@ Rules:
 
 
         function buildApiMessages(systemPrompt, userText, files) {
-            const userContent = buildMessageWithAttachments(userText, files);
-            // ذخیره پیام کاربر در حافظه گفتگو
+            let userContent = buildMessageWithAttachments(userText, files);
+            // فایل خیلی بزرگ را در حافظه خلاصه نگه دار تا چت کند نشود
+            if (userContent.length > 12000) {
+                userContent = userContent.slice(0, 8000) + '\n\n…[محتوای طولانی خلاصه شد برای سرعت]…\n\n' + userContent.slice(-3000);
+            }
             conversationMemory.push({ role: 'user', content: userContent });
-            // حداکثر حدود ۱۵ پیام اخیر (به جز system)
-            const maxMsgs = 16;
+            const maxMsgs = 8; // کمتر = سریع‌تر
             while (conversationMemory.length > maxMsgs) conversationMemory.shift();
-            // اگر پیام خیلی طولانی شد، پیام‌های قدیمی متنی را کوتاه کن ولی آخرین فایل را نگه دار
             const msgs = conversationMemory.map((m, idx) => {
                 const isLast = idx === conversationMemory.length - 1;
                 let c = m.content || '';
-                if (!isLast && c.length > 6000) {
-                    c = c.slice(0, 2500) + '\n\n…[پیام قبلی خلاصه شد]…\n\n' + c.slice(-1500);
+                if (!isLast && c.length > 2500) {
+                    c = c.slice(0, 1200) + '\n\n…[خلاصه]…\n\n' + c.slice(-800);
+                } else if (isLast && c.length > 14000) {
+                    c = c.slice(0, 9000) + '\n\n…[خلاصه برای سرعت]…\n\n' + c.slice(-3000);
                 }
                 return { role: m.role, content: c };
             });
@@ -2154,8 +2157,8 @@ Rules:
 
         function rememberAssistantReply(text) {
             if (!text) return;
-            conversationMemory.push({ role: 'assistant', content: String(text).slice(0, 12000) });
-            while (conversationMemory.length > 16) conversationMemory.shift();
+            conversationMemory.push({ role: 'assistant', content: String(text).slice(0, 4000) });
+            while (conversationMemory.length > 8) conversationMemory.shift();
         }
 
         async function sendMessage() {
@@ -2332,7 +2335,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                             data: f.dataUrl
                         })),
                         temperature: 0.55,
-                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل/i.test(text) ? 8192 : 4096 )
+                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل/i.test(text) ? 4096 : 2048 )
                     }),
                     signal: currentAbortController.signal
                 });
@@ -2372,7 +2375,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
 
             // اگر درخواست تصویر+توضیح بود و متن خیلی کوتاه شد، توضیح کامل‌تر بگیر
-            if (!isError && wantsImageInMessage(text) && (!aiReply || aiReply.trim().length < 120)) {
+            if (!isError && wantsImageInMessage(text) && (!aiReply || aiReply.trim().length < 40)) {
                 try {
                     const expRes = await fetch('/api/groq', {
                         method: 'POST',
