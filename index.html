@@ -1295,7 +1295,8 @@
                 }
             }
             updateQuotaUI();
-            newChat();
+            if (currentUser) restoreLastChatOrNew();
+            else newChat();
             initSpeechRecognition();
             renderPlans();
             checkDiscountAnnouncement();
@@ -1674,6 +1675,9 @@
         function newChat() {
             currentChatId = 'chat_' + Date.now();
             conversationMemory = [];
+            if (currentUser) {
+                try { localStorage.setItem('kavosh_last_chat_' + currentUser.username, currentChatId); } catch (e) {}
+            }
             const t = translations[currentLang];
             const isFa = currentLang === 'fa';
             document.getElementById('chat-container').innerHTML = `
@@ -2192,8 +2196,10 @@ Rules:
                 userContent = userContent.slice(0, 60000) + ' | ' + userContent.slice(-30000);
             }
             conversationMemory.push({ role: 'user', content: userContent });
-            // عملاً نامحدود (سقف ایمنی خیلی بالا)
             while (conversationMemory.length > 500) conversationMemory.shift();
+            try {
+                if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
+            } catch (e) {}
             const msgs = conversationMemory.map(m => ({ role: m.role, content: m.content || '' }));
             return [{ role: 'system', content: systemPrompt }, ...msgs];
         }
@@ -2202,6 +2208,9 @@ Rules:
             if (!text) return;
             conversationMemory.push({ role: 'assistant', content: String(text) });
             while (conversationMemory.length > 500) conversationMemory.shift();
+            try {
+                if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
+            } catch (e) {}
         }
 
         async function sendMessage() {
@@ -2833,6 +2842,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 });
             }
             try { localStorage.setItem(`kavosh_chats_${currentUser.username}`, JSON.stringify(chatsDB)); } catch(e) {}
+            try { localStorage.setItem('kavosh_last_chat_' + currentUser.username, currentChatId); } catch(e) {}
             if (typeof persistChats === 'function') persistChats();
             renderChatHistoryList();
         }
@@ -3133,11 +3143,36 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const chat = chatsDB.find(c => c.id === chatId);
             if (!chat) return;
             currentChatId = chatId;
-            conversationMemory = []; // تاریخچه متنی از HTML بازسازی نمی‌شود؛ از این به بعد دوباره جمع می‌شود
-            document.getElementById('chat-container').innerHTML = chat.html; ensureEnamadFooter();
-            const container = document.getElementById('chat-container');
+            conversationMemory = [];
+            try {
+                const mem = JSON.parse(localStorage.getItem('kavosh_mem_' + chatId) || 'null');
+                if (Array.isArray(mem)) conversationMemory = mem;
+            } catch (e) { conversationMemory = []; }
+            document.getElementById('chat-container').innerHTML = chat.html;
             ensureEnamadFooter();
+            const container = document.getElementById('chat-container');
             container.scrollTop = container.scrollHeight;
+            if (currentUser) {
+                try { localStorage.setItem('kavosh_last_chat_' + currentUser.username, currentChatId); } catch (e) {}
+            }
+        }
+
+        function restoreLastChatOrNew() {
+            if (!currentUser) { newChat(); return; }
+            try { chatsDB = JSON.parse(localStorage.getItem('kavosh_chats_' + currentUser.username)) || []; } catch (e) { chatsDB = []; }
+            let lastId = null;
+            try { lastId = localStorage.getItem('kavosh_last_chat_' + currentUser.username); } catch (e) {}
+            if (lastId && chatsDB.some(c => c.id === lastId)) {
+                loadChat(lastId);
+                renderChatHistoryList();
+                return;
+            }
+            if (chatsDB.length && chatsDB[0] && chatsDB[0].id) {
+                loadChat(chatsDB[0].id);
+                renderChatHistoryList();
+                return;
+            }
+            newChat();
         }
 
         function confirmDeleteSingleChat(event, chatId) {
@@ -4306,7 +4341,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 updateUIForUser('parham (مدیر کل)', true, false);
                 updateQuotaUI();
                 if (typeof loadUserChats === 'function') await loadUserChats();
-                try { newChat(); } catch (e) {}
+                try { restoreLastChatOrNew(); } catch (e) {}
                 try { closeAuthModal(); } catch (e) {}
                 const authModal = document.getElementById('auth-modal');
                 if (authModal) authModal.style.display = 'none';
@@ -4371,7 +4406,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             persistSession(normalizeSessionUser(currentUser), true);
             updateQuotaUI();
             await loadUserChats();
-            newChat();
+            restoreLastChatOrNew();
             closeAuthModal();
             showToast(
                 (currentLang === 'en' ? 'Logged in successfully.' : 'با موفقیت وارد شدید.') +
@@ -4779,6 +4814,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         });
     window.addEventListener('load', () => { try { loadGlobalSettings(); } catch(e) {} });
+    window.addEventListener('beforeunload', () => {
+        try {
+            if (!currentUser || !currentChatId) return;
+            const container = document.getElementById('chat-container');
+            if (!container) return;
+            const html = container.innerHTML || '';
+            if (html.length < 50 || html.indexOf('welcome-screen') >= 0) return;
+            saveCurrentChatToStorage(html, 'گفتگو');
+        } catch (e) {}
+    });
 </script>
 </body>
 </html>
