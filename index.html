@@ -1279,13 +1279,18 @@
             // بازیابی نشست فقط اگر کاربر اجازه ذخیره داده باشد (یا نشست ایتا)
             currentUser = loadSessionUser();
             if (currentUser) {
+                currentUser = normalizeSessionUser(currentUser);
                 const dbUser = usersDB.find(u => u.username === currentUser.username);
                 if (dbUser && dbUser.banUntil && Date.now() < dbUser.banUntil) {
                     showToast('حساب کاربری شما مسدود شده است.', 'error');
                     currentUser = null;
                     clearSessionUser();
                 } else {
-                    updateUIForUser(currentUser.username, currentUser.isAdmin, currentUser.isVice);
+                    const label = currentUser.isAdmin
+                        ? (currentUser.username + ' (مدیر)')
+                        : (currentUser.isVice ? (currentUser.username + ' (معاون)') : currentUser.username);
+                    updateUIForUser(label, !!currentUser.isAdmin, !!currentUser.isVice);
+                    updateQuotaUI();
                     loadUserChats();
                 }
             }
@@ -3412,7 +3417,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             if (currentUser && currentUser.username === username) {
                 currentUser.plan = planName;
                 currentUser.tier = planName;
+                currentUser.plan = planName;
                 currentUser.planExpires = expires;
+                try {
+                    localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
+                    localStorage.setItem('kavosh_remember', 'true');
+                } catch (e) {}
                 try { localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser)); } catch(e) {}
                 const label = currentUser.isAdmin ? (currentUser.username + ' (مدیر)') : (currentUser.username || 'User');
                 updateUIForUser(label, !!currentUser.isAdmin, !!currentUser.isVice);
@@ -3569,22 +3579,76 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
         function persistSession(user, remember) {
+            if (!user) return;
+            user = normalizeSessionUser(user);
             currentUser = user;
             try {
-                // همیشه در localStorage ذخیره شود تا با رفرش خارج نشود
                 localStorage.setItem('kavosh_remember', 'true');
                 localStorage.setItem('kavosh_current_user', JSON.stringify(user));
                 sessionStorage.setItem('kavosh_current_user', JSON.stringify(user));
             } catch (e) {}
         }
 
+        function normalizeSessionUser(u) {
+            if (!u || !u.username) return u;
+            // بازیابی دسترسی مدیر/معاون بعد از رفرش
+            if (u.username === 'parham') {
+                u.isAdmin = true;
+                u.tier = u.tier || 'Admin';
+                u.plan = u.plan || 'Admin';
+            }
+            if (u.username === 'radin') {
+                u.isVice = true;
+            }
+            try {
+                const dbUser = (typeof usersDB !== 'undefined' && usersDB) ? usersDB.find(x => x.username === u.username) : null;
+                if (dbUser) {
+                    if (dbUser.isAdmin) u.isAdmin = true;
+                    if (dbUser.isVice) u.isVice = true;
+                    // اشتراک و انقضا از بانک کاربران (منبع اصلی)
+                    if (dbUser.tier) u.tier = dbUser.tier;
+                    if (dbUser.plan) u.plan = dbUser.plan;
+                    if (dbUser.planExpires) u.planExpires = dbUser.planExpires;
+                    if (dbUser.planName) u.planName = dbUser.planName;
+                    if (dbUser.email && !u.email) u.email = dbUser.email;
+                    if (dbUser.banUntil) u.banUntil = dbUser.banUntil;
+                    // اگر نشست اشتراک جدیدتری داشت، به usersDB برگردان
+                    if (u.tier && u.tier !== dbUser.tier) {
+                        dbUser.tier = u.tier;
+                        dbUser.plan = u.plan || dbUser.plan;
+                        dbUser.planExpires = u.planExpires || dbUser.planExpires;
+                    }
+                } else if (u.tier && u.tier !== 'رایگان' && u.tier !== 'Free') {
+                    // کاربر در لیست نیست ولی اشتراک دارد — به usersDB اضافه کن
+                    usersDB.push({
+                        username: u.username,
+                        email: u.email || '',
+                        password: u.password || '',
+                        tier: u.tier,
+                        plan: u.plan || u.tier,
+                        planExpires: u.planExpires || 0,
+                        isAdmin: !!u.isAdmin,
+                        isVice: !!u.isVice,
+                        createdAt: u.createdAt || Date.now()
+                    });
+                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
+                }
+            } catch (e) {}
+            return u;
+        }
+
         function loadSessionUser() {
             try {
-                const fromLocal = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null');
-                if (fromLocal) return fromLocal;
-                const fromSession = JSON.parse(sessionStorage.getItem('kavosh_current_user') || 'null');
-                if (fromSession) return fromSession;
-                return null;
+                let u = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null');
+                if (!u) u = JSON.parse(sessionStorage.getItem('kavosh_current_user') || 'null');
+                if (!u) return null;
+                u = normalizeSessionUser(u);
+                // دوباره ذخیره شود تا فلگ‌ها بعداً هم بمانند
+                try {
+                    localStorage.setItem('kavosh_current_user', JSON.stringify(u));
+                    localStorage.setItem('kavosh_remember', 'true');
+                } catch (e) {}
+                return u;
             } catch (e) { return null; }
         }
 
@@ -4231,11 +4295,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
                 try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
                 syncUserToServer(user);
-                currentUser = user;
-                updateUIForUser(user.username, false, false);
+                currentUser = normalizeSessionUser(user);
+                updateUIForUser(user.username, !!currentUser.isAdmin, !!currentUser.isVice);
             }
             const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
-            persistSession(currentUser, remember);
+            persistSession(normalizeSessionUser(currentUser), true);
             updateQuotaUI();
             await loadUserChats();
             newChat();
