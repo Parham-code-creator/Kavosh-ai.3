@@ -150,8 +150,7 @@ app.post('/api/verify-otp', async (req, res) => {
 
 const GEMINI_MODELS = [
   'gemini-2.0-flash',
-  'gemini-flash-latest',
-  'gemini-3.5-flash-lite'
+  'gemini-flash-latest'
 ];
 
 app.post('/api/groq', async (req, res) => {
@@ -251,14 +250,14 @@ app.post('/api/groq', async (req, res) => {
     }
 
     let lastError = null;
-    for (const model of modelsToTry) {
+    for (const model of modelsToTry.slice(0, 2)) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         const response = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(45000) : undefined
+          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(25000) : undefined
         });
         const data = await response.json();
 
