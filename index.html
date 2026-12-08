@@ -1018,6 +1018,7 @@
         let currentUser = null;
         let currentChatId = null;
         let chatsDB = [];
+        let conversationMemory = []; // {role, content} برای حافظه گفتگو و فایل‌ها
         let receiptsDB = [];
         let ticketsDB = [];
         let selectedDuration = '1';
@@ -1667,6 +1668,7 @@
 
         function newChat() {
             currentChatId = 'chat_' + Date.now();
+            conversationMemory = [];
             const t = translations[currentLang];
             const isFa = currentLang === 'fa';
             document.getElementById('chat-container').innerHTML = `
@@ -2071,7 +2073,7 @@ Rules:
                     attachedFiles.push({ name: f.name, type: f.type, dataUrl });
                 } else {
                     const textContent = await readFileAsText(f);
-                    attachedFiles.push({ name: f.name, type: f.type || 'text', text: textContent.slice(0, 30000) });
+                    attachedFiles.push({ name: f.name, type: f.type || 'text', text: textContent.slice(0, 120000) });
                 }
             }
             updateAttachPreview();
@@ -2129,6 +2131,32 @@ Rules:
                 el.classList.toggle('hidden', el.getAttribute('data-m') !== selectedAiModel);
             });
         });
+
+
+        function buildApiMessages(systemPrompt, userText, files) {
+            const userContent = buildMessageWithAttachments(userText, files);
+            // ذخیره پیام کاربر در حافظه گفتگو
+            conversationMemory.push({ role: 'user', content: userContent });
+            // حداکثر حدود ۱۵ پیام اخیر (به جز system)
+            const maxMsgs = 16;
+            while (conversationMemory.length > maxMsgs) conversationMemory.shift();
+            // اگر پیام خیلی طولانی شد، پیام‌های قدیمی متنی را کوتاه کن ولی آخرین فایل را نگه دار
+            const msgs = conversationMemory.map((m, idx) => {
+                const isLast = idx === conversationMemory.length - 1;
+                let c = m.content || '';
+                if (!isLast && c.length > 6000) {
+                    c = c.slice(0, 2500) + '\n\n…[پیام قبلی خلاصه شد]…\n\n' + c.slice(-1500);
+                }
+                return { role: m.role, content: c };
+            });
+            return [{ role: 'system', content: systemPrompt }, ...msgs];
+        }
+
+        function rememberAssistantReply(text) {
+            if (!text) return;
+            conversationMemory.push({ role: 'assistant', content: String(text).slice(0, 12000) });
+            while (conversationMemory.length > 16) conversationMemory.shift();
+        }
 
         async function sendMessage() {
             const input = document.getElementById('user-input');
@@ -2275,6 +2303,10 @@ Rules:
 - بخش فرآیند کار کوتاه باشد (۳ تا ۶ مورد).
 - برای سلام و احوال‌پرسی ساده، بخش فرآیند لازم نیست.`;
 
+            systemPrompt += isUserEnglish
+                ? `\n\nYou can see prior turns in this chat. If the user previously attached a file/code, you still have it in conversation history — do not say they sent nothing. When asked for full code, output the complete code in a markdown block, not just the last lines.`
+                : `\n\nپیام‌های قبلی همین گفتگو را داری. اگر کاربر قبلاً فایل/کد فرستاده، در تاریخچه هست — نگو چیزی نفرستاده. وقتی کد کامل می‌خواهد، کل کد را در بلوک مارک‌داون بده، نه فقط چند خط آخر.`;
+
             if (wantsImageInMessage(text)) {
                 systemPrompt += isUserEnglish
                     ? `
@@ -2294,16 +2326,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     },
                     body: JSON.stringify({ 
                         model: (AI_MODEL_MAP[selectedAiModel] || 'gemini-3.5-flash-lite'),
-                        messages: [
-                            { role: "system", content: systemPrompt },
-                            { role: "user", content: buildMessageWithAttachments(text, sentFiles) }
-                        ],
+                        messages: buildApiMessages(systemPrompt, text, sentFiles),
                         images: (sentFiles || []).filter(f => f.dataUrl).map(f => ({
                             mimeType: f.type || 'image/jpeg',
                             data: f.dataUrl
                         })),
                         temperature: 0.55,
-                        max_tokens: 4096
+                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل/i.test(text) ? 8192 : 4096 )
                     }),
                     signal: currentAbortController.signal
                 });
@@ -2319,8 +2348,10 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         : `⚠️ خطا در ارتباط با هوش مصنوعی:\n${errMsg}\n\nکلید GEMINI_API_KEY را در Render بررسی کنید (یا مدل موقتاً شلوغ است).`;
                 } else if (data.choices && data.choices[0]?.message?.content) {
                     aiReply = data.choices[0].message.content.trim();
+                    rememberAssistantReply(aiReply);
                 } else if (data.choices && data.choices[0]?.text) {
                     aiReply = data.choices[0].text.trim();
+                    rememberAssistantReply(aiReply);
                 } else {
                     isError = true;
                     const debugInfo = data.error ? JSON.stringify(data.error) : (data.message || JSON.stringify(data).substring(0, 250));
@@ -3058,6 +3089,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const chat = chatsDB.find(c => c.id === chatId);
             if (!chat) return;
             currentChatId = chatId;
+            conversationMemory = []; // تاریخچه متنی از HTML بازسازی نمی‌شود؛ از این به بعد دوباره جمع می‌شود
             document.getElementById('chat-container').innerHTML = chat.html; ensureEnamadFooter();
             const container = document.getElementById('chat-container');
             ensureEnamadFooter();
