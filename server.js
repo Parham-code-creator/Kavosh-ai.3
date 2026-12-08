@@ -237,7 +237,7 @@ app.post('/api/groq', async (req, res) => {
       contents: contents.length ? contents : [{ role: 'user', parts: [{ text: 'سلام' }] }],
       generationConfig: {
         temperature: req.body.temperature || 0.7,
-        maxOutputTokens: Math.min(Number(req.body.max_tokens || req.body.maxOutputTokens || 2048), 4096)
+        maxOutputTokens: Math.min(Number(req.body.max_tokens || req.body.maxOutputTokens || 4096), 65536)
       }
     };
 
@@ -257,7 +257,7 @@ app.post('/api/groq', async (req, res) => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
-          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(25000) : undefined
+          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(120000) : undefined
         });
         const data = await response.json();
 
