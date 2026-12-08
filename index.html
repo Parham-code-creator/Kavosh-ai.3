@@ -2499,7 +2499,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 </div>`;
             ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
-            if (!isError) saveCurrentChatToStorage(container.innerHTML, text);
+            if (!isError) { saveCurrentChatToStorage(container.innerHTML, text); try { snapshotCurrentChat(); } catch(e) {} }
         }
 
 
@@ -3157,6 +3157,20 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         }
 
+        
+        function snapshotCurrentChat() {
+            try {
+                if (!currentUser || !currentChatId) return;
+                const container = document.getElementById('chat-container');
+                if (!container) return;
+                const html = container.innerHTML || '';
+                if (html.length < 50 || html.indexOf('welcome-screen') >= 0) return;
+                saveCurrentChatToStorage(html, 'گفتگو');
+                localStorage.setItem('kavosh_last_html_' + currentUser.username, html);
+                localStorage.setItem('kavosh_last_chat_' + currentUser.username, currentChatId);
+            } catch (e) {}
+        }
+
         function restoreLastChatOrNew() {
             if (!currentUser) { newChat(); return; }
             try { chatsDB = JSON.parse(localStorage.getItem('kavosh_chats_' + currentUser.username)) || []; } catch (e) { chatsDB = []; }
@@ -3173,6 +3187,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 renderChatHistoryList();
                 return;
             }
+            // پشتیبان اضطراری HTML آخرین گفتگو
+            try {
+                const emergencyHtml = localStorage.getItem('kavosh_last_html_' + currentUser.username);
+                if (emergencyHtml && emergencyHtml.length > 80 && emergencyHtml.indexOf('welcome-screen') < 0) {
+                    currentChatId = localStorage.getItem('kavosh_last_chat_' + currentUser.username) || ('chat_' + Date.now());
+                    document.getElementById('chat-container').innerHTML = emergencyHtml;
+                    ensureEnamadFooter();
+                    renderChatHistoryList();
+                    return;
+                }
+            } catch (e) {}
             renderChatHistoryList();
             newChat();
         }
@@ -4454,9 +4479,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 currentLang === 'en' ? "Logout confirmation" : "تأیید خروج",
                 currentLang === 'en' ? "Are you sure you want to logout?" : "آیا از خروج از حساب کاربری خود مطمئن هستید؟",
                 () => {
+                    // فقط از حساب خارج شو؛ تاریخچه در localStorage همان کاربر می‌ماند
+                    // تا بعد از ورود دوباره دیده شود. با رفرش (بدون خروج) چیزی پاک نمی‌شود.
                     currentUser = null;
                     chatsDB = [];
                     currentChatId = null;
+                    conversationMemory = [];
                     clearSessionUser();
                     const t = translations[currentLang];
                     document.getElementById('user-display-name').innerText = t.guest;
@@ -4470,7 +4498,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     newChat();
                     closeAdminModal();
                     closeProfileModal();
-                    showToast(currentLang === 'en' ? 'Logged out.' : 'از حساب خارج شدید.');
+                    showToast(currentLang === 'en' ? 'Logged out. History is hidden until you login again.' : 'خارج شدید. تاریخچه تا ورود دوباره مخفی است.');
                 }
             );
         }
@@ -4816,15 +4844,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         });
     window.addEventListener('load', () => { try { loadGlobalSettings(); } catch(e) {} });
-    window.addEventListener('beforeunload', () => {
-        try {
-            if (!currentUser || !currentChatId) return;
-            const container = document.getElementById('chat-container');
-            if (!container) return;
-            const html = container.innerHTML || '';
-            if (html.length < 50 || html.indexOf('welcome-screen') >= 0) return;
-            saveCurrentChatToStorage(html, 'گفتگو');
-        } catch (e) {}
+    window.addEventListener('beforeunload', () => { try { snapshotCurrentChat(); } catch (e) {} });
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden') {
+            try { snapshotCurrentChat(); } catch (e) {}
+        }
     });
 </script>
 </body>
