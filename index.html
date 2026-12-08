@@ -2135,21 +2135,15 @@ Rules:
 
         function buildApiMessages(systemPrompt, userText, files) {
             let userContent = buildMessageWithAttachments(userText, files);
-            // فایل خیلی بزرگ را در حافظه خلاصه نگه دار تا چت کند نشود
-            if (userContent.length > 12000) {
-                userContent = userContent.slice(0, 8000) + '\n\n…[محتوای طولانی خلاصه شد برای سرعت]…\n\n' + userContent.slice(-3000);
+            if (userContent.length > 8000) {
+                userContent = userContent.slice(0, 5000) + ' | ' + userContent.slice(-2000);
             }
             conversationMemory.push({ role: 'user', content: userContent });
-            const maxMsgs = 8; // کمتر = سریع‌تر
-            while (conversationMemory.length > maxMsgs) conversationMemory.shift();
+            while (conversationMemory.length > 4) conversationMemory.shift();
             const msgs = conversationMemory.map((m, idx) => {
                 const isLast = idx === conversationMemory.length - 1;
                 let c = m.content || '';
-                if (!isLast && c.length > 2500) {
-                    c = c.slice(0, 1200) + '\n\n…[خلاصه]…\n\n' + c.slice(-800);
-                } else if (isLast && c.length > 14000) {
-                    c = c.slice(0, 9000) + '\n\n…[خلاصه برای سرعت]…\n\n' + c.slice(-3000);
-                }
+                if (!isLast && c.length > 1500) c = c.slice(0, 700) + ' | ' + c.slice(-500);
                 return { role: m.role, content: c };
             });
             return [{ role: 'system', content: systemPrompt }, ...msgs];
@@ -2157,8 +2151,8 @@ Rules:
 
         function rememberAssistantReply(text) {
             if (!text) return;
-            conversationMemory.push({ role: 'assistant', content: String(text).slice(0, 4000) });
-            while (conversationMemory.length > 8) conversationMemory.shift();
+            conversationMemory.push({ role: 'assistant', content: String(text).slice(0, 2500) });
+            while (conversationMemory.length > 4) conversationMemory.shift();
         }
 
         async function sendMessage() {
@@ -2335,7 +2329,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                             data: f.dataUrl
                         })),
                         temperature: 0.55,
-                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل/i.test(text) ? 4096 : 2048 )
+                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل/i.test(text) ? 3072 : 1536 )
                     }),
                     signal: currentAbortController.signal
                 });
@@ -3577,29 +3571,20 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function persistSession(user, remember) {
             currentUser = user;
             try {
-                if (remember) {
-                    localStorage.setItem('kavosh_remember', 'true');
-                    localStorage.setItem('kavosh_current_user', JSON.stringify(user));
-                    sessionStorage.removeItem('kavosh_current_user');
-                } else {
-                    localStorage.removeItem('kavosh_remember');
-                    localStorage.removeItem('kavosh_current_user');
-                    sessionStorage.setItem('kavosh_current_user', JSON.stringify(user));
-                }
+                // همیشه در localStorage ذخیره شود تا با رفرش خارج نشود
+                localStorage.setItem('kavosh_remember', 'true');
+                localStorage.setItem('kavosh_current_user', JSON.stringify(user));
+                sessionStorage.setItem('kavosh_current_user', JSON.stringify(user));
             } catch (e) {}
         }
 
         function loadSessionUser() {
             try {
-                // ورود یکپارچه از ایتا اولویت دارد و جداگانه ست می‌شود
-                if (localStorage.getItem('kavosh_eitaa_session') === 'true') {
-                    const u = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null');
-                    if (u) return u;
-                }
-                if (localStorage.getItem('kavosh_remember') === 'true') {
-                    return JSON.parse(localStorage.getItem('kavosh_current_user') || 'null');
-                }
-                return JSON.parse(sessionStorage.getItem('kavosh_current_user') || 'null');
+                const fromLocal = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null');
+                if (fromLocal) return fromLocal;
+                const fromSession = JSON.parse(sessionStorage.getItem('kavosh_current_user') || 'null');
+                if (fromSession) return fromSession;
+                return null;
             } catch (e) { return null; }
         }
 
