@@ -1814,6 +1814,51 @@
             setProcessingState(false);
         }
 
+        function downloadTextAsFile(filename, content) {
+            try {
+                const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = filename || 'kavosh-file.txt';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 2000);
+                showToast(currentLang === 'en' ? 'File download started' : 'دانلود فایل شروع شد');
+            } catch (e) {
+                showToast(currentLang === 'en' ? 'Download failed' : 'دانلود ناموفق بود', 'error');
+            }
+        }
+
+        function suggestFilenameFromText(text, userText) {
+            const u = String(userText || '').toLowerCase();
+            const head = String(text || '').slice(0, 1200);
+            if (/html|سایت|صفحه|index/.test(u) || /<!doctype html|<html/i.test(head)) return 'kavosh-app.html';
+            if (/react|jsx/.test(u)) return 'App.jsx';
+            if (/python|پایتون|\.py/.test(u) || /^\s*(def|import|from)\s/m.test(head)) return 'main.py';
+            if (/javascript|\.js|node|server|express/.test(u) || /require\(|module\.exports/.test(head)) return 'server.js';
+            if (/css|استایل/.test(u)) return 'styles.css';
+            if (/json/.test(u)) return 'data.json';
+            return 'kavosh-code.txt';
+        }
+
+        function extractLargeCodePayload(text) {
+            if (!text) return null;
+            const blocks = [];
+            const re = /```\w*\n?([\s\S]*?)```/g;
+            let m;
+            while ((m = re.exec(text)) !== null) {
+                if (m[1] && m[1].trim()) blocks.push(m[1].replace(/\n$/, ''));
+            }
+            if (blocks.length) {
+                const joined = blocks.join('\n\n');
+                if (joined.length >= 70000 || text.length >= 70000) return joined.length >= 1000 ? joined : text;
+            }
+            if (text.length >= 70000) return text;
+            return null;
+        }
+
         function copyText(encodedText) {
             const decodedText = decodeURIComponent(encodedText);
             navigator.clipboard.writeText(decodedText).then(() => showToast(currentLang === 'en' ? 'Text copied!' : 'متن با موفقیت کپی شد!'));
@@ -2027,6 +2072,7 @@ Rules:
         // ===== انتخاب مدل و فایل =====
         let selectedAiModel = localStorage.getItem('kavosh_ai_model') || 'fast';
         let attachedFiles = []; // {name, type, text?, dataUrl?}
+        const kavoshFileCache = {};
 
         const AI_MODEL_MAP = {
             fast: 'gemini-3.5-flash-lite',
@@ -2140,24 +2186,22 @@ Rules:
 
         function buildApiMessages(systemPrompt, userText, files) {
             let userContent = buildMessageWithAttachments(userText, files);
-            if (userContent.length > 8000) {
-                userContent = userContent.slice(0, 5000) + ' | ' + userContent.slice(-2000);
+            const wantsCode = /کد|code|source|ایندکس|index\.html|کامل|تمام/i.test(userText || '');
+            // تاریخچه گسترده: فقط در صورت حجم خیلی زیاد کوتاه می‌شود
+            if (!wantsCode && userContent.length > 100000) {
+                userContent = userContent.slice(0, 60000) + ' | ' + userContent.slice(-30000);
             }
             conversationMemory.push({ role: 'user', content: userContent });
-            while (conversationMemory.length > 4) conversationMemory.shift();
-            const msgs = conversationMemory.map((m, idx) => {
-                const isLast = idx === conversationMemory.length - 1;
-                let c = m.content || '';
-                if (!isLast && c.length > 1500) c = c.slice(0, 700) + ' | ' + c.slice(-500);
-                return { role: m.role, content: c };
-            });
+            // عملاً نامحدود (سقف ایمنی خیلی بالا)
+            while (conversationMemory.length > 500) conversationMemory.shift();
+            const msgs = conversationMemory.map(m => ({ role: m.role, content: m.content || '' }));
             return [{ role: 'system', content: systemPrompt }, ...msgs];
         }
 
         function rememberAssistantReply(text) {
             if (!text) return;
-            conversationMemory.push({ role: 'assistant', content: String(text).slice(0, 2500) });
-            while (conversationMemory.length > 4) conversationMemory.shift();
+            conversationMemory.push({ role: 'assistant', content: String(text) });
+            while (conversationMemory.length > 500) conversationMemory.shift();
         }
 
         async function sendMessage() {
@@ -2267,47 +2311,21 @@ Rules:
             currentAbortController = new AbortController();
             
             const isUserEnglish = /^[A-Za-z0-9\s.,?!@#$%^&*()_+-=;:""'']+$/.test(text.substring(0, 15));
-            const systemPrompt = isUserEnglish 
-                ? `You are Kavosh AI3, a highly capable AI assistant. Reply strictly in English.
-
-For non-trivial questions (coding, analysis, how-to, explanations), structure your answer like this:
-
-**Process**
-- What you understood from the request
-- Key steps you considered
-- Sources/knowledge basis (general knowledge, common practices, standards — do not invent fake URLs)
-
-**Answer**
-- The main complete answer
-- If code is needed: full working code in a markdown code block, then a short explanation
-
+            const systemPrompt = isUserEnglish
+                ? `You are Kavosh AI3. Reply in English.
 Rules:
-- Be accurate and helpful.
-- Never give incomplete code when code is requested.
-- Keep the Process section short (3–6 bullets).
-- For very simple greetings, skip Process and answer normally.`
-                : `شما کاوش AI3 هستید، یک دستیار هوش مصنوعی بسیار توانمند. همیشه به فارسی روان پاسخ بده.
-
-برای سؤالات غیرساده (برنامه‌نویسی، تحلیل، آموزش، توضیح):
-
-**فرآیند کار**
-- چه چیزی از درخواست فهمیدی
-- چه مراحلی را در نظر گرفتی
-- مبنا/منبع دانش (دانش عمومی، استانداردها، روش‌های رایج — لینک جعلی نساز)
-
-**پاسخ**
-- جواب کامل و اصلی
-- اگر کد لازم است: کد کامل داخل بلوک مارک‌داون، بعد توضیح کوتاه
-
+- Stay exactly on the user's topic. Do not change the subject.
+- When code is asked, output the FULL complete code in one markdown code block. Never give only the last lines or a partial snippet.
+- If a file was sent earlier in this chat, you still have it in history — do not say nothing was sent.
+- Be concise unless full code/detail is requested.`
+                : `شما کاوش AI3 هستید. فقط به فارسی پاسخ بده.
 قوانین:
-- دقیق و مفید باش.
-- وقتی کد می‌خواهند، کد ناقص نده.
-- بخش فرآیند کار کوتاه باشد (۳ تا ۶ مورد).
-- برای سلام و احوال‌پرسی ساده، بخش فرآیند لازم نیست.`;
+- دقیقاً روی موضوع کاربر بمان؛ موضوع را عوض نکن.
+- اگر کد خواست، کد را کامل و یکجا داخل بلوک مارک‌داون بده. فقط چند خط آخر یا تکه ناقص نده.
+- اگر پروژه خیلی بزرگ است، باز هم کد کامل را در بلوک بده؛ سیستم برای حجم بالای ۷۰هزار کاراکتر دکمه دانلود فایل می‌سازد.
+- اگر قبلاً در همین گفتگو فایل فرستاده، در تاریخچه هست؛ نگو چیزی نفرستاده.
+- خلاصه و مفید باش، مگر اینکه کد کامل یا توضیح کامل بخواهد.`;
 
-            systemPrompt += isUserEnglish
-                ? `\n\nYou can see prior turns in this chat. If the user previously attached a file/code, you still have it in conversation history — do not say they sent nothing. When asked for full code, output the complete code in a markdown block, not just the last lines.`
-                : `\n\nپیام‌های قبلی همین گفتگو را داری. اگر کاربر قبلاً فایل/کد فرستاده، در تاریخچه هست — نگو چیزی نفرستاده. وقتی کد کامل می‌خواهد، کل کد را در بلوک مارک‌داون بده، نه فقط چند خط آخر.`;
 
             if (wantsImageInMessage(text)) {
                 systemPrompt += isUserEnglish
@@ -2334,7 +2352,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                             data: f.dataUrl
                         })),
                         temperature: 0.55,
-                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل/i.test(text) ? 3072 : 1536 )
+                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل|تمام/i.test(text) ? 32768 : 4096 )
                     }),
                     signal: currentAbortController.signal
                 });
@@ -2410,6 +2428,29 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
             const thinkSeconds = Math.max(1, Math.floor((Date.now() - thinkStart) / 1000));
 
+            // اگر خروجی خیلی بزرگ است (مثلاً +70000)، فایل دانلود بساز
+            let fileDownloadHtml = '';
+            if (!isError && aiReply) {
+                const big = extractLargeCodePayload(aiReply);
+                if (big && big.length >= 70000) {
+                    const fname = suggestFilenameFromText(big, text);
+                    const safeName = String(fname).replace(/[^a-zA-Z0-9._\u0600-\u06FF-]/g, '_');
+                    const fileId = 'f_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+                    kavoshFileCache[fileId] = big;
+                    fileDownloadHtml = `
+                        <div class="rounded-xl border border-sky-500/30 bg-sky-500/10 p-3 space-y-2">
+                            <div class="text-xs text-sky-300 font-medium">حجم کد زیاد است (${big.length.toLocaleString('fa-IR')} کاراکتر) — به‌صورت فایل دریافت کن</div>
+                            <button type="button" onclick="downloadTextAsFile('${safeName}', kavoshFileCache['${fileId}'])" class="bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold px-3 py-2 rounded-lg">
+                                <i class="fa-solid fa-download"></i> دانلود ${safeName}
+                            </button>
+                        </div>`;
+                    // در چت فقط خلاصه نشان بده تا صفحه قفل نشود
+                    aiReply = (currentLang === 'en'
+                        ? `The generated code is very large (${big.length} chars), so it is provided as a downloadable file (**${safeName}**).\n\nSummary: project/code generated based on your request.`
+                        : `کد تولیدشده بسیار بزرگ است (${big.length.toLocaleString('fa-IR')} کاراکتر)؛ به‌صورت فایل **${safeName}** آماده دانلود است.\n\nخلاصه: پروژه/کد مطابق درخواست شما ساخته شد. بخش کامل داخل فایل است.`);
+                }
+            }
+
             // اگر کاربر عکس خواسته، تصویر را در همان پاسخ قاطی کن
             let mixedImageHtml = '';
             if (!isError && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text)) {
@@ -2441,6 +2482,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         <div class="text-[10px] text-slate-500 flex items-center gap-1.5 -mt-1 mb-1">
                             <i class="fa-regular fa-clock"></i> ${thinkBadge}
                         </div>
+                        ${fileDownloadHtml}
                         ${formattedBody}
                         ${mixedImageHtml}
                         ${buildMsgActionBar(encodedAiText, { showVoice: !isError })}
@@ -3422,6 +3464,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 try {
                     localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
                     localStorage.setItem('kavosh_remember', 'true');
+                    localStorage.setItem('kavosh_tier_' + currentUser.username, JSON.stringify({
+                        tier: currentUser.tier,
+                        plan: currentUser.plan || currentUser.tier,
+                        planExpires: currentUser.planExpires || 0,
+                        isAdmin: !!currentUser.isAdmin,
+                        isVice: !!currentUser.isVice
+                    }));
                 } catch (e) {}
                 try { localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser)); } catch(e) {}
                 const label = currentUser.isAdmin ? (currentUser.username + ' (مدیر)') : (currentUser.username || 'User');
@@ -3633,6 +3682,26 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     });
                     try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
                 }
+            } catch (e) {}
+            try {
+                if (u.tier) localStorage.setItem('kavosh_tier_' + u.username, JSON.stringify({
+                    tier: u.tier,
+                    plan: u.plan || u.tier,
+                    planExpires: u.planExpires || 0,
+                    isAdmin: !!u.isAdmin,
+                    isVice: !!u.isVice
+                }));
+                // بازیابی از بک‌آپ اگر tier خالی/رایگان است ولی بک‌آپ چیز دیگری دارد
+                const bak = JSON.parse(localStorage.getItem('kavosh_tier_' + u.username) || 'null');
+                if (bak && bak.tier && (!u.tier || u.tier === 'رایگان' || u.tier === 'Free')) {
+                    if (bak.tier !== 'رایگان' && bak.tier !== 'Free') {
+                        u.tier = bak.tier;
+                        u.plan = bak.plan || bak.tier;
+                        u.planExpires = bak.planExpires || u.planExpires;
+                    }
+                }
+                if (bak && bak.isAdmin) u.isAdmin = true;
+                if (bak && bak.isVice) u.isVice = true;
             } catch (e) {}
             return u;
         }
