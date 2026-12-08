@@ -649,10 +649,6 @@
                 </div>
 
                 <div class="relative glass-strong border border-slate-700/50 rounded-full shadow-2xl input-glow transition-all duration-300 flex items-center px-2 py-1.5 gap-1">
-                    <button id="mode-toggle-btn" onclick="toggleMode()" class="text-slate-400 hover:text-violet-300 px-3 py-2.5 rounded-full transition text-xs flex items-center gap-1.5 shrink-0" title="تغییر حالت">
-                        <i class="fa-solid fa-message text-sky-400" id="mode-icon"></i>
-                        <span id="mode-text" class="hidden sm:inline">متن</span>
-                    </button>
 
                     <button type="button" onclick="document.getElementById('file-attach-input').click()" class="text-slate-400 hover:text-sky-300 w-10 h-10 rounded-full flex items-center justify-center transition shrink-0" title="افزودن فایل">
                         <i class="fa-solid fa-paperclip text-sm"></i>
@@ -1719,9 +1715,6 @@
         function fillAndSend(text) {
             const input = document.getElementById('user-input');
             if (!input) return;
-            // If text contains image-related words, switch to image mode
-            if (/تصویر|عکس|image|draw|generate.*image/i.test(text) && inputMode !== 'image') {
-                toggleMode();
             }
             input.value = text;
             handleSendAction();
@@ -1731,9 +1724,60 @@
             // Hide suggestions once user starts chatting
             const sugg = document.getElementById('input-suggestions');
             if (sugg) sugg.style.display = 'none';
+            // یک حالت واحد: متن + در صورت نیاز تصویر داخل همان پاسخ
+            sendMessage();
+        }
 
-            if (inputMode === 'image') generateImage();
-            else sendMessage();
+        function wantsImageInMessage(text) {
+            const t = String(text || '');
+            return /(?:تصویر|عکس|نقاشی|بکش|بساز.*(?:تصویر|عکس)|(?:تصویر|عکس).*بساز|generate\s+(an?\s+)?image|draw\s+|create\s+(an?\s+)?image|make\s+(an?\s+)?image|picture\s+of)/i.test(t);
+        }
+
+        async function fetchGeneratedImageUrl(promptText) {
+            try {
+                const now = Date.now();
+                if (now - lastImageRequestTime < 15000) return null;
+                const quota = checkUserQuota('img');
+                if (!quota.allowed) return null;
+
+                let finalPrompt = promptText;
+                try {
+                    const promptRes = await fetch('/api/groq', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            model: 'gemini-3.5-flash-lite',
+                            messages: [
+                                { role: 'system', content: 'Convert the user image request to ONE short English image prompt. Stay faithful. Output only the prompt line.' },
+                                { role: 'user', content: promptText }
+                            ],
+                            temperature: 0.2,
+                            max_tokens: 120
+                        })
+                    });
+                    if (promptRes.ok) {
+                        const promptData = await promptRes.json();
+                        const p = promptData.choices?.[0]?.message?.content;
+                        if (p && String(p).trim()) finalPrompt = String(p).trim().replace(/^["']|["']$/g, '');
+                    }
+                } catch (e) {}
+
+                lastImageRequestTime = Date.now();
+                const imgRes = await fetch('/api/image', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ prompt: finalPrompt })
+                });
+                const imgData = await imgRes.json().catch(() => ({}));
+                if (!imgRes.ok) return null;
+                const imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
+                if (imageUrl) {
+                    try { incrementQuota('img'); } catch (e) {}
+                }
+                return imageUrl || null;
+            } catch (e) {
+                return null;
+            }
         }
 
         function setProcessingState(isProcessing) {
@@ -2287,6 +2331,19 @@ Rules:
 
             const thinkSeconds = Math.max(1, Math.floor((Date.now() - thinkStart) / 1000));
 
+            // اگر کاربر عکس خواسته، تصویر را در همان پاسخ قاطی کن
+            let mixedImageHtml = '';
+            if (!isError && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text)) {
+                const stepsEl = document.getElementById(loadingId + '-steps');
+                if (stepsEl) stepsEl.innerHTML = `<div>${currentLang === 'en' ? 'Generating image...' : 'در حال ساخت تصویر...'}</div>`;
+                const imageUrl = await fetchGeneratedImageUrl(text);
+                if (imageUrl) {
+                    mixedImageHtml = `<div class="space-y-2"><img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="generated" loading="lazy" /><a href="${imageUrl}" target="_blank" rel="noopener" class="text-[11px] text-sky-400 hover:text-sky-300">باز کردن تصویر</a></div>`;
+                } else {
+                    mixedImageHtml = `<div class="text-xs text-amber-300/90">تصویر ساخته نشد؛ توضیح متنی ارائه شد.</div>`;
+                }
+            }
+
             // حذف نشانگر در حال کار
             const loadingEl = document.getElementById(loadingId);
             if (loadingEl) loadingEl.remove();
@@ -2305,6 +2362,7 @@ Rules:
                         <div class="text-[10px] text-slate-500 flex items-center gap-1.5 -mt-1 mb-1">
                             <i class="fa-regular fa-clock"></i> ${thinkBadge}
                         </div>
+                        ${mixedImageHtml}
                         ${formattedBody}
                         ${buildMsgActionBar(encodedAiText, { showVoice: !isError })}
                     </div>
