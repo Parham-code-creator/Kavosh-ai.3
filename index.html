@@ -913,7 +913,10 @@
             </form>
             <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4" style="display: none;">
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
-                <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
+                <div class="space-y-1">
+                    <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
+                    <p class="text-[11px] text-amber-300/90 leading-relaxed">نکته: شماره تلفن خودتان را وارد کنید؛ چون در بازیابی حساب به کار می‌آید.</p>
+                </div>
                 <div class="space-y-1.5">
                     <input type="password" id="reg-password" required minlength="8" maxlength="30" placeholder="رمز عبور (۸ تا ۳۰ کاراکتر)" oninput="updatePasswordStrength(this.value)" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="new-password">
                     <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
@@ -3956,60 +3959,84 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         async function handleRegister(e) {
             e.preventDefault();
-            const username = document.getElementById('reg-username').value.trim();
-            const phone = (document.getElementById('reg-phone')?.value || '').trim();
-            const password = document.getElementById('reg-password').value;
-            const conf = document.getElementById('reg-confirm-password').value;
-            if (!username) { showToast('نام کاربری را وارد کنید', 'error'); return; }
-            if (!phone || phone.length < 8) { showToast('شماره تلفن معتبر وارد کنید', 'error'); return; }
-            if (password !== conf) { showToast(currentLang === 'en' ? 'Passwords do not match.' : 'رمز عبور مطابقت ندارد.', 'error'); return; }
-            const strength = getPasswordStrength(password);
-            if (password.length < 8 || password.length > 30) {
-                showToast('رمز عبور باید بین ۸ تا ۳۰ کاراکتر باشد.', 'error');
-                return;
-            }
-            if (!strength.hasLetter || !strength.hasNumber || !strength.hasSymbol) {
-                showToast('رمز باید شامل حروف انگلیسی، عدد و علامت (@#$%!&*) باشد.', 'error');
-                return;
-            }
-            if (!strength.onlyAllowed) {
-                showToast('فقط حروف انگلیسی، عدد و علامت‌های @#$%!&* مجاز است.', 'error');
-                return;
-            }
+            try {
+                if (!Array.isArray(usersDB)) usersDB = [];
+                const username = (document.getElementById('reg-username')?.value || '').trim();
+                let phone = (document.getElementById('reg-phone')?.value || '').trim();
+                phone = phone.replace(/[^\d+]/g, '');
+                const password = document.getElementById('reg-password')?.value || '';
+                const conf = document.getElementById('reg-confirm-password')?.value || '';
 
-            const newUser = {
-                username,
-                phone,
-                password,
-                tier: currentLang === 'en' ? 'Free' : 'رایگان',
-                banUntil: 0,
-                isNew: true,
-                createdAt: Date.now()
-            };
-            newUser.uid = generateAccountUid(newUser);
+                if (!username) { showToast('نام کاربری را وارد کنید', 'error'); return; }
+                if (username.length < 2) { showToast('نام کاربری خیلی کوتاه است', 'error'); return; }
+                const phoneDigits = phone.replace(/\D/g, '');
+                if (!phoneDigits || phoneDigits.length < 10) {
+                    showToast('شماره تلفن معتبر وارد کنید (مثلاً 09xxxxxxxxx)', 'error');
+                    return;
+                }
+                if (password !== conf) { showToast('رمز عبور مطابقت ندارد.', 'error'); return; }
+                const strength = getPasswordStrength(password);
+                if (password.length < 8 || password.length > 30) {
+                    showToast('رمز عبور باید بین ۸ تا ۳۰ کاراکتر باشد.', 'error');
+                    return;
+                }
+                if (!strength.hasLetter || !strength.hasNumber || !strength.hasSymbol) {
+                    showToast('رمز باید شامل حروف انگلیسی، عدد و علامت (@#$%!&*) باشد.', 'error');
+                    return;
+                }
+                if (!strength.onlyAllowed) {
+                    showToast('فقط حروف انگلیسی، عدد و علامت‌های @#$%!&* مجاز است.', 'error');
+                    return;
+                }
 
-            const deviceId = getOrCreateDeviceId();
-            let deviceAccounts = [];
-            try { deviceAccounts = JSON.parse(localStorage.getItem('kavosh_device_accounts') || '[]'); } catch(e) {}
-            if (deviceAccounts.length >= 3 && !deviceAccounts.includes(newUser.username)) {
-                showToast('روی این دستگاه حداکثر ۳ حساب می‌توان ساخت', 'error');
-                return;
+                const newUser = {
+                    username,
+                    phone: phoneDigits,
+                    password,
+                    tier: currentLang === 'en' ? 'Free' : 'رایگان',
+                    banUntil: 0,
+                    isNew: true,
+                    createdAt: Date.now()
+                };
+                newUser.uid = (typeof generateAccountUid === 'function')
+                    ? generateAccountUid(newUser)
+                    : ('KV-' + Date.now().toString(36).toUpperCase());
+
+                const deviceId = (typeof getOrCreateDeviceId === 'function') ? getOrCreateDeviceId() : ('dev_' + Date.now());
+                let deviceAccounts = [];
+                try { deviceAccounts = JSON.parse(localStorage.getItem('kavosh_device_accounts') || '[]'); } catch (e) { deviceAccounts = []; }
+                if (!Array.isArray(deviceAccounts)) deviceAccounts = [];
+                if (deviceAccounts.length >= 3 && !deviceAccounts.includes(newUser.username)) {
+                    showToast('روی این دستگاه حداکثر ۳ حساب می‌توان ساخت', 'error');
+                    return;
+                }
+                newUser.sessions = [{ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 }];
+                usersDB.push(newUser);
+                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {
+                    showToast('ذخیره حساب در مرورگر ناموفق بود', 'error');
+                    return;
+                }
+                if (!deviceAccounts.includes(newUser.username)) {
+                    deviceAccounts.push(newUser.username);
+                    try { localStorage.setItem('kavosh_device_accounts', JSON.stringify(deviceAccounts.slice(-3))); } catch (e) {}
+                }
+                try { if (typeof syncUserToServer === 'function') syncUserToServer(newUser); } catch (e) {}
+
+                currentUser = newUser;
+                try { persistSession(newUser, true); } catch (e) {}
+                try { updateUIForUser(username, false, false); } catch (e) {}
+                try { updateQuotaUI(); } catch (e) {}
+                try { newChat(); } catch (e) {}
+                try { closeAuthModal(); } catch (e) {}
+                if (typeof showUidModal === 'function') showUidModal(newUser.uid, username);
+                else {
+                    alert('شناسه حساب شما: ' + newUser.uid);
+                    if (typeof showWelcomeModal === 'function') showWelcomeModal(username);
+                }
+            } catch (err) {
+                console.error('register error', err);
+                showToast('خطا در ثبت‌نام: ' + (err.message || 'نامشخص'), 'error');
             }
-            newUser.sessions = [{ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 }];
-            usersDB.push(newUser);
-            localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-            if (!deviceAccounts.includes(newUser.username)) {
-                deviceAccounts.push(newUser.username);
-                localStorage.setItem('kavosh_device_accounts', JSON.stringify(deviceAccounts.slice(-3)));
-            }
-            syncUserToServer(newUser);
-            currentUser = newUser;
-            updateUIForUser(username, false, false);
-            updateQuotaUI();
-            newChat();
-            closeAuthModal();
-            // قبل از خوش‌آمدگویی: نمایش شناسه
-            showUidModal(newUser.uid, username);
         }
 
         function showWelcomeModal(username) {
