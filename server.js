@@ -925,6 +925,126 @@ app.post('/api/users-sync', (req, res) => {
   }
 });
 
+
+// ===== فعال‌سازی قطعی اشتراک =====
+const ACTIVATIONS_PATH = path.join(__dirname, 'kavosh-activations.json');
+const ACTIVATIONS_PATH_FALLBACK = path.join('/tmp', 'kavosh-activations.json');
+function readActivations() {
+  try {
+    if (fs.existsSync(ACTIVATIONS_PATH)) return JSON.parse(fs.readFileSync(ACTIVATIONS_PATH, 'utf8'));
+    if (fs.existsSync(ACTIVATIONS_PATH_FALLBACK)) return JSON.parse(fs.readFileSync(ACTIVATIONS_PATH_FALLBACK, 'utf8'));
+  } catch (e) {}
+  return {};
+}
+function writeActivations(obj) {
+  const payload = JSON.stringify(obj, null, 2);
+  try { fs.writeFileSync(ACTIVATIONS_PATH, payload, 'utf8'); }
+  catch (e) {
+    try { fs.writeFileSync(ACTIVATIONS_PATH_FALLBACK, payload, 'utf8'); }
+    catch (e2) { console.error('writeActivations', e2); throw e2; }
+  }
+}
+
+app.post('/api/activate-subscription', (req, res) => {
+  try {
+    const body = req.body || {};
+    const username = String(body.username || '').trim();
+    const planName = String(body.planName || body.tier || '').trim();
+    const months = Math.max(1, parseInt(body.months || body.duration || '1', 10) || 1);
+    const receiptId = body.receiptId || null;
+    if (!username || !planName) {
+      return res.status(400).json({ error: 'username and planName required' });
+    }
+    const expires = Date.now() + months * 30 * 24 * 60 * 60 * 1000;
+    const act = {
+      username,
+      tier: planName,
+      plan: planName,
+      planExpires: expires,
+      months,
+      receiptId,
+      activatedAt: Date.now()
+    };
+    // 1) activations map
+    const acts = readActivations();
+    acts[username] = act;
+    // also by lowercase
+    acts[username.toLowerCase()] = act;
+    writeActivations(acts);
+
+    // 2) update users file
+    let users = readUsersFile();
+    let idx = users.findIndex(u => u && u.username === username);
+    if (idx < 0) idx = users.findIndex(u => u && String(u.username).toLowerCase() === username.toLowerCase());
+    if (idx >= 0) {
+      users[idx].tier = planName;
+      users[idx].plan = planName;
+      users[idx].planExpires = expires;
+    } else {
+      users.push({
+        username,
+        tier: planName,
+        plan: planName,
+        planExpires: expires,
+        createdAt: Date.now()
+      });
+    }
+    writeUsersFile(users);
+
+    // 3) mark receipt approved if id given
+    if (receiptId) {
+      try {
+        let list = readReceiptsFile();
+        const ri = list.findIndex(r => r && r.id === receiptId);
+        if (ri >= 0) {
+          list[ri].status = 'approved';
+          list[ri].updatedAt = Date.now();
+          list[ri].activatedPlan = planName;
+          list[ri].activatedExpires = expires;
+          writeReceiptsFile(list);
+        }
+      } catch (e) {}
+    }
+
+    console.log('[activate] user=', username, 'plan=', planName, 'expires=', new Date(expires).toISOString());
+    res.json({ ok: true, activation: act });
+  } catch (e) {
+    console.error('[activate]', e);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get('/api/user-plan', (req, res) => {
+  try {
+    const username = String(req.query.username || '').trim();
+    if (!username) return res.status(400).json({ error: 'username required' });
+    const acts = readActivations();
+    let act = acts[username] || acts[username.toLowerCase()] || null;
+    // fallback users file
+    if (!act) {
+      const users = readUsersFile();
+      const u = users.find(x => x && (x.username === username || String(x.username).toLowerCase() === username.toLowerCase()));
+      if (u && (u.tier || u.planExpires)) {
+        act = {
+          username: u.username,
+          tier: u.tier || u.plan || 'رایگان',
+          plan: u.plan || u.tier || 'رایگان',
+          planExpires: u.planExpires || 0
+        };
+      }
+    }
+    if (!act) return res.json({ ok: true, plan: null });
+    // expired?
+    if (act.planExpires && Date.now() > Number(act.planExpires)) {
+      return res.json({ ok: true, plan: { ...act, expired: true, active: false } });
+    }
+    res.json({ ok: true, plan: { ...act, expired: false, active: true } });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+
 app.get('/api/user-chats', (req, res) => {
   try {
     const username = String(req.query.username || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
