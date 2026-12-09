@@ -929,14 +929,21 @@ app.post('/api/eitaa-auth', (req, res) => {
     if (!eitaaId) {
       return res.status(401).json({ error: 'user id missing in initData' });
     }
-    const username = (u.username ? String(u.username) : ('eitaa_' + eitaaId)).replace(/\s+/g, '_');
+    // نام‌کاربری یکپارچه: user_42686g
+    let mix = 0;
+    for (let i = 0; i < eitaaId.length; i++) mix = (mix + eitaaId.charCodeAt(i) * (i + 1)) % 26;
+    const letter = String.fromCharCode(97 + mix);
+    const base = eitaaId.replace(/\D/g, '').slice(-5) || eitaaId.slice(-5);
+    const username = ('user_' + base + letter).toLowerCase();
     const displayName = [u.first_name, u.last_name].filter(Boolean).join(' ') || username;
+    const phone = (u.phone_number || u.phone || u.mobile || '') + '';
     return res.json({
       ok: true,
       user: {
         username,
         eitaaId,
         displayName,
+        phone: phone.replace(/\D/g, ''),
         language_code: u.language_code || 'fa',
         fromEitaa: true,
         tier: 'رایگان',
@@ -979,4 +986,3 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log('ROOT:', ROOT);
   console.log('index.html exists:', fs.existsSync(INDEX_HTML));
 });
-   

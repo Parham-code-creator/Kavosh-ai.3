@@ -786,6 +786,12 @@
                     ذخیره تغییرات
                 </button>
             </form>
+            <div id="eitaa-contact-box" class="border-t border-slate-700/50 pt-4 space-y-2" style="display:none;">
+                <button type="button" onclick="requestEitaaContact(true)" class="w-full bg-sky-600/15 hover:bg-sky-600/25 text-sky-300 border border-sky-500/30 font-medium py-3 rounded-xl text-xs transition">
+                    <i class="fa-solid fa-address-book ml-1"></i> اشتراک‌گذاری شماره از ایتا
+                </button>
+                <p class="text-[10px] text-slate-500 text-center">شماره برای بازیابی حساب استفاده می‌شود</p>
+            </div>
             <div class="border-t border-slate-700/50 pt-4">
                 <button type="button" onclick="confirmDeleteMyAccount()" class="w-full bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 font-medium py-3 rounded-xl text-xs transition">
                     <i class="fa-solid fa-user-slash ml-1"></i> حذف حساب کاربری
@@ -898,6 +904,19 @@
                 <span>در این مرورگر به‌خاطر بسپار</span>
             </label>
             <button type="button" onclick="finishUidModal()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl text-sm">ادامه</button>
+        </div>
+    </div>
+
+    
+    <div id="input-modal" style="display:none;" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[70] flex items-center justify-center p-4">
+        <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-4 modal-enter">
+            <h3 id="input-modal-title" class="text-base font-bold text-slate-50">ورودی</h3>
+            <p id="input-modal-desc" class="text-xs text-slate-400 leading-relaxed"></p>
+            <input type="text" id="input-modal-field" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500" />
+            <div class="flex gap-2 pt-1">
+                <button type="button" onclick="closeInputModal(false)" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700/50">انصراف</button>
+                <button type="button" onclick="closeInputModal(true)" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-600 to-violet-600 text-white">تأیید</button>
+            </div>
         </div>
     </div>
 
@@ -1437,6 +1456,32 @@
             }
         }
 
+
+        function buildEitaaUsername(eitaaId, firstName) {
+            const id = String(eitaaId || '').replace(/\D/g, '') || String(Date.now());
+            // شبیه user_42686g
+            const base = id.slice(-5) || id;
+            let mix = 0;
+            for (let i = 0; i < String(eitaaId).length; i++) mix = (mix + String(eitaaId).charCodeAt(i) * (i + 1)) % 26;
+            const letter = String.fromCharCode(97 + mix); // a-z
+            return ('user_' + base + letter).toLowerCase();
+        }
+
+        function pickEitaaPhone(eu, paramsObj) {
+            // ایتا معمولاً شماره را در initData نمی‌دهد؛ اگر بود بردار
+            const candidates = [
+                eu && eu.phone_number,
+                eu && eu.phone,
+                eu && eu.mobile,
+                paramsObj && paramsObj.phone_number,
+                paramsObj && paramsObj.phone
+            ];
+            for (const c of candidates) {
+                if (c && String(c).replace(/\D/g, '').length >= 10) return String(c).replace(/\D/g, '');
+            }
+            return '';
+        }
+
         function tryEitaaClientFallback(wa) {
             try {
                 if (eitaaAuthDone) return;
@@ -1445,10 +1490,12 @@
                     const eitaaId = String(eu.id);
                     if (!eitaaId) return;
                     eitaaAuthDone = true;
+                    const uname = buildEitaaUsername(eitaaId, eu.first_name);
                     loginFromEitaaUser({
-                        username: (eu.username ? String(eu.username) : ('eitaa_' + eitaaId)).replace(/\s+/g, '_'),
+                        username: uname,
                         eitaaId,
-                        displayName: [eu.first_name, eu.last_name].filter(Boolean).join(' ') || ('eitaa_' + eitaaId),
+                        displayName: [eu.first_name, eu.last_name].filter(Boolean).join(' ') || uname,
+                        phone: pickEitaaPhone(eu, wa.initDataUnsafe),
                         fromEitaa: true,
                         tier: 'رایگان'
                     });
@@ -1456,19 +1503,100 @@
             } catch (e) {}
         }
 
+
+        function parseEitaaContactPayload(contact) {
+            try {
+                if (!contact) return '';
+                // ممکن است آبجکت باشد
+                if (typeof contact === 'object') {
+                    const p = contact.phone_number || contact.phone || contact.mobile || '';
+                    return String(p).replace(/\D/g, '');
+                }
+                const s = String(contact);
+                // querystring: phone_number=... یا contact={json}
+                try {
+                    const params = new URLSearchParams(s);
+                    if (params.get('phone_number')) return String(params.get('phone_number')).replace(/\D/g, '');
+                    const raw = params.get('contact');
+                    if (raw) {
+                        const obj = JSON.parse(raw);
+                        return String(obj.phone_number || obj.phone || '').replace(/\D/g, '');
+                    }
+                } catch (e) {}
+                // JSON مستقیم
+                if (s.trim().startsWith('{')) {
+                    const obj = JSON.parse(s);
+                    return String(obj.phone_number || obj.phone || '').replace(/\D/g, '');
+                }
+                // فقط عدد
+                const digits = s.replace(/\D/g, '');
+                if (digits.length >= 10) return digits;
+            } catch (e) {}
+            return '';
+        }
+
+        function requestEitaaContact(force) {
+            try {
+                const wa = window.Eitaa && window.Eitaa.WebApp;
+                if (!wa || typeof wa.requestContact !== 'function') {
+                    if (force) showToast('اشتراک‌گذاری مخاطب در این محیط در دسترس نیست', 'error');
+                    return;
+                }
+                // اگر قبلاً شماره داریم و force نیست، نپرس
+                if (!force && currentUser && currentUser.phone && String(currentUser.phone).replace(/\D/g, '').length >= 10) return;
+
+                wa.requestContact(function (success, contact) {
+                    if (!success) {
+                        showToast('اشتراک‌گذاری شماره لغو شد');
+                        return;
+                    }
+                    const phone = parseEitaaContactPayload(contact);
+                    if (!phone) {
+                        showToast('شماره از ایتا دریافت نشد', 'error');
+                        return;
+                    }
+                    if (currentUser) {
+                        currentUser.phone = phone;
+                        try {
+                            const idx = usersDB.findIndex(u =>
+                                (currentUser.eitaaId && u.eitaaId === currentUser.eitaaId) ||
+                                u.username === currentUser.username
+                            );
+                            if (idx >= 0) {
+                                usersDB[idx].phone = phone;
+                                localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+                            }
+                        } catch (e) {}
+                        try { if (typeof syncUserToServer === 'function') syncUserToServer(currentUser); } catch (e) {}
+                        try { persistSession(currentUser, true); } catch (e) {}
+                        showToast('شماره تلفن از ایتا ذخیره شد');
+                    }
+                });
+            } catch (e) {
+                console.warn('requestContact', e);
+            }
+        }
+
         function loginFromEitaaUser(user) {
             if (!user) return;
-            let existing = (usersDB || []).find(u => (user.eitaaId && u.eitaaId === user.eitaaId) || u.username === user.username);
+            // اول با eitaaId پیدا کن تا نام‌کاربری ثابت بماند
+            let existing = (usersDB || []).find(u => user.eitaaId && u.eitaaId === user.eitaaId);
             if (!existing) {
+                const uname = user.username || buildEitaaUsername(user.eitaaId, user.displayName);
                 existing = {
-                    username: user.username,
+                    username: uname,
                     eitaaId: user.eitaaId,
-                    displayName: user.displayName || user.username,
+                    displayName: user.displayName || uname,
+                    phone: user.phone || '',
                     email: user.email || '',
                     tier: user.tier || 'رایگان',
                     fromEitaa: true,
                     createdAt: Date.now()
                 };
+                // اگر uid ندارد بساز (بدون پرسیدن تلفن)
+                if (!existing.uid && typeof generateAccountUid === 'function') {
+                    existing.uid = generateAccountUid(existing);
+                }
                 usersDB.push(existing);
                 try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
                 if (typeof syncUserToServer === 'function') syncUserToServer(existing);
@@ -1476,6 +1604,14 @@
                 existing.eitaaId = user.eitaaId || existing.eitaaId;
                 existing.displayName = user.displayName || existing.displayName;
                 existing.fromEitaa = true;
+                // شماره را فقط اگر از ایتا آمد به‌روز کن؛ از کاربر نپرس
+                if (user.phone) existing.phone = user.phone;
+                if (!existing.username || String(existing.username).startsWith('eitaa_')) {
+                    existing.username = user.username || buildEitaaUsername(existing.eitaaId, existing.displayName);
+                }
+                if (!existing.uid && typeof generateAccountUid === 'function') {
+                    existing.uid = generateAccountUid(existing);
+                }
             }
             currentUser = existing;
             currentUser.fromEitaa = true;
@@ -1501,6 +1637,10 @@
             const logoutBtn = document.getElementById('logout-btn');
             if (logoutBtn) logoutBtn.style.display = 'block';
             showToast('ورود یکپارچه با ایتا انجام شد');
+            // اشتراک‌گذاری مخاطب برای دریافت شماره (اگر هنوز نداریم)
+            setTimeout(function () {
+                try { requestEitaaContact(false); } catch (e) {}
+            }, 600);
         }
 
         function applyLanguage(lang) {
@@ -2671,20 +2811,25 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function reportMessage(encodedText) {
             closeAllMsgMenus();
             const text = decodeURIComponent(encodedText || '');
-            const reason = prompt(currentLang === 'en' ? 'Why are you reporting this message?' : 'دلیل گزارش این پیام چیست؟');
-            if (reason === null) return;
-            try {
-                const reports = JSON.parse(localStorage.getItem('kavosh_msg_reports') || '[]');
-                reports.unshift({
-                    id: 'rep_' + Date.now(),
-                    text: text.slice(0, 2000),
-                    reason: String(reason || '').slice(0, 500),
-                    user: currentUser ? currentUser.username : 'guest',
-                    at: Date.now()
-                });
-                localStorage.setItem('kavosh_msg_reports', JSON.stringify(reports.slice(0, 200)));
-            } catch (e) {}
-            showToast(currentLang === 'en' ? 'Report submitted' : 'گزارش ثبت شد');
+            showInputModal(
+                currentLang === 'en' ? 'Report message' : 'گزارش پیام',
+                currentLang === 'en' ? 'Why are you reporting this message?' : 'دلیل گزارش این پیام چیست؟',
+                ''
+            ).then(function (reason) {
+                if (reason === null) return;
+                try {
+                    const reports = JSON.parse(localStorage.getItem('kavosh_msg_reports') || '[]');
+                    reports.unshift({
+                        id: 'rep_' + Date.now(),
+                        text: String(text || '').slice(0, 2000),
+                        reason: String(reason || '').slice(0, 500),
+                        user: currentUser ? currentUser.username : 'guest',
+                        at: Date.now()
+                    });
+                    localStorage.setItem('kavosh_msg_reports', JSON.stringify(reports.slice(0, 200)));
+                } catch (e) {}
+                showToast(currentLang === 'en' ? 'Report submitted' : 'گزارش ثبت شد');
+            });
         }
 
         async function shareMessage(encodedText) {
@@ -2987,14 +3132,19 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         function createFolderPrompt() {
             if (!currentUser) { showToast('لطفاً وارد شوید', 'error'); openAuthModal(); return; }
-            const name = prompt(currentLang === 'en' ? 'Folder name:' : 'نام پوشه:');
-            if (!name || !name.trim()) return;
-            loadLibraryFolders();
-            libraryFolders.push({ id: 'fld_' + Date.now(), name: name.trim(), createdAt: Date.now() });
-            saveLibraryFolders();
-            libraryFullTab = 'folders';
-            switchLibraryFullTab('folders');
-            showToast(currentLang === 'en' ? 'Folder created' : 'پوشه ساخته شد');
+            showInputModal(
+                currentLang === 'en' ? 'New folder' : 'پوشه جدید',
+                currentLang === 'en' ? 'Enter folder name' : 'نام پوشه را وارد کنید',
+                ''
+            ).then(function (name) {
+                if (!name || !String(name).trim()) return;
+                loadLibraryFolders();
+                libraryFolders.push({ id: 'fld_' + Date.now(), name: String(name).trim(), createdAt: Date.now() });
+                saveLibraryFolders();
+                libraryFullTab = 'folders';
+                switchLibraryFullTab('folders');
+                showToast(currentLang === 'en' ? 'Folder created' : 'پوشه ساخته شد');
+            });
         }
 
         function moveChatToFolder(chatId, folderId) {
@@ -3011,13 +3161,18 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function promptMoveToFolder(chatId) {
             loadLibraryFolders();
             if (!libraryFolders.length) { showToast('ابتدا یک پوشه بسازید', 'error'); return; }
-            const names = libraryFolders.map((f, i) => `${i + 1}. ${f.name}`).join('\n');
-            const choice = prompt((currentLang === 'en' ? 'Enter folder number:\n' : 'شماره پوشه را وارد کنید:\n') + names + '\n0 = بدون پوشه');
-            if (choice === null) return;
-            const idx = parseInt(choice, 10);
-            if (idx === 0) moveChatToFolder(chatId, null);
-            else if (idx > 0 && idx <= libraryFolders.length) moveChatToFolder(chatId, libraryFolders[idx - 1].id);
-            else showToast('شماره نامعتبر', 'error');
+            const names = libraryFolders.map((f, i) => (i + 1) + '. ' + f.name).join(' | ');
+            showInputModal(
+                'انتقال به پوشه',
+                names + ' — عدد پوشه را وارد کنید (0 = بدون پوشه)',
+                ''
+            ).then(function (choice) {
+                if (choice === null) return;
+                const idx = parseInt(choice, 10);
+                if (idx === 0) moveChatToFolder(chatId, null);
+                else if (idx > 0 && idx <= libraryFolders.length) moveChatToFolder(chatId, libraryFolders[idx - 1].id);
+                else showToast('شماره نامعتبر', 'error');
+            });
         }
 
         function renderLibraryFull() {
@@ -3193,16 +3348,18 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function renameChatPrompt(chatId) {
             const chat = chatsDB.find(c => c.id === chatId);
             if (!chat) return;
-            const name = prompt('نام جدید تاریخچه:', chat.title || '');
-            if (name == null) return;
-            const t = String(name).trim();
-            if (!t) { showToast('نام نمی‌تواند خالی باشد', 'error'); return; }
-            chat.title = t.slice(0, 40);
-            chat.titleLocked = true;
-            try { localStorage.setItem('kavosh_chats_' + currentUser.username, JSON.stringify(chatsDB)); } catch(e) {}
-            if (typeof persistChats === 'function') persistChats();
-            renderChatHistoryList();
-            showToast('نام تاریخچه ذخیره شد');
+            showInputModal('ویرایش نام گفتگو', 'نام جدید را وارد کنید', chat.title || '').then(function (name) {
+                if (name == null) return;
+                const t = String(name).trim();
+                if (!t) { showToast('نام نمی‌تواند خالی باشد', 'error'); return; }
+                chat.title = t.slice(0, 40);
+                chat.titleLocked = true;
+                try { localStorage.setItem('kavosh_chats_' + currentUser.username, JSON.stringify(chatsDB)); } catch(e) {}
+                if (typeof persistChats === 'function') persistChats();
+                renderChatHistoryList();
+                if (typeof renderLibraryFull === 'function') renderLibraryFull();
+                showToast('نام تاریخچه ذخیره شد');
+            });
         }
 
         function loadChat(chatId) {
@@ -4059,7 +4216,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 try { closeAuthModal(); } catch (e) {}
                 if (typeof showUidModal === 'function') showUidModal(newUser.uid, username);
                 else {
-                    alert('شناسه حساب شما: ' + newUser.uid);
+                    showToast('شناسه حساب: ' + newUser.uid);
                     if (typeof showWelcomeModal === 'function') showWelcomeModal(username);
                 }
             } catch (err) {
@@ -4761,6 +4918,43 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             );
         }
 
+
+        let __inputModalResolve = null;
+        function showInputModal(title, desc, defaultValue) {
+            return new Promise(function (resolve) {
+                __inputModalResolve = resolve;
+                const m = document.getElementById('input-modal');
+                const t = document.getElementById('input-modal-title');
+                const d = document.getElementById('input-modal-desc');
+                const f = document.getElementById('input-modal-field');
+                if (t) t.textContent = title || '';
+                if (d) {
+                    d.textContent = desc || '';
+                    d.style.display = desc ? 'block' : 'none';
+                }
+                if (f) {
+                    f.value = defaultValue || '';
+                    setTimeout(function () { try { f.focus(); f.select(); } catch (e) {} }, 40);
+                }
+                if (m) m.style.display = 'flex';
+            });
+        }
+        function closeInputModal(ok) {
+            const m = document.getElementById('input-modal');
+            const f = document.getElementById('input-modal-field');
+            if (m) m.style.display = 'none';
+            const val = ok ? ((f && f.value) || '') : null;
+            const r = __inputModalResolve;
+            __inputModalResolve = null;
+            if (r) r(val);
+        }
+        document.addEventListener('keydown', function (e) {
+            const m = document.getElementById('input-modal');
+            if (!m || m.style.display === 'none') return;
+            if (e.key === 'Enter') { e.preventDefault(); closeInputModal(true); }
+            if (e.key === 'Escape') { e.preventDefault(); closeInputModal(false); }
+        });
+
         function showConfirmModal(title, desc, onConfirm) {
             document.getElementById('confirm-title').innerText = title;
             document.getElementById('confirm-desc').innerText = desc;
@@ -4912,6 +5106,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             document.getElementById('language-select').value = currentLang;
             const uidEl = document.getElementById('profile-uid');
             if (uidEl) uidEl.value = currentUser.uid || (currentUser.username === 'parham' ? '139595' : '');
+            const eitaaBox = document.getElementById('eitaa-contact-box');
+            if (eitaaBox) {
+                const inEitaa = !!(currentUser.fromEitaa || (window.Eitaa && window.Eitaa.WebApp));
+                eitaaBox.style.display = inEitaa ? 'block' : 'none';
+            }
             document.getElementById('profile-modal').style.display = 'flex';
         }
 
