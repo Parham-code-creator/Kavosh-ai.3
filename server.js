@@ -807,6 +807,65 @@ function writeUsersFile(users) {
   fs.writeFileSync(USERS_PATH, JSON.stringify(users, null, 2), 'utf8');
 }
 
+
+const RECEIPTS_PATH = path.join(__dirname, 'kavosh-receipts.json');
+function readReceiptsFile() {
+  try {
+    if (fs.existsSync(RECEIPTS_PATH)) return JSON.parse(fs.readFileSync(RECEIPTS_PATH, 'utf8'));
+  } catch (e) {}
+  return [];
+}
+function writeReceiptsFile(list) {
+  fs.writeFileSync(RECEIPTS_PATH, JSON.stringify(list, null, 2), 'utf8');
+}
+
+app.get('/api/receipts-sync', (req, res) => {
+  try {
+    res.json({ receipts: readReceiptsFile() });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.post('/api/receipts-sync', (req, res) => {
+  try {
+    const body = req.body || {};
+    // جایگزینی کامل لیست یا یک رسید
+    if (Array.isArray(body.receipts)) {
+      // ادغام بر اساس id
+      let list = readReceiptsFile();
+      const map = new Map(list.map(r => [r.id, r]));
+      body.receipts.forEach(r => {
+        if (r && r.id) map.set(r.id, { ...(map.get(r.id) || {}), ...r });
+      });
+      list = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 500);
+      writeReceiptsFile(list);
+      return res.json({ ok: true, count: list.length });
+    }
+    const rec = body.receipt;
+    if (!rec || !rec.id) return res.status(400).json({ error: 'receipt required' });
+    let list = readReceiptsFile();
+    const idx = list.findIndex(r => r.id === rec.id);
+    // تصویر خیلی بزرگ را نگه ندار اگر بیش از حد است
+    const copy = { ...rec };
+    if (copy.image && String(copy.image).length > 900000) {
+      copy.imageTooLarge = true;
+      // نگه داشتن نسخه کوتاه‌شده برای پیش‌نمایش؟ خیر — فقط فلگ
+      // اگر از قبل image داشت نگه دار
+      if (idx >= 0 && list[idx].image) copy.image = list[idx].image;
+      else delete copy.image;
+    }
+    if (idx >= 0) list[idx] = { ...list[idx], ...copy };
+    else list.unshift(copy);
+    list = list.slice(0, 500);
+    writeReceiptsFile(list);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+
 app.get('/api/users-sync', (req, res) => {
   res.json({ users: readUsersFile() });
 });
