@@ -8,7 +8,7 @@ try { nodemailer = require('nodemailer'); } catch (e) { console.warn('nodemailer
 const app = express();
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '25mb' }));
 
 // ذخیره موقت کدهای OTP در حافظه سرور (کلید = ایمیل)
 const otpStore = new Map(); // email -> { code, expires }
@@ -808,15 +808,30 @@ function writeUsersFile(users) {
 }
 
 
-const RECEIPTS_PATH = path.join(__dirname, 'kavosh-receipts.json');
+const RECEIPTS_PATH_PRIMARY = path.join(__dirname, 'kavosh-receipts.json');
+const RECEIPTS_PATH_FALLBACK = path.join('/tmp', 'kavosh-receipts.json');
+function getReceiptsPath() {
+  try {
+    fs.accessSync(__dirname, fs.constants.W_OK);
+    return RECEIPTS_PATH_PRIMARY;
+  } catch (e) {
+    return RECEIPTS_PATH_FALLBACK;
+  }
+}
 function readReceiptsFile() {
   try {
-    if (fs.existsSync(RECEIPTS_PATH)) return JSON.parse(fs.readFileSync(RECEIPTS_PATH, 'utf8'));
+    if (fs.existsSync(RECEIPTS_PATH_PRIMARY)) return JSON.parse(fs.readFileSync(RECEIPTS_PATH_PRIMARY, 'utf8'));
+    if (fs.existsSync(RECEIPTS_PATH_FALLBACK)) return JSON.parse(fs.readFileSync(RECEIPTS_PATH_FALLBACK, 'utf8'));
   } catch (e) {}
   return [];
 }
 function writeReceiptsFile(list) {
-  fs.writeFileSync(RECEIPTS_PATH, JSON.stringify(list, null, 2), 'utf8');
+  const payload = JSON.stringify(list, null, 2);
+  try { fs.writeFileSync(getReceiptsPath(), payload, 'utf8'); }
+  catch (e) {
+    try { fs.writeFileSync(RECEIPTS_PATH_FALLBACK, payload, 'utf8'); }
+    catch (e2) { console.error('writeReceiptsFile failed', e2); throw e2; }
+  }
 }
 
 app.get('/api/receipts-sync', (req, res) => {
@@ -859,8 +874,10 @@ app.post('/api/receipts-sync', (req, res) => {
     else list.unshift(copy);
     list = list.slice(0, 500);
     writeReceiptsFile(list);
-    res.json({ ok: true });
+    console.log('[receipts] saved', copy.id, 'pending=', list.filter(r => r.status === 'pending').length);
+    res.json({ ok: true, id: copy.id, pending: list.filter(r => r.status === 'pending').length });
   } catch (e) {
+    console.error('[receipts] error', e);
     res.status(500).json({ error: e.message });
   }
 });

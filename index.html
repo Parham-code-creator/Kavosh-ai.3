@@ -1398,10 +1398,8 @@
             checkDiscountAnnouncement();
             initEitaaWebApp(); // ورود یکپارچه از ایتا (بدون فرم جدا)
             setTimeout(function () {
-                try {
-                    if (currentUser && (currentUser.isAdmin || currentUser.isVice)) pullReceiptsFromServer();
-                } catch (e) {}
-            }, 1500);
+                try { pullReceiptsFromServer(); } catch (e) {}
+            }, 1200);
             // هر چند ثانیه نشست را دوباره ذخیره کن تا رفرش از دست نرود
             setInterval(() => {
                 try {
@@ -3848,38 +3846,52 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const file = fileInput && fileInput.files && fileInput.files[0];
                 if (!firstName || !lastName) { showToast('نام و نام خانوادگی را وارد کنید', 'error'); return; }
                 if (!file) { showToast('تصویر رسید را انتخاب کنید', 'error'); return; }
+                showToast('در حال ارسال رسید...');
                 const reader = new FileReader();
-                reader.onload = () => {
-                    const rec = {
-                        id: 'rec_' + Date.now(),
-                        username: currentUser.username,
-                        payerName: firstName + ' ' + lastName,
-                        firstName,
-                        lastName,
-                        planName: selectedPlan.name,
-                        planPrice: finalPrice,
-                        duration: selectedDuration || '1',
-                        image: reader.result,
-                        status: 'pending',
-                        createdAt: Date.now()
-                    };
-                    receiptsDB.unshift(rec);
-                    try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
+                reader.onload = async () => {
                     try {
-                        addPurchaseHistory({
-                            planName: rec.planName,
-                            price: rec.planPrice,
-                            status: 'در انتظار تأیید',
-                            receiptId: rec.id,
-                            payerName: rec.payerName
-                        });
-                    } catch (e) {}
-                    try {
-                        sendEitaaMessage('💳 رسید جدید\\nکاربر: ' + currentUser.username + '\\nنام: ' + rec.payerName + '\\nپلن: ' + rec.planName + ' — ' + rec.planPrice + ' تومان');
-                    } catch (e) {}
-                    closePlansModal();
-                    showToast('رسید ارسال شد و پس از تأیید مدیر فعال می‌شود');
+                        let imageData = reader.result;
+                        try { imageData = await compressReceiptImage(imageData, 1100, 0.72); } catch (e) {}
+                        const rec = {
+                            id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+                            username: currentUser.username,
+                            payerName: firstName + ' ' + lastName,
+                            firstName,
+                            lastName,
+                            planName: selectedPlan.name,
+                            planPrice: finalPrice,
+                            duration: selectedDuration || '1',
+                            image: imageData,
+                            status: 'pending',
+                            createdAt: Date.now(),
+                            updatedAt: Date.now()
+                        };
+                        if (!Array.isArray(receiptsDB)) receiptsDB = [];
+                        receiptsDB.unshift(rec);
+                        try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
+                        try {
+                            addPurchaseHistory({
+                                planName: rec.planName,
+                                price: rec.planPrice,
+                                status: 'در انتظار تأیید',
+                                receiptId: rec.id,
+                                payerName: rec.payerName
+                            });
+                        } catch (e) {}
+                        let ok = false;
+                        try { ok = await pushReceiptToServer(rec); } catch (e) { ok = false; }
+                        try {
+                            sendEitaaMessage('💳 رسید جدید\nکاربر: ' + currentUser.username + '\nنام: ' + rec.payerName + '\nپلن: ' + rec.planName + ' — ' + rec.planPrice + ' تومان');
+                        } catch (e) {}
+                        closePlansModal();
+                        if (ok) showToast('رسید با موفقیت برای مدیر ارسال شد');
+                        else showToast('رسید ذخیره شد ولی ارسال به سرور ناموفق بود', 'error');
+                    } catch (err) {
+                        console.error(err);
+                        showToast('خطا در ارسال رسید', 'error');
+                    }
                 };
+                reader.onerror = function () { showToast('خواندن تصویر ناموفق بود', 'error'); };
                 reader.readAsDataURL(file);
                 return;
             }
@@ -5079,15 +5091,44 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         }
 
+        function compressReceiptImage(dataUrl, maxW, quality) {
+            return new Promise(function (resolve) {
+                try {
+                    const img = new Image();
+                    img.onload = function () {
+                        try {
+                            const scale = Math.min(1, (maxW || 1000) / Math.max(img.width, 1));
+                            const w = Math.max(1, Math.round(img.width * scale));
+                            const h = Math.max(1, Math.round(img.height * scale));
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w; canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, 0, 0, w, h);
+                            resolve(canvas.toDataURL('image/jpeg', quality || 0.7));
+                        } catch (e) { resolve(dataUrl); }
+                    };
+                    img.onerror = function () { resolve(dataUrl); };
+                    img.src = dataUrl;
+                } catch (e) { resolve(dataUrl); }
+            });
+        }
+
         async function pushReceiptToServer(rec) {
             try {
-                await fetch('/api/receipts-sync', {
+                const res = await fetch('/api/receipts-sync', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ receipt: rec })
                 });
+                const data = await res.json().catch(function () { return {}; });
+                if (!res.ok) {
+                    console.warn('pushReceipt fail', data);
+                    return false;
+                }
+                return true;
             } catch (e) {
                 console.warn('pushReceipt', e);
+                return false;
             }
         }
 
@@ -5536,6 +5577,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             renderDiscountCodes();
             loadEitaaConfig();
             renderAdminPriceFields();
+            const pendingN = (receiptsDB || []).filter(r => r && (r.status === 'pending' || !r.status)).length;
+            showToast(pendingN ? (pendingN + ' رسید در انتظار تأیید') : 'رسید در انتظاری روی سرور نیست');
         }
         function closeAdminModal() { document.getElementById('admin-modal').style.display = 'none'; }
 
