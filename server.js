@@ -85,38 +85,103 @@ async function sendOtpEmail(to, code) {
   return { ok: false, error: err, expose: true };
 }
 
-// ==================== ارسال کد تأیید ایمیل ====================
+function normalizePhone(phone) {
+  let p = String(phone || '').replace(/\D/g, '');
+  if (p.startsWith('98') && p.length >= 12) p = '0' + p.slice(2);
+  return p;
+}
+
+function isValidPhone(phone) {
+  const p = normalizePhone(phone);
+  return /^09\d{9}$/.test(p) || /^\d{10,15}$/.test(p);
+}
+
+async function sendOtpSms(phone, code) {
+  const apiKey = process.env.SMS_IR_API_KEY || process.env.SMS_API_KEY || '';
+  const templateId = process.env.SMS_IR_TEMPLATE_ID || process.env.SMS_TEMPLATE_ID || '';
+  if (!apiKey) return { ok: false, error: 'SMS_IR_API_KEY تنظیم نشده' };
+
+  // sms.ir VerifyLookUp
+  const body = {
+    mobile: normalizePhone(phone),
+    templateId: Number(templateId) || templateId,
+    parameters: [{ name: 'code', value: String(code) }]
+  };
+  // اگر قالب پارامتر دیگری دارد
+  if (process.env.SMS_IR_PARAM_NAME) {
+    body.parameters = [{ name: process.env.SMS_IR_PARAM_NAME, value: String(code) }];
+  }
+
+  const r = await fetch('https://api.sms.ir/v1/send/verify', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'text/plain',
+      'x-api-key': apiKey
+    },
+    body: JSON.stringify(body)
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || data.status !== 1) {
+    return { ok: false, error: data.message || JSON.stringify(data) || 'SMS failed' };
+  }
+  return { ok: true, provider: 'sms.ir' };
+}
+
+// ==================== ارسال کد تأیید (ایمیل یا موبایل) ====================
 app.post('/api/send-otp', async (req, res) => {
   try {
-    const email = normalizeEmail(req.body.email || req.body.phone || '');
-    if (!isValidEmail(email)) {
-      return res.status(400).json({ error: 'ایمیل نامعتبر است' });
+    const rawPhone = req.body.phone || '';
+    const rawEmail = req.body.email || '';
+    const asPhone = isValidPhone(rawPhone) ? normalizePhone(rawPhone) : (isValidPhone(rawEmail) ? normalizePhone(rawEmail) : '');
+    const asEmail = isValidEmail(rawEmail) ? normalizeEmail(rawEmail) : (isValidEmail(rawPhone) ? normalizeEmail(rawPhone) : '');
+
+    if (!asPhone && !asEmail) {
+      return res.status(400).json({ error: 'شماره موبایل یا ایمیل نامعتبر است' });
     }
 
+    const key = asPhone || asEmail;
     const code = generateOtp();
-    otpStore.set(email, { code, expires: Date.now() + 3 * 60 * 1000 });
+    otpStore.set(key, { code, expires: Date.now() + 3 * 60 * 1000 });
     const expose = process.env.OTP_EXPOSE_CODE === 'true';
 
-    let mailOk = false;
-    let mailError = null;
-    try {
-      const result = await sendOtpEmail(email, code);
-      mailOk = !!result.ok;
-      if (!result.ok) mailError = result.error || 'ارسال ایمیل ناموفق';
-    } catch (e) {
-      mailError = e.message || String(e);
-      console.error('Email OTP failed:', mailError);
+    let sentOk = false;
+    let sendError = null;
+    let channel = '';
+
+    if (asPhone) {
+      try {
+        const result = await sendOtpSms(asPhone, code);
+        sentOk = !!result.ok;
+        sendError = result.ok ? null : (result.error || 'ارسال پیامک ناموفق');
+        channel = 'sms';
+      } catch (e) {
+        sendError = e.message || String(e);
+        console.error('SMS OTP failed:', sendError);
+      }
+    } else if (asEmail) {
+      try {
+        const result = await sendOtpEmail(asEmail, code);
+        sentOk = !!result.ok;
+        sendError = result.ok ? null : (result.error || 'ارسال ایمیل ناموفق');
+        channel = 'email';
+      } catch (e) {
+        sendError = e.message || String(e);
+        console.error('Email OTP failed:', sendError);
+      }
     }
 
-    // کد تأیید هرگز روی صفحه به کاربر عادی برنمی‌گردد
-    if (expose) {
-      console.log(`[OTP DEV LOG ONLY] ${email} => ${code}`);
-    }
+    // هرگز کد را در پاسخ JSON برنگردان
+    if (expose) console.log(`[OTP DEV LOG ONLY] ${key} => ${code}`);
+
     return res.json({
       ok: true,
-      message: mailOk ? 'کد تأیید به ایمیل ارسال شد' : ('ارسال ایمیل ناموفق: ' + (mailError || 'unknown')),
-      smsOk: mailOk,
-      mailOk
+      message: sentOk
+        ? (channel === 'sms' ? 'کد تأیید به موبایل ارسال شد' : 'کد تأیید به ایمیل ارسال شد')
+        : ('ارسال ناموفق: ' + (sendError || 'unknown')),
+      smsOk: sentOk,
+      mailOk: sentOk && channel === 'email',
+      channel: channel || null
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -126,22 +191,26 @@ app.post('/api/send-otp', async (req, res) => {
 // ==================== بررسی کد تأیید ====================
 app.post('/api/verify-otp', async (req, res) => {
   try {
-    const email = normalizeEmail(req.body.email || req.body.phone || '');
+    const rawPhone = req.body.phone || '';
+    const rawEmail = req.body.email || '';
+    const asPhone = isValidPhone(rawPhone) ? normalizePhone(rawPhone) : (isValidPhone(rawEmail) ? normalizePhone(rawEmail) : '');
+    const asEmail = isValidEmail(rawEmail) ? normalizeEmail(rawEmail) : (isValidEmail(rawPhone) ? normalizeEmail(rawPhone) : '');
+    const key = asPhone || asEmail;
     const code = String(req.body.code || '').trim();
-    const row = otpStore.get(email);
+    const row = otpStore.get(key);
 
     if (!row) {
-      return res.status(400).json({ error: 'کدی برای این ایمیل درخواست نشده است' });
+      return res.status(400).json({ error: 'کدی برای این شماره/ایمیل درخواست نشده است' });
     }
     if (Date.now() > row.expires) {
-      otpStore.delete(email);
+      otpStore.delete(key);
       return res.status(400).json({ error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
     }
     if (row.code !== code) {
       return res.status(400).json({ error: 'کد تأیید نادرست است' });
     }
 
-    otpStore.delete(email);
+    otpStore.delete(key);
     return res.json({ ok: true, verified: true });
   } catch (err) {
     res.status(500).json({ error: err.message });

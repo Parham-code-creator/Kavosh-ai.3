@@ -756,6 +756,17 @@
                     <label class="block text-xs font-medium text-slate-400 mb-1.5" id="ui-label-username">تغییر نام کاربری</label>
                     <input type="text" id="profile-username" required class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 </div>
+                <div class="border-t border-slate-700/50 pt-4 space-y-2">
+                    <h4 class="text-xs font-bold text-sky-400">شناسه حساب</h4>
+                    <div class="flex gap-2 items-center">
+                        <input type="text" id="profile-uid" readonly class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-sky-300 font-mono" dir="ltr" placeholder="شناسه‌ای ثبت نشده">
+                        <button type="button" onclick="copyProfileUid()" class="shrink-0 bg-slate-700 hover:bg-slate-600 text-white px-3 py-2.5 rounded-xl text-xs font-bold">کپی</button>
+                    </div>
+                    <button type="button" onclick="regenerateAccountUid()" class="w-full bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-medium py-2.5 rounded-xl text-xs transition">
+                        <i class="fa-solid fa-key ml-1"></i> ساخت شناسه جدید
+                    </button>
+                    <p class="text-[10px] text-slate-500">با ساخت شناسه جدید، شناسه قبلی باطل می‌شود و برای ورود باید شناسه تازه را داشته باشید.</p>
+                </div>
                 <div class="border-t border-slate-700/50 pt-4 space-y-3">
                     <h4 class="text-xs font-bold text-amber-400" id="ui-label-pass">تغییر رمز عبور</h4>
                     <div>
@@ -887,6 +898,18 @@
                     <span>مرا در این مرورگر به‌خاطر بسپار</span>
                 </label>
                 <button type="submit" id="ui-login-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ورود به حساب</button>
+                <div class="pt-2 border-t border-slate-700/40 space-y-3">
+                    <button type="button" onclick="toggleRecoverBox()" class="text-xs text-sky-400 hover:text-sky-300">بازیابی حساب با شماره تلفن</button>
+                    <div id="recover-box" style="display:none;" class="space-y-2">
+                        <input type="tel" id="recover-phone" placeholder="شماره تلفن ثبت‌شده" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                        <div class="flex gap-2">
+                            <input type="text" id="recover-otp" maxlength="6" placeholder="کد تأیید" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                            <button type="button" id="btn-recover-otp" onclick="sendRecoverOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
+                        </div>
+                        <button type="button" onclick="submitRecoverAccount()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
+                        <div id="recover-result" style="display:none;" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-slate-200 space-y-1"></div>
+                    </div>
+                </div>
             </form>
             <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4" style="display: none;">
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -4426,6 +4449,121 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         }
 
+
+        function toggleRecoverBox() {
+            const box = document.getElementById('recover-box');
+            if (!box) return;
+            box.style.display = box.style.display === 'none' ? 'block' : 'none';
+        }
+
+        async function sendRecoverOtp() {
+            const phone = (document.getElementById('recover-phone')?.value || '').trim();
+            const btn = document.getElementById('btn-recover-otp');
+            if (!phone || phone.replace(/\D/g,'').length < 10) {
+                showToast('شماره تلفن معتبر وارد کنید', 'error');
+                return;
+            }
+            if (btn) { btn.disabled = true; btn.textContent = '...'; }
+            try {
+                const res = await fetch('/api/send-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) throw new Error(data.error || data.message || 'ارسال ناموفق');
+                if (data.smsOk === false && data.mailOk === false) {
+                    showToast(data.message || 'ارسال کد ناموفق بود', 'error');
+                } else {
+                    showToast(data.message || 'کد تأیید ارسال شد');
+                }
+                // کد امتحانی را هرگز روی صفحه نشان نده
+                let left = 60;
+                if (window.__recoverOtpTimer) clearInterval(window.__recoverOtpTimer);
+                window.__recoverOtpTimer = setInterval(() => {
+                    left--;
+                    if (btn) btn.textContent = left > 0 ? (left + 'ث') : 'ارسال کد';
+                    if (left <= 0) { clearInterval(window.__recoverOtpTimer); if (btn) btn.disabled = false; }
+                }, 1000);
+            } catch (e) {
+                if (btn) { btn.disabled = false; btn.textContent = 'ارسال کد'; }
+                showToast(e.message || 'خطا در ارسال کد', 'error');
+            }
+        }
+
+        async function submitRecoverAccount() {
+            const phone = (document.getElementById('recover-phone')?.value || '').trim();
+            const code = (document.getElementById('recover-otp')?.value || '').trim();
+            if (!phone || !code) { showToast('شماره و کد تأیید را وارد کنید', 'error'); return; }
+            try {
+                const res = await fetch('/api/verify-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone, code })
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok) { showToast(data.error || 'کد نادرست است', 'error'); return; }
+            } catch (e) {
+                showToast('خطا در بررسی کد', 'error');
+                return;
+            }
+
+            await pullUsersFromServer();
+            const norm = (p) => String(p || '').replace(/\D/g, '').replace(/^98/, '0');
+            const p = norm(phone);
+            let user = usersDB.find(u => norm(u.phone) === p);
+            // مدیر با شماره خاص
+            if (!user && (p === '09000000000' || p.endsWith('000000000'))) {
+                user = {
+                    username: 'parham',
+                    password: '13951395',
+                    uid: '139595',
+                    phone: '09000000000',
+                    isAdmin: true,
+                    tier: 'Admin',
+                    plan: 'Admin'
+                };
+            }
+            if (!user) {
+                showToast('حسابی با این شماره یافت نشد', 'error');
+                return;
+            }
+            // اگر uid نداشت بساز
+            if (!user.uid) {
+                user.uid = generateAccountUid(user);
+                const idx = usersDB.findIndex(u => u.username === user.username);
+                if (idx >= 0) {
+                    usersDB[idx].uid = user.uid;
+                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
+                }
+            }
+
+            const box = document.getElementById('recover-result');
+            if (box) {
+                box.style.display = 'block';
+                box.innerHTML = `
+                    <div><b>نام کاربری:</b> <span dir="ltr">${escapeHtml(user.username)}</span></div>
+                    <div><b>رمز عبور:</b> <span dir="ltr">${escapeHtml(user.password || '—')}</span></div>
+                    <div><b>شناسه:</b> <span dir="ltr">${escapeHtml(user.uid || '—')}</span></div>
+                    <div class="text-[10px] text-emerald-300/90 pt-1">در حال ورود خودکار...</div>`;
+            }
+
+            currentUser = normalizeSessionUser(user);
+            persistSession(currentUser, true);
+            updateUIForUser(
+                currentUser.isAdmin ? (user.username + ' (مدیر کل)') : user.username,
+                !!currentUser.isAdmin,
+                !!currentUser.isVice
+            );
+            updateQuotaUI();
+            await loadUserChats();
+            restoreLastChatOrNew();
+            setTimeout(() => {
+                closeAuthModal();
+                showToast('حساب بازیابی و وارد شدید');
+            }, 1200);
+        }
+
         async function handleLogin(e) {
             e.preventDefault();
             const username = document.getElementById('login-username').value.trim();
@@ -4435,10 +4573,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
             // ورود مدیر کل (شناسه اختیاری)
             if (username === 'parham' && password === '13951395') {
+                const adminUid = (document.getElementById('login-uid')?.value || '').trim();
+                if (adminUid && adminUid !== '139595') {
+                    showToast('شناسه مدیر نادرست است', 'error');
+                    return;
+                }
                 currentUser = {
                     username: 'parham',
                     isAdmin: true,
-                    uid: 'KV-ADMIN-PARHAM',
+                    uid: '139595',
+                    phone: '09000000000',
                     tier: 'Admin',
                     plan: 'Admin',
                     fromEitaa: false
@@ -4643,7 +4787,46 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             if (!currentUser) { showToast(currentLang === 'en' ? 'Please login first.' : 'لطفاً ابتدا وارد حساب کاربری خود شوید.', 'error'); openAuthModal(); return; }
             document.getElementById('profile-username').value = currentUser.username;
             document.getElementById('language-select').value = currentLang;
+            const uidEl = document.getElementById('profile-uid');
+            if (uidEl) uidEl.value = currentUser.uid || (currentUser.username === 'parham' ? '139595' : '');
             document.getElementById('profile-modal').style.display = 'flex';
+        }
+
+        function copyProfileUid() {
+            const el = document.getElementById('profile-uid');
+            if (!el || !el.value) { showToast('شناسه‌ای برای کپی نیست', 'error'); return; }
+            navigator.clipboard.writeText(el.value).then(() => showToast('شناسه کپی شد'));
+        }
+
+        function regenerateAccountUid() {
+            if (!currentUser) { showToast('لطفاً وارد شوید', 'error'); return; }
+            if (currentUser.isAdmin && currentUser.username === 'parham') {
+                showToast('شناسه مدیر ثابت است', 'error');
+                return;
+            }
+            if (!confirm('شناسه جدید ساخته شود؟ شناسه قبلی دیگر برای ورود کار نمی‌کند.')) return;
+            const newUid = generateAccountUid({
+                username: currentUser.username,
+                phone: currentUser.phone || '',
+                password: currentUser.password || '',
+                createdAt: Date.now()
+            });
+            currentUser.uid = newUid;
+            try {
+                const idx = usersDB.findIndex(u => u.username === currentUser.username);
+                if (idx >= 0) {
+                    usersDB[idx].uid = newUid;
+                    localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+                } else {
+                    usersDB.push({ ...currentUser, uid: newUid });
+                    localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+                }
+            } catch (e) {}
+            try { if (typeof syncUserToServer === 'function') syncUserToServer(currentUser); } catch (e) {}
+            persistSession(currentUser, true);
+            const uidEl = document.getElementById('profile-uid');
+            if (uidEl) uidEl.value = newUid;
+            showToast('شناسه جدید ساخته شد — آن را کپی و ذخیره کنید');
         }
         function closeProfileModal() { document.getElementById('profile-modal').style.display = 'none'; }
 
