@@ -850,12 +850,25 @@
                     </div>
                     <div id="discount-applied-msg" class="text-xs text-emerald-400 hidden"></div>
                 </div>
-                <div class="bg-slate-950/80 p-4 rounded-xl text-xs text-slate-300 border border-slate-700/40 leading-relaxed">
-                    پرداخت امن از طریق <span class="text-amber-300 font-bold">درگاه سپ (سامان)</span>
+                <div class="flex gap-2">
+                    <button type="button" id="pay-mode-sep" onclick="setPayMode('sep')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950">پرداخت آنلاین (سپ)</button>
+                    <button type="button" id="pay-mode-receipt" onclick="setPayMode('receipt')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700/50">ارسال رسید</button>
                 </div>
                 <form onsubmit="handleReceiptSubmit(event)" class="space-y-3">
                     <p id="free-plan-hint" class="text-[11px] text-sky-300 hidden">کد تخفیف ۱۰۰٪ اعمال شده — بدون پرداخت فعال می‌شود.</p>
-                    <button type="submit" id="ui-receipt-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-amber-500/20">پرداخت آنلاین با سپ</button>
+                    <div id="pay-sep-box" class="space-y-2">
+                        <div class="bg-slate-950/80 p-3 rounded-xl text-xs text-slate-300 border border-slate-700/40">پرداخت امن از طریق <span class="text-amber-300 font-bold">درگاه سپ (سامان)</span></div>
+                        <button type="submit" id="ui-receipt-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition">پرداخت آنلاین با سپ</button>
+                    </div>
+                    <div id="pay-receipt-box" style="display:none;" class="space-y-2">
+                        <div class="grid grid-cols-2 gap-2">
+                            <input type="text" id="pay-first-name" placeholder="نام" class="bg-slate-900 border border-slate-700/60 rounded-xl px-3 py-2.5 text-xs text-slate-100">
+                            <input type="text" id="pay-last-name" placeholder="نام خانوادگی" class="bg-slate-900 border border-slate-700/60 rounded-xl px-3 py-2.5 text-xs text-slate-100">
+                        </div>
+                        <input type="file" id="pay-receipt-file" accept="image/*" class="w-full text-xs text-slate-300 file:mr-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-sky-600 file:text-white">
+                        <p class="text-[10px] text-slate-500">بعد از پرداخت بانکی، رسید و نام و نام خانوادگی را ارسال کنید.</p>
+                        <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-xs">ارسال رسید برای تأیید</button>
+                    </div>
                 </form>
             </div>
         </div>
@@ -1377,10 +1390,11 @@
                     } catch (e) {}
                 }
 
-                // ورود یکپارچه: بدون فرم لاگین
+                // ورود یکپارچه ایتا: بدون فرم لاگین
                 authenticateWithEitaa(wa);
-                // یک بار دیگر بعد از کوتاهی (بعضی کلاینت‌ها initData را دیر می‌دهند)
-                setTimeout(() => authenticateWithEitaa(wa), 800);
+                setTimeout(() => authenticateWithEitaa(wa), 500);
+                setTimeout(() => authenticateWithEitaa(wa), 1500);
+                setTimeout(() => authenticateWithEitaa(wa), 3000);
             } catch (e) {
                 console.warn('Eitaa init error:', e);
             }
@@ -1456,14 +1470,19 @@
                 existing.fromEitaa = true;
             }
             currentUser = existing;
+            currentUser.fromEitaa = true;
+            eitaaAuthDone = true;
             try {
                 localStorage.setItem('kavosh_eitaa_session', 'true');
                 localStorage.setItem('kavosh_remember', 'true');
                 localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
+                localStorage.setItem('kavosh_session_backup', JSON.stringify(currentUser));
+                if (typeof persistSession === 'function') persistSession(currentUser, true);
             } catch (e) {}
             updateUIForUser(currentUser.displayName || currentUser.username, !!currentUser.isAdmin, !!currentUser.isVice);
             updateQuotaUI();
             if (typeof loadUserChats === 'function') loadUserChats();
+            try { restoreLastChatOrNew(); } catch (e) {}
             try {
                 if (typeof closeAuthModal === 'function') closeAuthModal();
                 const authModal = document.getElementById('auth-modal');
@@ -1473,6 +1492,7 @@
             if (authBtn) authBtn.innerText = currentUser.displayName || currentUser.username;
             const logoutBtn = document.getElementById('logout-btn');
             if (logoutBtn) logoutBtn.style.display = 'block';
+            showToast('ورود یکپارچه با ایتا انجام شد');
         }
 
         function applyLanguage(lang) {
@@ -3407,6 +3427,23 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
         function closePlansModal() { document.getElementById('plans-modal').style.display = 'none'; }
 
+        let currentPayMode = 'sep';
+        function setPayMode(mode) {
+            currentPayMode = mode === 'receipt' ? 'receipt' : 'sep';
+            const sep = document.getElementById('pay-sep-box');
+            const rec = document.getElementById('pay-receipt-box');
+            const b1 = document.getElementById('pay-mode-sep');
+            const b2 = document.getElementById('pay-mode-receipt');
+            if (sep) sep.style.display = currentPayMode === 'sep' ? 'block' : 'none';
+            if (rec) rec.style.display = currentPayMode === 'receipt' ? 'block' : 'none';
+            if (b1) b1.className = currentPayMode === 'sep'
+                ? 'flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950'
+                : 'flex-1 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700/50';
+            if (b2) b2.className = currentPayMode === 'receipt'
+                ? 'flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-emerald-600 to-teal-600 text-white'
+                : 'flex-1 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700/50';
+        }
+
         function selectPlan(name, price) {
             const rawPrice = typeof price === 'number' ? price : parsePriceNumber(price);
             selectedPlan = { name, price: rawPrice, basePrice: rawPrice };
@@ -3462,83 +3499,62 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             applyDiscountCode();
         }
 
-        function handleReceiptSubmit(e) {
+                function handleReceiptSubmit(e) {
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
             const finalPrice = selectedPlan.finalPrice != null ? Number(selectedPlan.finalPrice) : parsePriceNumber(selectedPlan.price);
             const pct = appliedDiscount ? Number(appliedDiscount.percent) : 0;
             const isFree = finalPrice === 0 || pct >= 100;
 
-            // تخفیف ۱۰۰٪ / مبلغ صفر — بدون درگاه
             if (isFree) {
                 activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration || '1');
                 closePlansModal();
+                showToast('اشتراک با تخفیف ۱۰۰٪ فعال شد');
                 return;
             }
 
-            startSepPayment(finalPrice);
-        }
-
-        async function startSepPayment(amountToman) {
-            try {
-                showToast('در حال اتصال به درگاه سپ...');
-                const res = await fetch('/api/payment/sep/create', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        amountToman,
-                        planName: selectedPlan.name,
+            // حالت ارسال رسید + نام و نام خانوادگی
+            if (typeof currentPayMode !== 'undefined' && currentPayMode === 'receipt') {
+                const firstName = (document.getElementById('pay-first-name')?.value || '').trim();
+                const lastName = (document.getElementById('pay-last-name')?.value || '').trim();
+                const fileInput = document.getElementById('pay-receipt-file');
+                const file = fileInput && fileInput.files && fileInput.files[0];
+                if (!firstName || !lastName) { showToast('نام و نام خانوادگی را وارد کنید', 'error'); return; }
+                if (!file) { showToast('تصویر رسید را انتخاب کنید', 'error'); return; }
+                const reader = new FileReader();
+                reader.onload = () => {
+                    const rec = {
+                        id: 'rec_' + Date.now(),
                         username: currentUser.username,
-                        months: selectedDuration || '1',
-                        cellNumber: currentUser.phone || ''
-                    })
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok || !data.token) {
-                    throw new Error(data.error || (data.detail && JSON.stringify(data.detail)) || 'خطا در ایجاد پرداخت');
-                }
-                // هدایت با POST به صفحه پرداخت سپ
-                const form = document.createElement('form');
-                form.method = 'POST';
-                form.action = data.paymentUrl || 'https://sep.shaparak.ir/OnlinePG/OnlinePG';
-                form.acceptCharset = 'UTF-8';
-                const input = document.createElement('input');
-                input.type = 'hidden';
-                input.name = 'Token';
-                input.value = data.token;
-                form.appendChild(input);
-                document.body.appendChild(form);
-                form.submit();
-            } catch (err) {
-                showToast(err.message || 'خطا در اتصال به درگاه', 'error');
+                        payerName: firstName + ' ' + lastName,
+                        firstName,
+                        lastName,
+                        planName: selectedPlan.name,
+                        planPrice: finalPrice,
+                        duration: selectedDuration || '1',
+                        image: reader.result,
+                        status: 'pending',
+                        createdAt: Date.now()
+                    };
+                    receiptsDB.unshift(rec);
+                    try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
+                    try {
+                        sendEitaaMessage('💳 رسید جدید\\nکاربر: ' + currentUser.username + '\\nنام: ' + rec.payerName + '\\nپلن: ' + rec.planName + ' — ' + rec.planPrice + ' تومان');
+                    } catch (e) {}
+                    closePlansModal();
+                    showToast('رسید ارسال شد و پس از تأیید مدیر فعال می‌شود');
+                };
+                reader.readAsDataURL(file);
+                return;
             }
-        }
 
-        async function handlePaymentReturnFromUrl() {
-            try {
-                const params = new URLSearchParams(location.search);
-                const pay = params.get('payment');
-                if (!pay) return;
-                if (pay === 'success') {
-                    const plan = params.get('plan');
-                    const months = params.get('months') || '1';
-                    const user = params.get('user');
-                    if (plan && user && currentUser && currentUser.username === user) {
-                        activatePlanForUser(user, plan, months);
-                        showToast('پرداخت موفق — اشتراک فعال شد ✓');
-                    } else if (plan && user) {
-                        showToast('پرداخت موفق بود. با همان حساب وارد شوید تا اشتراک اعمال شود.');
-                    } else {
-                        showToast('پرداخت موفق ثبت شد');
-                    }
-                } else if (pay === 'failed') {
-                    showToast('پرداخت ناموفق بود یا لغو شد', 'error');
-                }
-                // پاک کردن query از آدرس
-                const url = new URL(location.href);
-                url.search = '';
-                history.replaceState({}, '', url.pathname);
-            } catch (e) {}
+            // حالت درگاه سپ
+            if (typeof startSepPayment === 'function') {
+                startSepPayment(selectedPlan.name, finalPrice);
+                return;
+            }
+            showToast('درگاه پرداخت در دسترس نیست — از «ارسال رسید» استفاده کنید', 'error');
+            setPayMode('receipt');
         }
 
         function activatePlanForUser(username, planName, months) {
@@ -4758,6 +4774,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
         function closeTicketModal() { document.getElementById('ticket-modal').style.display = 'none'; }
         
+        function normalizeTicket(t) {
+            if (!t) return t;
+            if (!Array.isArray(t.messages)) {
+                const msgs = [];
+                if (t.message) msgs.push({ from: 'user', text: t.message, at: t.createdAt || Date.now() });
+                if (t.reply) msgs.push({ from: 'admin', text: t.reply, at: t.updatedAt || Date.now() });
+                t.messages = msgs;
+            }
+            return t;
+        }
+
         function handleTicketSubmit(e) {
             e.preventDefault();
             if (!currentUser) { showToast('لطفاً وارد شوید', 'error'); openAuthModal(); return; }
@@ -4768,9 +4795,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 id: 'tkt_' + Date.now(),
                 username: currentUser.username,
                 subject,
-                message,
-                reply: '',
-                status: currentLang === 'en' ? 'Pending' : 'در انتظار پاسخ',
+                messages: [{ from: 'user', text: message, at: Date.now() }],
+                status: 'باز',
+                isClosed: false,
                 createdAt: Date.now()
             });
             try { localStorage.setItem('kavosh_tickets', JSON.stringify(ticketsDB)); } catch(e) {}
@@ -4778,35 +4805,91 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             document.getElementById('ticket-message').value = '';
             renderUserTickets();
             if (typeof renderAdminTickets === 'function') renderAdminTickets();
-            showToast(currentLang === 'en' ? 'Ticket submitted.' : 'تیکت شما ارسال شد.');
-            // اطلاع به ایتا اگر تنظیم شده
-            sendEitaaMessage(`🎫 تیکت جدید از ${currentUser.username}\nموضوع: ${subject}\n${message}`);
+            showToast('تیکت شما ارسال شد.');
+            try { sendEitaaMessage('🎫 تیکت جدید از ' + currentUser.username + '\nموضوع: ' + subject + '\n' + message); } catch(e) {}
+        }
+
+        function appendTicketMessage(id, text, from) {
+            const tkt = ticketsDB.find(t => t.id === id);
+            if (!tkt) return;
+            normalizeTicket(tkt);
+            if (tkt.isClosed) { showToast('این تیکت بسته است', 'error'); return; }
+            tkt.messages.push({ from: from, text: text, at: Date.now() });
+            tkt.status = from === 'admin' ? 'پاسخ مدیر' : 'پیام کاربر';
+            tkt.updatedAt = Date.now();
+            try { localStorage.setItem('kavosh_tickets', JSON.stringify(ticketsDB)); } catch(e) {}
+            renderUserTickets();
+            if (typeof renderAdminTickets === 'function') renderAdminTickets();
+        }
+
+        function userReplyTicket(id) {
+            const input = document.getElementById('user-reply-' + id);
+            const text = (input && input.value || '').trim();
+            if (!text) { showToast('متن پیام را بنویسید', 'error'); return; }
+            appendTicketMessage(id, text, 'user');
+            if (input) input.value = '';
+            showToast('پیام شما ارسال شد');
+        }
+
+        function adminReplyTicket(id) {
+            const input = document.getElementById('reply-input-' + id);
+            const text = (input && input.value || '').trim();
+            if (!text) { showToast('پاسخ را وارد کنید', 'error'); return; }
+            appendTicketMessage(id, text, 'admin');
+            if (input) input.value = '';
+            showToast('پاسخ مدیر ارسال شد');
+        }
+
+        function closeMyTicket(id) {
+            const tkt = ticketsDB.find(t => t.id === id);
+            if (!tkt) return;
+            if (!currentUser || tkt.username !== currentUser.username) {
+                showToast('فقط صاحب تیکت می‌تواند آن را ببندد', 'error');
+                return;
+            }
+            tkt.isClosed = true;
+            tkt.status = 'بسته شده';
+            try { localStorage.setItem('kavosh_tickets', JSON.stringify(ticketsDB)); } catch(e) {}
+            renderUserTickets();
+            if (typeof renderAdminTickets === 'function') renderAdminTickets();
+            showToast('تیکت بسته شد');
         }
 
         function renderUserTickets() {
             const list = document.getElementById('user-tickets-list');
-            if (!currentUser) return;
-            const myT = ticketsDB.filter(t => t.username === currentUser.username);
-            list.innerHTML = myT.length ? myT.map(t => `
-                <div class="bg-slate-900/60 p-4 rounded-2xl text-xs space-y-1.5 relative border border-slate-700/40">
-                    <div class="font-bold flex justify-between">
+            if (!list || !currentUser) return;
+            const myT = ticketsDB.filter(t => t.username === currentUser.username).map(normalizeTicket);
+            list.innerHTML = myT.length ? myT.map(t => {
+                const msgs = (t.messages || []).map(m =>
+                    `<div class="rounded-lg px-2 py-1.5 ${m.from === 'admin' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-slate-800/80 text-slate-300'}">
+                        <span class="text-[10px] opacity-70">${m.from === 'admin' ? 'مدیر' : 'شما'}:</span> ${escapeHtml(m.text)}
+                    </div>`
+                ).join('');
+                return `<div class="bg-slate-900/60 p-4 rounded-2xl text-xs space-y-2 border border-slate-700/40">
+                    <div class="font-bold flex justify-between items-center">
                         <span>${escapeHtml(t.subject)}</span>
-                        ${!t.reply ? `<button onclick="deleteMyTicket('${t.id}')" class="text-red-400 hover:text-red-300"><i class="fa-solid fa-trash"></i></button>` : ''}
+                        <span class="text-[10px] ${t.isClosed ? 'text-slate-500' : 'text-amber-400'}">${escapeHtml(t.status || (t.isClosed ? 'بسته' : 'باز'))}</span>
                     </div>
-                    <p class="text-slate-400">${escapeHtml(t.message)}</p>
-                    ${t.reply ? `<div class="text-emerald-400">${currentLang === 'en' ? 'Admin Reply: ' : 'پاسخ مدیر: '} ${escapeHtml(t.reply)}</div>` : `<div class="text-amber-400 text-[10px]">${currentLang === 'en' ? 'Pending admin reply' : 'در انتظار پاسخ مدیر'}</div>`}
-                </div>`).join('') : `<div class="text-xs text-slate-500 text-center">${currentLang === 'en' ? 'No tickets.' : 'تیکتی نیست.'}</div>`;
+                    <div class="space-y-1 max-h-40 overflow-y-auto">${msgs}</div>
+                    ${!t.isClosed ? `
+                    <div class="flex gap-2 pt-1">
+                        <input id="user-reply-${t.id}" type="text" placeholder="پیام بعدی..." class="flex-1 bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-1.5 text-slate-100">
+                        <button type="button" onclick="userReplyTicket('${t.id}')" class="bg-sky-600 hover:bg-sky-500 text-white px-3 py-1.5 rounded-lg">ارسال</button>
+                        <button type="button" onclick="closeMyTicket('${t.id}')" class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-3 py-1.5 rounded-lg">بستن</button>
+                    </div>` : '<div class="text-[10px] text-slate-500">این تیکت بسته شده است</div>'}
+                </div>`;
+            }).join('') : `<div class="text-xs text-slate-500 text-center">تیکتی نیست.</div>`;
         }
 
         function deleteMyTicket(id) {
             const tkt = ticketsDB.find(t => t.id === id);
-            if (tkt && !tkt.reply) {
+            if (tkt && !tkt.isClosed && !(tkt.messages && tkt.messages.some(m => m.from === 'admin'))) {
                 ticketsDB = ticketsDB.filter(t => t.id !== id);
                 try { localStorage.setItem('kavosh_tickets', JSON.stringify(ticketsDB)); } catch(e) {}
                 renderUserTickets();
-                showToast(currentLang === 'en' ? 'Ticket deleted.' : 'تیکت شما حذف شد.');
+                showToast('تیکت شما حذف شد.');
             } else {
-                showToast(currentLang === 'en' ? 'Replied tickets cannot be deleted.' : 'تیکت پاسخ داده شده قابل حذف نیست.', 'error');
+                showToast('این تیکت قابل حذف نیست', 'error');
             }
         }
 
@@ -5035,40 +5118,35 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         function renderAdminTickets() {
             const list = document.getElementById('admin-tickets-list');
-            const activeTickets = ticketsDB.filter(t => !t.isClosed);
-            if (!activeTickets.length) {
-                list.innerHTML = `<div class="text-xs text-slate-500 text-center py-3">${translations[currentLang].noTkt}</div>`;
+            if (!list) return;
+            const all = (ticketsDB || []).map(normalizeTicket);
+            if (!all.length) {
+                list.innerHTML = `<div class="text-xs text-slate-500 text-center py-3">تیکتی نیست</div>`;
                 return;
             }
-            list.innerHTML = activeTickets.map(t => `
-                <div class="bg-slate-900/60 border border-slate-700/40 p-3.5 rounded-2xl text-xs space-y-2.5">
+            list.innerHTML = all.map(t => {
+                const msgs = (t.messages || []).map(m =>
+                    `<div class="rounded-lg px-2 py-1 ${m.from === 'admin' ? 'bg-emerald-500/10 text-emerald-300' : 'bg-slate-800 text-slate-300'}">
+                        <b>${m.from === 'admin' ? 'مدیر' : 'کاربر'}:</b> ${escapeHtml(m.text)}
+                    </div>`
+                ).join('');
+                return `<div class="bg-slate-900/60 border border-slate-700/40 p-3.5 rounded-2xl text-xs space-y-2">
                     <div class="flex justify-between font-bold text-sky-400">
                         <span>${escapeHtml(t.username)}: ${escapeHtml(t.subject)}</span>
-                        <span class="text-slate-400">${t.status}</span>
+                        <span class="text-slate-400">${escapeHtml(t.status || '')}${t.isClosed ? ' (بسته)' : ''}</span>
                     </div>
-                    <p class="text-slate-300">${escapeHtml(t.message)}</p>
-                    ${t.reply ? `<div class="bg-slate-950/80 p-2.5 rounded-xl text-emerald-400">پاسخ قبلی: ${escapeHtml(t.reply)}</div>` : ''}
-                    <div class="flex gap-2 pt-1 items-center">
-                        <input type="text" id="reply-input-${t.id}" value="${t.reply || ''}" placeholder="پاسخ به تیکت..." class="flex-1 bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-1.5 text-slate-100 focus:outline-none focus:border-sky-500 transition">
-                        <button onclick="replyAndCloseTicket('${t.id}')" class="bg-sky-600 hover:bg-sky-500 text-white px-3.5 py-1.5 rounded-lg font-medium transition">ارسال و بستن تیکت</button>
-                    </div>
-                </div>
-            `).join('');
+                    <div class="space-y-1 max-h-36 overflow-y-auto">${msgs}</div>
+                    ${!t.isClosed ? `<div class="flex gap-2 pt-1 items-center">
+                        <input type="text" id="reply-input-${t.id}" placeholder="پاسخ مدیر (بدون بستن تیکت)..." class="flex-1 bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-1.5 text-slate-100">
+                        <button type="button" onclick="adminReplyTicket('${t.id}')" class="bg-sky-600 hover:bg-sky-500 text-white px-3.5 py-1.5 rounded-lg font-medium">ارسال پاسخ</button>
+                    </div>` : '<div class="text-[10px] text-slate-500">فقط کاربر می‌تواند تیکت را ببندد — این تیکت بسته است</div>'}
+                </div>`;
+            }).join('');
         }
 
         function replyAndCloseTicket(id) {
-            const input = document.getElementById(`reply-input-${id}`);
-            const replyText = input ? input.value.trim() : '';
-            if (!replyText) { showToast(currentLang === 'en' ? 'Please enter a reply.' : 'لطفاً پاسخ را وارد کنید.', 'error'); return; }
-            const tkt = ticketsDB.find(t => t.id === id);
-            if (tkt) {
-                tkt.reply = replyText;
-                tkt.status = currentLang === 'en' ? 'Replied & Closed' : 'پاسخ داده شد و بسته شد';
-                tkt.isClosed = true;
-                try { localStorage.setItem('kavosh_tickets', JSON.stringify(ticketsDB)); } catch(e) {}
-                renderAdminTickets();
-                showToast(currentLang === 'en' ? 'Ticket replied and closed.' : 'تیکت پاسخ داده شد و از پنل بسته شد.');
-            }
+            // سازگاری: دیگر تیکت را نمی‌بندد؛ فقط پاسخ می‌دهد
+            adminReplyTicket(id);
         }
 
         function handleKeyPress(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendAction(); } }
