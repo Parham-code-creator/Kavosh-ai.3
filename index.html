@@ -861,12 +861,20 @@
                         <button type="submit" id="ui-receipt-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition">پرداخت آنلاین با سپ</button>
                     </div>
                     <div id="pay-receipt-box" style="display:none;" class="space-y-2">
+                        <div class="bg-slate-950/80 border border-amber-500/30 rounded-xl p-3 space-y-1.5">
+                            <div class="text-xs font-bold text-amber-300">کارت به کارت / واریز</div>
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-sm font-mono text-slate-100 tracking-wider" dir="ltr" id="pay-card-number">6219-8619-5040-0118</span>
+                                <button type="button" onclick="copyPayCardNumber()" class="shrink-0 text-[11px] bg-slate-800 hover:bg-slate-700 text-sky-300 px-2.5 py-1 rounded-lg border border-slate-600/50">کپی</button>
+                            </div>
+                            <div class="text-xs text-slate-300">به نام: <span class="text-white font-medium">پرهام خان احمدی</span></div>
+                        </div>
                         <div class="grid grid-cols-2 gap-2">
                             <input type="text" id="pay-first-name" placeholder="نام" class="bg-slate-900 border border-slate-700/60 rounded-xl px-3 py-2.5 text-xs text-slate-100">
                             <input type="text" id="pay-last-name" placeholder="نام خانوادگی" class="bg-slate-900 border border-slate-700/60 rounded-xl px-3 py-2.5 text-xs text-slate-100">
                         </div>
                         <input type="file" id="pay-receipt-file" accept="image/*" class="w-full text-xs text-slate-300 file:mr-2 file:py-2 file:px-3 file:rounded-lg file:border-0 file:bg-sky-600 file:text-white">
-                        <p class="text-[10px] text-slate-500">بعد از پرداخت بانکی، رسید و نام و نام خانوادگی را ارسال کنید.</p>
+                        <p class="text-[10px] text-slate-500">مبلغ را به کارت بالا واریز کنید، سپس رسید و نام و نام خانوادگی را ارسال کنید.</p>
                         <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-xs">ارسال رسید برای تأیید</button>
                     </div>
                 </form>
@@ -3428,6 +3436,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function closePlansModal() { document.getElementById('plans-modal').style.display = 'none'; }
 
         let currentPayMode = 'sep';
+        function copyPayCardNumber() {
+            const num = '6219861950400118';
+            navigator.clipboard.writeText(num).then(() => showToast('شماره کارت کپی شد'));
+        }
+
         function setPayMode(mode) {
             currentPayMode = mode === 'receipt' ? 'receipt' : 'sep';
             const sep = document.getElementById('pay-sep-box');
