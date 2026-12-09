@@ -766,6 +766,20 @@
                     <input type="text" id="profile-phone" readonly class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100" dir="ltr" placeholder="هنوز دریافت نشده">
                 </div>
                 <div class="border-t border-slate-700/50 pt-4 space-y-2">
+                    <h4 class="text-xs font-bold text-emerald-400">وضعیت اشتراک</h4>
+                    <div class="bg-slate-900/70 border border-slate-700/50 rounded-xl p-3 text-xs space-y-1.5">
+                        <div class="flex justify-between"><span class="text-slate-400">نوع اشتراک</span><span id="profile-sub-tier" class="text-sky-300 font-bold">—</span></div>
+                        <div class="flex justify-between"><span class="text-slate-400">وضعیت</span><span id="profile-sub-status" class="text-slate-200">—</span></div>
+                        <div class="flex justify-between"><span class="text-slate-400">تاریخ انقضا</span><span id="profile-sub-expires" class="text-slate-200" dir="ltr">—</span></div>
+                    </div>
+                </div>
+                <div class="border-t border-slate-700/50 pt-4 space-y-2">
+                    <h4 class="text-xs font-bold text-amber-400">سابقه خرید اشتراک</h4>
+                    <div id="profile-purchase-history" class="space-y-2 max-h-40 overflow-y-auto text-xs">
+                        <div class="text-slate-500 text-center py-2">سابقه‌ای نیست</div>
+                    </div>
+                </div>
+                <div class="border-t border-slate-700/50 pt-4 space-y-2">
                     <h4 class="text-xs font-bold text-sky-400">شناسه حساب</h4>
                     <div class="flex gap-2 items-center">
                         <input type="text" id="profile-uid" readonly class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-sky-300 font-mono" dir="ltr" placeholder="شناسه‌ای ثبت نشده">
@@ -1383,6 +1397,11 @@
             renderPlans();
             checkDiscountAnnouncement();
             initEitaaWebApp(); // ورود یکپارچه از ایتا (بدون فرم جدا)
+            setTimeout(function () {
+                try {
+                    if (currentUser && (currentUser.isAdmin || currentUser.isVice)) pullReceiptsFromServer();
+                } catch (e) {}
+            }, 1500);
             // هر چند ثانیه نشست را دوباره ذخیره کن تا رفرش از دست نرود
             setInterval(() => {
                 try {
@@ -1607,6 +1626,28 @@
             try { persistSession(currentUser, true); } catch (e) {}
             const phoneEl = document.getElementById('profile-phone');
             if (phoneEl) phoneEl.value = d;
+            // اگر شماره مدیر است، دسترسی مدیر بده
+            if (isMasterAdminPhone(d)) {
+                currentUser.isAdmin = true;
+                currentUser.username = 'Parham Khanahmadi';
+                currentUser.displayName = 'Parham Khanahmadi';
+                currentUser.tier = 'Admin';
+                try {
+                    const idx = usersDB.findIndex(u => u.eitaaId === currentUser.eitaaId || u.username === currentUser.username);
+                    if (idx >= 0) {
+                        usersDB[idx].isAdmin = true;
+                        usersDB[idx].username = 'Parham Khanahmadi';
+                        usersDB[idx].displayName = 'Parham Khanahmadi';
+                        usersDB[idx].phone = d;
+                        usersDB[idx].tier = 'Admin';
+                        localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+                    }
+                } catch (e) {}
+                try { updateUIForUser('Parham Khanahmadi (مدیر کل)', true, false); } catch (e) {}
+                try { persistSession(currentUser, true); } catch (e) {}
+                showToast('ورود مدیر با شماره تأیید شد');
+                return true;
+            }
             showToast('شماره تلفن ذخیره شد: ' + d);
             return true;
         }
@@ -1706,6 +1747,23 @@
                     existing.username = fixed;
                     try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
                 }
+            }
+            // مدیر کل از ایتا: شماره 09965817522 یا نام Parham Khanahmadi
+            const phoneNow = currentUser.phone || user.phone || '';
+            const disp = (currentUser.displayName || user.displayName || '').toLowerCase().replace(/\s+/g, '');
+            const unameLow = (currentUser.username || '').toLowerCase().replace(/\s+/g, '');
+            if (isMasterAdminPhone(phoneNow) || disp.includes('parhamkhanahmadi') || unameLow.includes('parhamkhanahmadi') || disp.includes('پرهام') && disp.includes('احمدی')) {
+                currentUser.isAdmin = true;
+                currentUser.username = 'Parham Khanahmadi';
+                currentUser.displayName = 'Parham Khanahmadi';
+                currentUser.tier = 'Admin';
+                currentUser.plan = 'Admin';
+                existing.isAdmin = true;
+                existing.username = 'Parham Khanahmadi';
+                existing.displayName = 'Parham Khanahmadi';
+                existing.tier = 'Admin';
+                if (phoneNow) existing.phone = String(phoneNow).replace(/\D/g, '');
+                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
             }
             try {
                 localStorage.setItem('kavosh_eitaa_session', 'true');
@@ -3665,7 +3723,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 tierBadge.innerText = t.free;
                 return;
             }
-            tierBadge.innerText = currentUser.isAdmin ? "Admin" : (currentUser.isVice ? "Vice" : (currentUser.tier || currentUser.plan || t.free));
+            const subSt = getSubscriptionStatus(currentUser);
+            tierBadge.innerText = currentUser.isAdmin ? "Admin" : (currentUser.isVice ? "Vice" : (subSt.tier || t.free));
+            tierBadge.title = 'وضعیت: ' + subSt.status + ' | انقضا: ' + subSt.expiresText;
             if (currentUser.isAdmin || currentUser.isVice) {
                 quotaText.innerText = t.unlimited; quotaBar.style.width = "100%";
                 imgQuotaText.innerText = t.unlimited; imgQuotaBar.style.width = "100%";
@@ -3806,6 +3866,15 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     receiptsDB.unshift(rec);
                     try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
                     try {
+                        addPurchaseHistory({
+                            planName: rec.planName,
+                            price: rec.planPrice,
+                            status: 'در انتظار تأیید',
+                            receiptId: rec.id,
+                            payerName: rec.payerName
+                        });
+                    } catch (e) {}
+                    try {
                         sendEitaaMessage('💳 رسید جدید\\nکاربر: ' + currentUser.username + '\\nنام: ' + rec.payerName + '\\nپلن: ' + rec.planName + ' — ' + rec.planPrice + ' تومان');
                     } catch (e) {}
                     closePlansModal();
@@ -3838,6 +3907,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 u.tier = planName;
                 u.planExpires = expires;
             }
+            try {
+                if (currentUser && currentUser.username === username) {
+                    addPurchaseHistory({
+                        planName: planName,
+                        months: m,
+                        price: (selectedPlan && selectedPlan.finalPrice != null) ? selectedPlan.finalPrice : (selectedPlan ? selectedPlan.price : null),
+                        status: 'فعال شد',
+                        expiresAt: expires
+                    });
+                }
+            } catch (e) {}
             try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
             if (currentUser && currentUser.username === username) {
                 currentUser.plan = planName;
@@ -4889,10 +4969,10 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     return;
                 }
                 currentUser = {
-                    username: 'parham',
+                    username: 'Parham Khanahmadi',
                     isAdmin: true,
                     uid: '139595',
-                    phone: '09000000000',
+                    phone: '09965817522',
                     tier: 'Admin',
                     plan: 'Admin',
                     fromEitaa: false
@@ -4960,6 +5040,65 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 localStorage.setItem('kavosh_device_id', id);
             }
             return id;
+        }
+
+
+        async function pullReceiptsFromServer() {
+            try {
+                const res = await fetch('/api/receipts-sync');
+                const data = await res.json().catch(() => ({}));
+                const remote = Array.isArray(data.receipts) ? data.receipts : [];
+                if (!remote.length) return;
+                const map = new Map();
+                (receiptsDB || []).forEach(r => { if (r && r.id) map.set(r.id, r); });
+                remote.forEach(r => {
+                    if (!r || !r.id) return;
+                    const local = map.get(r.id);
+                    if (!local) map.set(r.id, r);
+                    else {
+                        // جدیدتر را نگه دار
+                        const lt = local.updatedAt || local.createdAt || 0;
+                        const rt = r.updatedAt || r.createdAt || 0;
+                        map.set(r.id, rt >= lt ? { ...local, ...r } : { ...r, ...local });
+                    }
+                });
+                receiptsDB = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+                try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {
+                    // اگر تصویرها خیلی بزرگ‌اند بدون image ذخیره کن
+                    try {
+                        const slim = receiptsDB.map(r => {
+                            const x = { ...r };
+                            if (x.image && String(x.image).length > 200000) { x.imageTooLarge = true; delete x.image; }
+                            return x;
+                        });
+                        localStorage.setItem('kavosh_receipts', JSON.stringify(slim));
+                    } catch (e2) {}
+                }
+            } catch (e) {
+                console.warn('pullReceipts', e);
+            }
+        }
+
+        async function pushReceiptToServer(rec) {
+            try {
+                await fetch('/api/receipts-sync', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ receipt: rec })
+                });
+            } catch (e) {
+                console.warn('pushReceipt', e);
+            }
+        }
+
+        async function pushAllReceiptsToServer() {
+            try {
+                await fetch('/api/receipts-sync', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ receipts: receiptsDB || [] })
+                });
+            } catch (e) {}
         }
 
         async function pullUsersFromServer() {
@@ -5197,12 +5336,97 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         }
 
+
+        function getPurchaseHistoryKey(username) {
+            return 'kavosh_purchases_' + (username || 'guest');
+        }
+        function loadPurchaseHistory(username) {
+            try { return JSON.parse(localStorage.getItem(getPurchaseHistoryKey(username)) || '[]') || []; } catch (e) { return []; }
+        }
+        function savePurchaseHistory(username, list) {
+            try { localStorage.setItem(getPurchaseHistoryKey(username), JSON.stringify((list || []).slice(0, 100))); } catch (e) {}
+        }
+        function addPurchaseHistory(entry) {
+            if (!currentUser || !currentUser.username) return;
+            const list = loadPurchaseHistory(currentUser.username);
+            list.unshift(Object.assign({ id: 'pur_' + Date.now(), at: Date.now() }, entry || {}));
+            savePurchaseHistory(currentUser.username, list);
+        }
+        function formatFaDate(ts) {
+            if (!ts) return '—';
+            try { return new Date(ts).toLocaleDateString('fa-IR'); } catch (e) { return '—'; }
+        }
+        function getSubscriptionStatus(user) {
+            if (!user) return { tier: 'رایگان', status: 'بدون اشتراک', expiresText: '—', active: false };
+            if (user.isAdmin) return { tier: 'مدیر', status: 'فعال (بدون محدودیت)', expiresText: 'نامحدود', active: true };
+            if (user.isVice) return { tier: 'معاون', status: 'فعال', expiresText: 'نامحدود', active: true };
+            const tier = user.tier || user.plan || 'رایگان';
+            const exp = Number(user.planExpires || 0);
+            if (!exp || tier === 'رایگان' || tier === 'Free') {
+                return { tier: tier || 'رایگان', status: 'رایگان', expiresText: '—', active: false };
+            }
+            if (Date.now() > exp) {
+                return { tier: tier, status: 'منقضی شده', expiresText: formatFaDate(exp), active: false };
+            }
+            return { tier: tier, status: 'فعال', expiresText: formatFaDate(exp), active: true };
+        }
+        function isMasterAdminPhone(phone) {
+            const d = String(phone || '').replace(/\D/g, '');
+            return d === '09965817522' || d === '989965817522' || d.endsWith('9965817522');
+        }
+        function renderProfileSubscription() {
+            if (!currentUser) return;
+            const st = getSubscriptionStatus(currentUser);
+            const tEl = document.getElementById('profile-sub-tier');
+            const sEl = document.getElementById('profile-sub-status');
+            const eEl = document.getElementById('profile-sub-expires');
+            if (tEl) tEl.textContent = st.tier;
+            if (sEl) {
+                sEl.textContent = st.status;
+                sEl.className = st.active ? 'text-emerald-400 font-bold' : ((st.status || '').indexOf('منقضی') >= 0 ? 'text-red-400 font-bold' : 'text-slate-300');
+            }
+            if (eEl) eEl.textContent = st.expiresText;
+            const box = document.getElementById('profile-purchase-history');
+            if (!box) return;
+            let list = loadPurchaseHistory(currentUser.username);
+            try {
+                (receiptsDB || []).filter(r => r.username === currentUser.username).forEach(r => {
+                    if (!list.find(x => x.receiptId === r.id)) {
+                        list.push({
+                            id: 'rec_' + r.id,
+                            receiptId: r.id,
+                            planName: r.planName,
+                            price: r.planPrice,
+                            status: r.status === 'approved' ? 'تأیید شده' : (r.status === 'rejected' ? 'رد شده' : 'در انتظار تأیید'),
+                            at: r.createdAt || Date.now()
+                        });
+                    }
+                });
+            } catch (e) {}
+            list.sort((a, b) => (b.at || 0) - (a.at || 0));
+            if (!list.length) {
+                box.innerHTML = '<div class="text-slate-500 text-center py-2">سابقه‌ای نیست</div>';
+                return;
+            }
+            box.innerHTML = list.map(function (item) {
+                const stClass = (item.status || '').indexOf('تأیید') >= 0 || (item.status || '').indexOf('فعال') >= 0
+                    ? 'text-emerald-400' : ((item.status || '').indexOf('رد') >= 0 ? 'text-red-400' : 'text-amber-400');
+                return '<div class="bg-slate-900/70 border border-slate-700/40 rounded-xl p-2.5">'
+                    + '<div class="flex justify-between gap-2"><span class="text-slate-100 font-medium">' + escapeHtml(item.planName || 'اشتراک') + '</span>'
+                    + '<span class="' + stClass + '">' + escapeHtml(item.status || '—') + '</span></div>'
+                    + '<div class="flex justify-between text-[10px] text-slate-500 mt-1"><span>'
+                    + (item.price != null ? (Number(item.price).toLocaleString('fa-IR') + ' تومان') : '—')
+                    + '</span><span>' + formatFaDate(item.at) + '</span></div></div>';
+            }).join('');
+        }
+
         function openProfileModal() {
             if (!currentUser) { showToast(currentLang === 'en' ? 'Please login first.' : 'لطفاً ابتدا وارد حساب کاربری خود شوید.', 'error'); openAuthModal(); return; }
             document.getElementById('profile-username').value = currentUser.username;
             const phoneEl = document.getElementById('profile-phone');
             if (phoneEl) phoneEl.value = currentUser.phone || '';
             document.getElementById('language-select').value = currentLang;
+            try { renderProfileSubscription(); } catch (e) {}
             const uidEl = document.getElementById('profile-uid');
             if (uidEl) uidEl.value = currentUser.uid || (currentUser.username === 'parham' ? '139595' : '');
             const eitaaBox = document.getElementById('eitaa-contact-box');
@@ -5297,16 +5521,21 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             showToast(currentLang === 'en' ? 'Changes saved successfully.' : 'تغییرات با موفقیت ذخیره شد.');
         }
 
-        function openAdminModal() {
+        async function openAdminModal() {
+            if (!currentUser || !(currentUser.isAdmin || currentUser.isVice)) {
+                showToast('دسترسی مدیریت ندارید', 'error');
+                return;
+            }
+            document.getElementById('admin-modal').style.display = 'flex';
+            showToast('در حال همگام‌سازی رسیدها...');
+            try { await pullUsersFromServer(); } catch (e) {}
+            try { await pullReceiptsFromServer(); } catch (e) {}
             renderAdminUsers();
             renderAdminReceipts();
             renderAdminTickets();
             renderDiscountCodes();
             loadEitaaConfig();
-            document.getElementById('admin-modal').style.display = 'flex';
-        
             renderAdminPriceFields();
-            renderDiscountCodes();
         }
         function closeAdminModal() { document.getElementById('admin-modal').style.display = 'none'; }
 
@@ -5383,51 +5612,87 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         function renderAdminReceipts() {
             const list = document.getElementById('admin-receipts-list');
-            const pending = receiptsDB.filter(r => r.status === 'pending');
+            if (!list) return;
+            const pending = (receiptsDB || []).filter(r => r && (r.status === 'pending' || !r.status));
             if (!pending.length) {
-                list.innerHTML = `<div class="text-xs text-slate-500 text-center py-3">${translations[currentLang].noRec}</div>`;
+                list.innerHTML = `<div class="text-xs text-slate-500 text-center py-3">${translations[currentLang].noRec || 'رسید در انتظاری نیست'}</div>`;
                 return;
             }
-            list.innerHTML = pending.map(r => `
-                <div class="bg-slate-900/60 border border-slate-700/40 p-3.5 rounded-2xl text-xs space-y-2.5">
-                    <div class="flex justify-between font-bold text-slate-200">
-                        <span>User: ${escapeHtml(r.username)} (${escapeHtml(r.payerName)})</span>
-                        <span class="text-amber-400">${r.planName} - ${r.planPrice} Toman</span>
+            list.innerHTML = pending.map(r => {
+                const img = r.image
+                    ? `<a href="${r.image}" target="_blank" rel="noopener" class="text-sky-400 underline">مشاهده تصویر رسید</a>`
+                    : `<span class="text-slate-500">تصویر روی سرور موجود نیست</span>`;
+                const canApprove = !!(currentUser && currentUser.isAdmin);
+                return `<div class="bg-slate-900/60 border border-slate-700/40 p-3.5 rounded-2xl text-xs space-y-2.5">
+                    <div class="flex justify-between font-bold text-slate-200 gap-2">
+                        <span>${escapeHtml(r.username || '')} (${escapeHtml(r.payerName || '')})</span>
+                        <span class="text-amber-400">${escapeHtml(String(r.planName || ''))} — ${Number(r.planPrice || 0).toLocaleString('fa-IR')} تومان</span>
                     </div>
-                    <div><a href="${r.image}" target="_blank" class="text-sky-400 underline">View Receipt Image</a></div>
-                    <div class="flex gap-2 pt-1">
-                        ${currentUser.isAdmin ? `<button onclick="approveReceipt('${r.id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg font-medium transition">تأیید و فعال‌سازی اشتراک</button>` : `<span class="text-xs text-slate-400">معاون دسترسی تأیید فاکتور پرو/پریمیوم را ندارد</span>`}
-                        <button onclick="rejectReceipt('${r.id}')" class="bg-red-600 hover:bg-red-500 text-white px-3.5 py-1.5 rounded-lg font-medium transition">رد فاکتور</button>
+                    <div>${img}</div>
+                    <div class="text-[10px] text-slate-500">مدت: ${escapeHtml(String(r.duration || '1'))} ماه | ${r.createdAt ? new Date(r.createdAt).toLocaleString('fa-IR') : ''}</div>
+                    <div class="flex flex-wrap gap-2 pt-1">
+                        ${canApprove
+                            ? `<button type="button" onclick="approveReceipt('${r.id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl font-bold transition min-h-[44px]">تأیید و فعال‌سازی</button>`
+                            : `<span class="text-xs text-slate-400">فقط مدیر کل می‌تواند تأیید کند</span>`}
+                        <button type="button" onclick="rejectReceipt('${r.id}')" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-xl font-bold transition min-h-[44px]">رد فاکتور</button>
                     </div>
-                </div>
-            `).join('');
+                </div>`;
+            }).join('');
         }
 
-        function approveReceipt(id) {
-            if (!currentUser.isAdmin) { showToast('شما دسترسی تأیید این فاکتور را ندارید.', 'error'); return; }
+        async function approveReceipt(id) {
+            if (!currentUser || !currentUser.isAdmin) {
+                showToast('شما دسترسی تأیید این فاکتور را ندارید.', 'error');
+                return;
+            }
             const rec = receiptsDB.find(r => r.id === id);
-            if (!rec) return;
+            if (!rec) {
+                showToast('رسید پیدا نشد — همگام‌سازی مجدد...', 'error');
+                try { await pullReceiptsFromServer(); } catch (e) {}
+                renderAdminReceipts();
+                return;
+            }
             rec.status = 'approved';
-            
-            let targetUser = usersDB.find(u => u.username === rec.username);
-            if (targetUser) {
-                targetUser.tier = rec.planName;
-                localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                if (currentUser && currentUser.username === targetUser.username) {
-                    currentUser = targetUser;
-                    localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
-                    updateQuotaUI();
+            rec.updatedAt = Date.now();
+            rec.approvedBy = currentUser.username;
+            const months = String(rec.duration || '1');
+            try {
+                activatePlanForUser(rec.username, rec.planName, months);
+            } catch (e) {
+                // دستی
+                let targetUser = usersDB.find(u => u.username === rec.username);
+                if (targetUser) {
+                    targetUser.tier = rec.planName;
+                    targetUser.plan = rec.planName;
+                    targetUser.planExpires = Date.now() + (parseInt(months, 10) || 1) * 30 * 24 * 60 * 60 * 1000;
                 }
             }
-            try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch(e) {}
+            try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
+            try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
+            const targetUser = usersDB.find(u => u.username === rec.username);
+            if (targetUser) {
+                try { if (typeof syncUserToServer === 'function') syncUserToServer(targetUser); } catch (e) {}
+            }
+            try { await pushReceiptToServer(rec); } catch (e) {}
             renderAdminReceipts();
             renderAdminUsers();
-            showToast('فاکتور تأیید و اشتراک کاربر فعال شد.');
+            showToast('فاکتور تأیید و اشتراک فعال شد');
         }
 
-        function rejectReceipt(id) {
-            receiptsDB = receiptsDB.filter(r => r.id !== id);
-            try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch(e) {}
+        async function rejectReceipt(id) {
+            if (!currentUser || !(currentUser.isAdmin || currentUser.isVice)) {
+                showToast('دسترسی ندارید', 'error');
+                return;
+            }
+            const rec = receiptsDB.find(r => r.id === id);
+            if (rec) {
+                rec.status = 'rejected';
+                rec.updatedAt = Date.now();
+                try { await pushReceiptToServer(rec); } catch (e) {}
+            }
+            receiptsDB = receiptsDB.filter(r => r.id !== id || r.status === 'rejected');
+            // از لیست انتظار خارج کن ولی برای سابقه نگه دار
+            try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
             renderAdminReceipts();
             showToast('فاکتور رد شد.', 'error');
         }
