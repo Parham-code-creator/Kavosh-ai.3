@@ -1381,26 +1381,46 @@
             }, 3000);
         });
 
+        function getEitaaWebApp() {
+            try {
+                if (window.Eitaa && window.Eitaa.WebApp) return window.Eitaa.WebApp;
+                if (window.Telegram && window.Telegram.WebApp) return window.Telegram.WebApp;
+            } catch (e) {}
+            return null;
+        }
+
         function isInsideEitaa() {
             try {
-                return !!(window.Eitaa && window.Eitaa.WebApp && (window.Eitaa.WebApp.initData || window.Eitaa.WebApp.initDataUnsafe));
+                const wa = getEitaaWebApp();
+                if (!wa) return false;
+                if (wa.initData && String(wa.initData).length > 10) return true;
+                if (wa.initDataUnsafe && wa.initDataUnsafe.user && wa.initDataUnsafe.user.id) return true;
+                if (document.referrer && /eitaa/i.test(document.referrer)) return true;
+                return false;
             } catch (e) { return false; }
         }
 
         function initEitaaWebApp() {
             try {
-                const wa = window.Eitaa && window.Eitaa.WebApp;
+                const wa = getEitaaWebApp();
                 if (!wa) {
-                    // SDK گاهی دیر لود می‌شود
-                    setTimeout(() => {
-                        if (window.Eitaa && window.Eitaa.WebApp) initEitaaWebApp();
-                    }, 400);
+                    let tries = 0;
+                    const t = setInterval(function () {
+                        tries++;
+                        const w2 = getEitaaWebApp();
+                        if (w2) {
+                            clearInterval(t);
+                            initEitaaWebApp();
+                        } else if (tries > 30) {
+                            clearInterval(t);
+                        }
+                    }, 300);
                     return;
                 }
 
                 document.body.classList.add('eitaa-webapp');
-                if (typeof wa.ready === 'function') wa.ready();
-                if (typeof wa.expand === 'function') wa.expand();
+                try { if (typeof wa.ready === 'function') wa.ready(); } catch (e) {}
+                try { if (typeof wa.expand === 'function') wa.expand(); } catch (e) {}
                 try { if (wa.disableVerticalSwipes) wa.disableVerticalSwipes(); } catch (e) {}
 
                 if (wa.colorScheme === 'light' || (wa.themeParams && wa.themeParams.bg_color === '#ffffff')) {
@@ -1410,18 +1430,17 @@
                 if (wa.BackButton) {
                     try {
                         wa.BackButton.show();
-                        wa.BackButton.onClick(() => {
+                        wa.BackButton.onClick(function () {
                             if (window.history.length > 1) window.history.back();
                             else if (typeof wa.close === 'function') wa.close();
                         });
                     } catch (e) {}
                 }
 
-                // ورود یکپارچه ایتا: بدون فرم لاگین
                 authenticateWithEitaa(wa);
-                setTimeout(() => authenticateWithEitaa(wa), 500);
-                setTimeout(() => authenticateWithEitaa(wa), 1500);
-                setTimeout(() => authenticateWithEitaa(wa), 3000);
+                setTimeout(function () { authenticateWithEitaa(wa); }, 400);
+                setTimeout(function () { authenticateWithEitaa(wa); }, 1200);
+                setTimeout(function () { authenticateWithEitaa(wa); }, 2500);
             } catch (e) {
                 console.warn('Eitaa init error:', e);
             }
@@ -1429,33 +1448,69 @@
 
         let eitaaAuthDone = false;
         function authenticateWithEitaa(wa) {
-            if (eitaaAuthDone) return;
-            const initData = (wa && wa.initData) ? String(wa.initData) : '';
-            if (initData) {
-                fetch('/api/eitaa-auth', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ initData })
-                })
-                .then(r => r.json().then(data => ({ okHttp: r.ok, data })))
-                .then(({ data }) => {
-                    if (data && data.ok && data.user) {
-                        eitaaAuthDone = true;
-                        loginFromEitaaUser(data.user);
-                        return;
-                    }
-                    console.warn('eitaa-auth failed', data);
+            if (eitaaAuthDone && currentUser && currentUser.fromEitaa) return;
+            wa = wa || getEitaaWebApp();
+            if (!wa) return;
+
+            // فوری از کلاینت
+            tryEitaaClientFallback(wa);
+
+            const initData = wa.initData ? String(wa.initData) : '';
+            if (!initData) return;
+
+            fetch('/api/eitaa-auth', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ initData: initData })
+            })
+            .then(function (r) { return r.json().then(function (data) { return { okHttp: r.ok, data: data }; }); })
+            .then(function (res) {
+                const data = res.data || {};
+                if (data.ok && data.user && data.user.eitaaId) {
+                    eitaaAuthDone = true;
+                    loginFromEitaaUser(data.user);
+                } else {
+                    console.warn('eitaa-auth soft fail', data);
                     tryEitaaClientFallback(wa);
-                })
-                .catch(err => {
-                    console.warn('eitaa-auth network', err);
-                    tryEitaaClientFallback(wa);
-                });
-            } else {
+                }
+            })
+            .catch(function (err) {
+                console.warn('eitaa-auth network', err);
                 tryEitaaClientFallback(wa);
+            });
+        }
+
+        function tryEitaaClientFallback(wa) {
+            try {
+                if (eitaaAuthDone && currentUser && currentUser.fromEitaa) return;
+                wa = wa || getEitaaWebApp();
+                if (!wa) return;
+                const unsafe = wa.initDataUnsafe || {};
+                const eu = unsafe.user;
+                if (!eu || !eu.id) return;
+                const eitaaId = String(eu.id);
+                eitaaAuthDone = true;
+                const uname = buildEitaaUsername(eitaaId, eu.first_name);
+                loginFromEitaaUser({
+                    username: uname,
+                    eitaaId: eitaaId,
+                    displayName: [eu.first_name, eu.last_name].filter(Boolean).join(' ') || uname,
+                    phone: pickEitaaPhone(eu, unsafe),
+                    fromEitaa: true,
+                    tier: 'رایگان'
+                });
+            } catch (e) {
+                console.warn('eitaa fallback', e);
             }
         }
 
+
+        window.__kavoshEitaaBoot = true;
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () { try { initEitaaWebApp(); } catch (e) {} });
+        } else {
+            try { initEitaaWebApp(); } catch (e) {}
+        }
 
         function buildEitaaUsername(eitaaId, firstName) {
             const id = String(eitaaId || '').replace(/\D/g, '') || String(Date.now());
