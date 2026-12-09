@@ -918,11 +918,12 @@ function validateEitaaInitData(initData, botToken) {
 
 function buildEitaaUserPayload(u, deviceId) {
   const eitaaId = String(u.id || '');
-  let mix = 0;
-  for (let i = 0; i < eitaaId.length; i++) mix = (mix + eitaaId.charCodeAt(i) * (i + 1)) % 26;
-  const letter = String.fromCharCode(97 + mix);
-  const base = eitaaId.replace(/\D/g, '').slice(-5) || eitaaId.slice(-5);
-  const username = ('user_' + base + letter).toLowerCase();
+  let username = '';
+  if (u.username) username = String(u.username).trim().replace(/\s+/g, '_').slice(0, 32);
+  if (!username && u.first_name) {
+    username = String(u.first_name).trim().replace(/[^\u0600-\u06FFa-zA-Z0-9_]/g, '').slice(0, 24);
+  }
+  if (!username) username = 'eitaa' + eitaaId.replace(/\D/g, '').slice(-6);
   const displayName = [u.first_name, u.last_name].filter(Boolean).join(' ') || username;
   const phone = String(u.phone_number || u.phone || u.mobile || '').replace(/\D/g, '');
   return {
