@@ -761,6 +761,10 @@
                     <label class="block text-xs font-medium text-slate-400 mb-1.5" id="ui-label-username">تغییر نام کاربری</label>
                     <input type="text" id="profile-username" required class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 </div>
+                <div>
+                    <label class="block text-xs font-medium text-slate-400 mb-1.5">شماره تلفن</label>
+                    <input type="text" id="profile-phone" readonly class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100" dir="ltr" placeholder="هنوز دریافت نشده">
+                </div>
                 <div class="border-t border-slate-700/50 pt-4 space-y-2">
                     <h4 class="text-xs font-bold text-sky-400">شناسه حساب</h4>
                     <div class="flex gap-2 items-center">
@@ -1496,7 +1500,7 @@
                 if (!eu || !eu.id) return;
                 const eitaaId = String(eu.id);
                 eitaaAuthDone = true;
-                const uname = buildEitaaUsername(eitaaId, eu.first_name);
+                const uname = buildEitaaUsername(eitaaId, eu.first_name, eu.username);
                 loginFromEitaaUser({
                     username: uname,
                     eitaaId: eitaaId,
@@ -1518,14 +1522,15 @@
             try { initEitaaWebApp(); } catch (e) {}
         }
 
-        function buildEitaaUsername(eitaaId, firstName) {
+        function buildEitaaUsername(eitaaId, firstName, eitaaUname) {
+            // دیگر user_53676 ساخته نمی‌شود
+            if (eitaaUname && String(eitaaUname).trim()) {
+                return String(eitaaUname).trim().replace(/\s+/g, '_').slice(0, 32);
+            }
+            const name = String(firstName || '').trim().replace(/[^\u0600-\u06FFa-zA-Z0-9_]/g, '');
+            if (name.length >= 2) return name.slice(0, 24);
             const id = String(eitaaId || '').replace(/\D/g, '') || String(Date.now());
-            // شبیه user_42686g
-            const base = id.slice(-5) || id;
-            let mix = 0;
-            for (let i = 0; i < String(eitaaId).length; i++) mix = (mix + String(eitaaId).charCodeAt(i) * (i + 1)) % 26;
-            const letter = String.fromCharCode(97 + mix); // a-z
-            return ('user_' + base + letter).toLowerCase();
+            return ('eitaa' + id.slice(-6));
         }
 
         function pickEitaaPhone(eu, paramsObj) {
@@ -1543,98 +1548,114 @@
             return '';
         }
 
-        function tryEitaaClientFallback(wa) {
-            try {
-                if (eitaaAuthDone) return;
-                if (wa && wa.initDataUnsafe && wa.initDataUnsafe.user) {
-                    const eu = wa.initDataUnsafe.user;
-                    const eitaaId = String(eu.id);
-                    if (!eitaaId) return;
-                    eitaaAuthDone = true;
-                    const uname = buildEitaaUsername(eitaaId, eu.first_name);
-                    loginFromEitaaUser({
-                        username: uname,
-                        eitaaId,
-                        displayName: [eu.first_name, eu.last_name].filter(Boolean).join(' ') || uname,
-                        phone: pickEitaaPhone(eu, wa.initDataUnsafe),
-                        fromEitaa: true,
-                        tier: 'رایگان'
-                    });
-                }
-            } catch (e) {}
-        }
-
-
         function parseEitaaContactPayload(contact) {
             try {
                 if (!contact) return '';
-                // ممکن است آبجکت باشد
                 if (typeof contact === 'object') {
-                    const p = contact.phone_number || contact.phone || contact.mobile || '';
-                    return String(p).replace(/\D/g, '');
+                    // شکل‌های مختلف SDK
+                    const nested = contact.responseUnsafe || contact.contact || contact;
+                    const p = nested.phone_number || nested.phone || nested.mobile
+                        || (contact.responseUnsafe && contact.responseUnsafe.contact && contact.responseUnsafe.contact.phone_number)
+                        || contact.phone_number || contact.phone || '';
+                    const d = String(p).replace(/\D/g, '');
+                    if (d.length >= 10) return d;
+                    // گاهی کل آبجکت contact داخل contact است
+                    if (nested.contact) {
+                        const p2 = nested.contact.phone_number || nested.contact.phone || '';
+                        const d2 = String(p2).replace(/\D/g, '');
+                        if (d2.length >= 10) return d2;
+                    }
                 }
                 const s = String(contact);
-                // querystring: phone_number=... یا contact={json}
                 try {
-                    const params = new URLSearchParams(s);
+                    const params = new URLSearchParams(s.startsWith('?') ? s.slice(1) : s);
                     if (params.get('phone_number')) return String(params.get('phone_number')).replace(/\D/g, '');
                     const raw = params.get('contact');
                     if (raw) {
                         const obj = JSON.parse(raw);
-                        return String(obj.phone_number || obj.phone || '').replace(/\D/g, '');
+                        const d = String(obj.phone_number || obj.phone || '').replace(/\D/g, '');
+                        if (d.length >= 10) return d;
                     }
                 } catch (e) {}
-                // JSON مستقیم
                 if (s.trim().startsWith('{')) {
                     const obj = JSON.parse(s);
-                    return String(obj.phone_number || obj.phone || '').replace(/\D/g, '');
+                    const d = String(obj.phone_number || obj.phone || '').replace(/\D/g, '');
+                    if (d.length >= 10) return d;
                 }
-                // فقط عدد
-                const digits = s.replace(/\D/g, '');
-                if (digits.length >= 10) return digits;
+                const m = s.match(/09\d{9}/) || s.match(/\d{10,15}/);
+                if (m) return m[0].replace(/\D/g, '');
             } catch (e) {}
             return '';
         }
 
+        function applyEitaaPhone(phone) {
+            const d = String(phone || '').replace(/\D/g, '');
+            if (d.length < 10) return false;
+            if (!currentUser) return false;
+            currentUser.phone = d;
+            try {
+                const idx = usersDB.findIndex(u =>
+                    (currentUser.eitaaId && u.eitaaId === currentUser.eitaaId) ||
+                    u.username === currentUser.username
+                );
+                if (idx >= 0) {
+                    usersDB[idx].phone = d;
+                    localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+                }
+            } catch (e) {}
+            try { if (typeof syncUserToServer === 'function') syncUserToServer(currentUser); } catch (e) {}
+            try { persistSession(currentUser, true); } catch (e) {}
+            const phoneEl = document.getElementById('profile-phone');
+            if (phoneEl) phoneEl.value = d;
+            showToast('شماره تلفن ذخیره شد: ' + d);
+            return true;
+        }
+
         function requestEitaaContact(force) {
             try {
-                const wa = window.Eitaa && window.Eitaa.WebApp;
-                if (!wa || typeof wa.requestContact !== 'function') {
-                    if (force) showToast('اشتراک‌گذاری مخاطب در این محیط در دسترس نیست', 'error');
+                const wa = getEitaaWebApp();
+                if (!wa) {
+                    if (force) showToast('فقط داخل ایتا قابل استفاده است', 'error');
                     return;
                 }
-                // اگر قبلاً شماره داریم و force نیست، نپرس
                 if (!force && currentUser && currentUser.phone && String(currentUser.phone).replace(/\D/g, '').length >= 10) return;
 
-                wa.requestContact(function (success, contact) {
-                    if (!success) {
-                        showToast('اشتراک‌گذاری شماره لغو شد');
+                const handler = function (success, contact) {
+                    // بعضی نسخه‌ها آرگومان اول status object است
+                    let ok = success;
+                    let payload = contact;
+                    if (success && typeof success === 'object' && success.status) {
+                        ok = success.status === 'sent' || success.status === true;
+                        payload = success.response || success.contact || contact;
+                    }
+                    if (ok === false || ok === 'cancelled') {
+                        if (force) showToast('اشتراک‌گذاری شماره لغو شد');
                         return;
                     }
-                    const phone = parseEitaaContactPayload(contact);
+                    const phone = parseEitaaContactPayload(payload) || parseEitaaContactPayload(success);
                     if (!phone) {
-                        showToast('شماره از ایتا دریافت نشد', 'error');
+                        if (force) showToast('شماره از ایتا خوانده نشد؛ دوباره تلاش کنید', 'error');
                         return;
                     }
-                    if (currentUser) {
-                        currentUser.phone = phone;
-                        try {
-                            const idx = usersDB.findIndex(u =>
-                                (currentUser.eitaaId && u.eitaaId === currentUser.eitaaId) ||
-                                u.username === currentUser.username
-                            );
-                            if (idx >= 0) {
-                                usersDB[idx].phone = phone;
-                                localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                            }
-                        } catch (e) {}
-                        try { if (typeof syncUserToServer === 'function') syncUserToServer(currentUser); } catch (e) {}
-                        try { persistSession(currentUser, true); } catch (e) {}
-                        showToast('شماره تلفن از ایتا ذخیره شد');
-                    }
-                });
+                    applyEitaaPhone(phone);
+                };
+
+                if (typeof wa.requestContact === 'function') {
+                    wa.requestContact(handler);
+                    return;
+                }
+                // رویداد contactRequested
+                if (typeof wa.onEvent === 'function') {
+                    wa.onEvent('contactRequested', function (ev) {
+                        if (ev && ev.status === 'sent') {
+                            // بعد از sent گاهی باید requestContact دوباره صدا شود — شماره در callback می‌آید
+                        }
+                    });
+                }
+                if (force) showToast('requestContact در این نسخه ایتا موجود نیست', 'error');
             } catch (e) {
                 console.warn('requestContact', e);
+                if (force) showToast('خطا در دریافت شماره', 'error');
             }
         }
 
@@ -1643,7 +1664,7 @@
             // اول با eitaaId پیدا کن تا نام‌کاربری ثابت بماند
             let existing = (usersDB || []).find(u => user.eitaaId && u.eitaaId === user.eitaaId);
             if (!existing) {
-                const uname = user.username || buildEitaaUsername(user.eitaaId, user.displayName);
+                const uname = user.username || buildEitaaUsername(user.eitaaId, user.displayName, user.eitaaUsername);
                 existing = {
                     username: uname,
                     eitaaId: user.eitaaId,
@@ -1668,7 +1689,7 @@
                 // شماره را فقط اگر از ایتا آمد به‌روز کن؛ از کاربر نپرس
                 if (user.phone) existing.phone = user.phone;
                 if (!existing.username || String(existing.username).startsWith('eitaa_')) {
-                    existing.username = user.username || buildEitaaUsername(existing.eitaaId, existing.displayName);
+                    existing.username = user.username || existing.username || buildEitaaUsername(existing.eitaaId, existing.displayName, user.eitaaUsername);
                 }
                 if (!existing.uid && typeof generateAccountUid === 'function') {
                     existing.uid = generateAccountUid(existing);
@@ -1677,6 +1698,15 @@
             currentUser = existing;
             currentUser.fromEitaa = true;
             eitaaAuthDone = true;
+            // حذف الگوی user_53676 اگر قبلاً ساخته شده
+            if (currentUser.username && /^user[_-]?\d/i.test(currentUser.username)) {
+                const fixed = buildEitaaUsername(currentUser.eitaaId, currentUser.displayName, user.eitaaUsername || user.username);
+                if (fixed && fixed !== currentUser.username) {
+                    currentUser.username = fixed;
+                    existing.username = fixed;
+                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
+                }
+            }
             try {
                 localStorage.setItem('kavosh_eitaa_session', 'true');
                 localStorage.setItem('kavosh_remember', 'true');
@@ -1700,8 +1730,14 @@
             showToast('ورود یکپارچه با ایتا انجام شد');
             // اشتراک‌گذاری مخاطب برای دریافت شماره (اگر هنوز نداریم)
             setTimeout(function () {
-                try { requestEitaaContact(false); } catch (e) {}
-            }, 600);
+                try { requestEitaaContact(!(currentUser && currentUser.phone)); } catch (e) {}
+            }, 800);
+            setTimeout(function () {
+                try {
+                    if (currentUser && !(currentUser.phone && String(currentUser.phone).replace(/\D/g,'').length >= 10))
+                        requestEitaaContact(true);
+                } catch (e) {}
+            }, 2500);
         }
 
         function applyLanguage(lang) {
@@ -5164,6 +5200,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function openProfileModal() {
             if (!currentUser) { showToast(currentLang === 'en' ? 'Please login first.' : 'لطفاً ابتدا وارد حساب کاربری خود شوید.', 'error'); openAuthModal(); return; }
             document.getElementById('profile-username').value = currentUser.username;
+            const phoneEl = document.getElementById('profile-phone');
+            if (phoneEl) phoneEl.value = currentUser.phone || '';
             document.getElementById('language-select').value = currentLang;
             const uidEl = document.getElementById('profile-uid');
             if (uidEl) uidEl.value = currentUser.uid || (currentUser.username === 'parham' ? '139595' : '');
