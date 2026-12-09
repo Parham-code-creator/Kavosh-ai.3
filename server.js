@@ -794,17 +794,24 @@ app.post('/api/settings', (req, res) => {
 
 
 const USERS_PATH = path.join(__dirname, 'kavosh-users.json');
+const USERS_PATH_FALLBACK = path.join('/tmp', 'kavosh-users.json');
 const CHATS_DIR = path.join(__dirname, 'kavosh-chats');
 try { if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true }); } catch(e) {}
 
 function readUsersFile() {
   try {
     if (fs.existsSync(USERS_PATH)) return JSON.parse(fs.readFileSync(USERS_PATH, 'utf8'));
+    if (fs.existsSync(USERS_PATH_FALLBACK)) return JSON.parse(fs.readFileSync(USERS_PATH_FALLBACK, 'utf8'));
   } catch (e) {}
   return [];
 }
 function writeUsersFile(users) {
-  fs.writeFileSync(USERS_PATH, JSON.stringify(users, null, 2), 'utf8');
+  const payload = JSON.stringify(users, null, 2);
+  try { fs.writeFileSync(USERS_PATH, payload, 'utf8'); }
+  catch (e) {
+    try { fs.writeFileSync(USERS_PATH_FALLBACK, payload, 'utf8'); }
+    catch (e2) { console.error('writeUsersFile', e2); throw e2; }
+  }
 }
 
 
@@ -892,11 +899,27 @@ app.post('/api/users-sync', (req, res) => {
     const user = req.body && req.body.user;
     if (!user || !user.username) return res.status(400).json({ error: 'user required' });
     let users = readUsersFile();
-    const idx = users.findIndex(u => u.username === user.username);
-    if (idx >= 0) users[idx] = { ...users[idx], ...user };
-    else users.push(user);
+    let idx = users.findIndex(u => u.username === user.username);
+    if (idx < 0 && user.eitaaId) {
+      idx = users.findIndex(u => u.eitaaId && String(u.eitaaId) === String(user.eitaaId));
+    }
+    if (user.deleted) {
+      users = users.filter(u => u.username !== user.username);
+      writeUsersFile(users);
+      return res.json({ ok: true, deleted: true });
+    }
+    if (idx >= 0) {
+      users[idx] = { ...users[idx], ...user };
+      // حفظ اشتراک اگر در پatch نیامده
+      if (user.tier) users[idx].tier = user.tier;
+      if (user.plan) users[idx].plan = user.plan;
+      if (user.planExpires) users[idx].planExpires = user.planExpires;
+    } else {
+      users.push(user);
+    }
     writeUsersFile(users);
-    res.json({ ok: true });
+    console.log('[users-sync] saved', user.username, 'tier=', user.tier, 'expires=', user.planExpires);
+    res.json({ ok: true, username: user.username, tier: user.tier || null, planExpires: user.planExpires || null });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

@@ -1397,9 +1397,23 @@
             renderPlans();
             checkDiscountAnnouncement();
             initEitaaWebApp(); // ورود یکپارچه از ایتا (بدون فرم جدا)
-            setTimeout(function () {
-                try { pullReceiptsFromServer(); } catch (e) {}
-            }, 1200);
+            setTimeout(async function () {
+                try {
+                    await pullUsersFromServer();
+                    applyServerPlanToCurrentUser();
+                    updateQuotaUI();
+                } catch (e) {}
+                try { await pullReceiptsFromServer(); } catch (e) {}
+            }, 800);
+            // هر ۳۰ ثانیه اشتراک را از سرور تازه کن
+            setInterval(async function () {
+                try {
+                    if (!currentUser) return;
+                    await pullUsersFromServer();
+                    applyServerPlanToCurrentUser();
+                    updateQuotaUI();
+                } catch (e) {}
+            }, 30000);
             // هر چند ثانیه نشست را دوباره ذخیره کن تا رفرش از دست نرود
             setInterval(() => {
                 try {
@@ -1643,10 +1657,8 @@
                 } catch (e) {}
                 try { updateUIForUser('Parham Khanahmadi (مدیر کل)', true, false); } catch (e) {}
                 try { persistSession(currentUser, true); } catch (e) {}
-                showToast('ورود مدیر با شماره تأیید شد');
                 return true;
             }
-            showToast('شماره تلفن ذخیره شد: ' + d);
             return true;
         }
 
@@ -1783,17 +1795,7 @@
             if (authBtn) authBtn.innerText = currentUser.displayName || currentUser.username;
             const logoutBtn = document.getElementById('logout-btn');
             if (logoutBtn) logoutBtn.style.display = 'block';
-            showToast('ورود یکپارچه با ایتا انجام شد');
-            // اشتراک‌گذاری مخاطب برای دریافت شماره (اگر هنوز نداریم)
-            setTimeout(function () {
-                try { requestEitaaContact(!(currentUser && currentUser.phone)); } catch (e) {}
-            }, 800);
-            setTimeout(function () {
-                try {
-                    if (currentUser && !(currentUser.phone && String(currentUser.phone).replace(/\D/g,'').length >= 10))
-                        requestEitaaContact(true);
-                } catch (e) {}
-            }, 2500);
+            // ورود یکپارچه بدون پیام و بدون درخواست خودکار شماره
         }
 
         function applyLanguage(lang) {
@@ -3931,10 +3933,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
             } catch (e) {}
             try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
+            try {
+                const tu = usersDB.find(x => x.username === username);
+                if (tu) syncUserToServer(tu);
+            } catch (e) {}
             if (currentUser && currentUser.username === username) {
                 currentUser.plan = planName;
                 currentUser.tier = planName;
-                currentUser.plan = planName;
                 currentUser.planExpires = expires;
                 try {
                     localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
@@ -5142,14 +5147,67 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             } catch (e) {}
         }
 
+
+        function syncUserToServer(user) {
+            if (!user || !user.username) return Promise.resolve(false);
+            return fetch('/api/users-sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ user: user })
+            }).then(function (r) { return r.ok; }).catch(function () { return false; });
+        }
+
+        function applyServerPlanToCurrentUser() {
+            if (!currentUser || !currentUser.username) return;
+            const remote = (usersDB || []).find(function (u) {
+                if (!u) return false;
+                if (u.username === currentUser.username) return true;
+                if (currentUser.eitaaId && u.eitaaId && String(u.eitaaId) === String(currentUser.eitaaId)) return true;
+                if (currentUser.phone && u.phone && String(u.phone).replace(/\D/g,'') === String(currentUser.phone).replace(/\D/g,'')) return true;
+                return false;
+            });
+            if (!remote) return;
+            // اشتراک سرور را روی نشست فعلی بنشان
+            if (remote.tier) currentUser.tier = remote.tier;
+            if (remote.plan) currentUser.plan = remote.plan;
+            if (remote.planExpires) currentUser.planExpires = remote.planExpires;
+            if (typeof remote.isAdmin !== 'undefined') currentUser.isAdmin = !!remote.isAdmin;
+            if (typeof remote.isVice !== 'undefined') currentUser.isVice = !!remote.isVice;
+            try {
+                persistSession(currentUser, true);
+                localStorage.setItem('kavosh_tier_' + currentUser.username, JSON.stringify({
+                    tier: currentUser.tier,
+                    plan: currentUser.plan || currentUser.tier,
+                    planExpires: currentUser.planExpires || 0,
+                    isAdmin: !!currentUser.isAdmin,
+                    isVice: !!currentUser.isVice
+                }));
+            } catch (e) {}
+            try { updateQuotaUI(); } catch (e) {}
+            try { renderProfileSubscription(); } catch (e) {}
+        }
+
         async function pullUsersFromServer() {
             try {
                 const res = await fetch('/api/users-sync');
                 if (!res.ok) return;
                 const data = await res.json();
                 if (Array.isArray(data.users) && data.users.length) {
-                    usersDB = data.users;
+                    const map = new Map();
+                    (usersDB || []).forEach(function (u) { if (u && u.username) map.set(u.username, u); });
+                    data.users.forEach(function (u) {
+                        if (!u || !u.username) return;
+                        const local = map.get(u.username) || {};
+                        // فیلدهای اشتراک سرور اولویت دارند
+                        map.set(u.username, Object.assign({}, local, u, {
+                            tier: u.tier || local.tier,
+                            plan: u.plan || local.plan,
+                            planExpires: u.planExpires || local.planExpires
+                        }));
+                    });
+                    usersDB = Array.from(map.values());
                     try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
+                    try { applyServerPlanToCurrentUser(); } catch (e) {}
                 }
             } catch(e) {}
         }
@@ -5568,7 +5626,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 return;
             }
             document.getElementById('admin-modal').style.display = 'flex';
-            showToast('در حال همگام‌سازی رسیدها...');
             try { await pullUsersFromServer(); } catch (e) {}
             try { await pullReceiptsFromServer(); } catch (e) {}
             renderAdminUsers();
@@ -5577,8 +5634,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             renderDiscountCodes();
             loadEitaaConfig();
             renderAdminPriceFields();
-            const pendingN = (receiptsDB || []).filter(r => r && (r.status === 'pending' || !r.status)).length;
-            showToast(pendingN ? (pendingN + ' رسید در انتظار تأیید') : 'رسید در انتظاری روی سرور نیست');
         }
         function closeAdminModal() { document.getElementById('admin-modal').style.display = 'none'; }
 
@@ -5695,31 +5750,56 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 renderAdminReceipts();
                 return;
             }
+            const months = parseInt(rec.duration || '1', 10) || 1;
+            const expires = Date.now() + months * 30 * 24 * 60 * 60 * 1000;
+            const planName = rec.planName || 'پریمیوم';
+
+            // کاربر هدف را پیدا یا بساز
+            let targetUser = (usersDB || []).find(u => u && u.username === rec.username);
+            if (!targetUser) {
+                targetUser = {
+                    username: rec.username,
+                    phone: rec.phone || '',
+                    tier: planName,
+                    plan: planName,
+                    planExpires: expires,
+                    createdAt: Date.now()
+                };
+                usersDB.push(targetUser);
+            } else {
+                targetUser.tier = planName;
+                targetUser.plan = planName;
+                targetUser.planExpires = expires;
+            }
+
             rec.status = 'approved';
             rec.updatedAt = Date.now();
             rec.approvedBy = currentUser.username;
-            const months = String(rec.duration || '1');
-            try {
-                activatePlanForUser(rec.username, rec.planName, months);
-            } catch (e) {
-                // دستی
-                let targetUser = usersDB.find(u => u.username === rec.username);
-                if (targetUser) {
-                    targetUser.tier = rec.planName;
-                    targetUser.plan = rec.planName;
-                    targetUser.planExpires = Date.now() + (parseInt(months, 10) || 1) * 30 * 24 * 60 * 60 * 1000;
-                }
-            }
+            rec.activatedPlan = planName;
+            rec.activatedExpires = expires;
+
             try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
             try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
-            const targetUser = usersDB.find(u => u.username === rec.username);
-            if (targetUser) {
-                try { if (typeof syncUserToServer === 'function') syncUserToServer(targetUser); } catch (e) {}
-            }
+
+            // همگام با سرور — حیاتی برای فعال شدن روی دستگاه کاربر
+            let synced = false;
+            try { synced = await syncUserToServer(targetUser); } catch (e) { synced = false; }
             try { await pushReceiptToServer(rec); } catch (e) {}
+
+            // اگر خود کاربر همان است
+            if (currentUser && currentUser.username === rec.username) {
+                currentUser.tier = planName;
+                currentUser.plan = planName;
+                currentUser.planExpires = expires;
+                try { persistSession(currentUser, true); } catch (e) {}
+                try { updateQuotaUI(); } catch (e) {}
+            }
+
             renderAdminReceipts();
             renderAdminUsers();
-            showToast('فاکتور تأیید و اشتراک فعال شد');
+            showToast(synced
+                ? ('اشتراک «' + planName + '» برای ' + rec.username + ' فعال شد')
+                : 'ذخیره محلی شد؛ همگام‌سازی سرور ناموفق — دوباره تأیید کنید');
         }
 
         async function rejectReceipt(id) {
