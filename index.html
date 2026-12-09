@@ -1401,19 +1401,19 @@
                 try {
                     await pullUsersFromServer();
                     applyServerPlanToCurrentUser();
+                    await refreshMyPlanFromServer();
                     updateQuotaUI();
                 } catch (e) {}
                 try { await pullReceiptsFromServer(); } catch (e) {}
-            }, 800);
-            // هر ۳۰ ثانیه اشتراک را از سرور تازه کن
+            }, 600);
+            // هر ۱۵ ثانیه اشتراک را از سرور تازه کن
             setInterval(async function () {
                 try {
                     if (!currentUser) return;
-                    await pullUsersFromServer();
-                    applyServerPlanToCurrentUser();
+                    await refreshMyPlanFromServer();
                     updateQuotaUI();
                 } catch (e) {}
-            }, 30000);
+            }, 15000);
             // هر چند ثانیه نشست را دوباره ذخیره کن تا رفرش از دست نرود
             setInterval(() => {
                 try {
@@ -5043,6 +5043,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             currentUser = normalizeSessionUser(user);
             persistSession(currentUser, true);
             updateUIForUser(user.username, !!currentUser.isAdmin, !!currentUser.isVice);
+            try { await refreshMyPlanFromServer(); } catch (e) {}
             updateQuotaUI();
             await loadUserChats();
             restoreLastChatOrNew();
@@ -5147,6 +5148,55 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             } catch (e) {}
         }
 
+
+
+        async function refreshMyPlanFromServer() {
+            if (!currentUser || !currentUser.username) return false;
+            try {
+                const res = await fetch('/api/user-plan?username=' + encodeURIComponent(currentUser.username));
+                const data = await res.json().catch(function () { return {}; });
+                const plan = data && data.plan;
+                if (!plan) return false;
+                if (plan.expired || (plan.planExpires && Date.now() > Number(plan.planExpires))) {
+                    // منقضی
+                    if (currentUser.tier && currentUser.tier !== 'رایگان' && currentUser.tier !== 'Free') {
+                        // فقط اگر انقضا گذشته
+                        currentUser.tier = 'رایگان';
+                        currentUser.plan = 'رایگان';
+                        currentUser.planExpires = plan.planExpires || 0;
+                    }
+                } else {
+                    currentUser.tier = plan.tier || plan.plan || currentUser.tier;
+                    currentUser.plan = plan.plan || plan.tier || currentUser.plan;
+                    currentUser.planExpires = plan.planExpires || currentUser.planExpires || 0;
+                }
+                try { persistSession(currentUser, true); } catch (e) {}
+                try {
+                    localStorage.setItem('kavosh_tier_' + currentUser.username, JSON.stringify({
+                        tier: currentUser.tier,
+                        plan: currentUser.plan,
+                        planExpires: currentUser.planExpires || 0,
+                        isAdmin: !!currentUser.isAdmin,
+                        isVice: !!currentUser.isVice
+                    }));
+                } catch (e) {}
+                // usersDB هم
+                try {
+                    const idx = (usersDB || []).findIndex(u => u && u.username === currentUser.username);
+                    if (idx >= 0) {
+                        usersDB[idx].tier = currentUser.tier;
+                        usersDB[idx].plan = currentUser.plan;
+                        usersDB[idx].planExpires = currentUser.planExpires;
+                        localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+                    }
+                } catch (e) {}
+                try { updateQuotaUI(); } catch (e) {}
+                try { renderProfileSubscription(); } catch (e) {}
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
 
         function syncUserToServer(user) {
             if (!user || !user.username) return Promise.resolve(false);
@@ -5519,12 +5569,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }).join('');
         }
 
-        function openProfileModal() {
+        async function openProfileModal() {
             if (!currentUser) { showToast(currentLang === 'en' ? 'Please login first.' : 'لطفاً ابتدا وارد حساب کاربری خود شوید.', 'error'); openAuthModal(); return; }
             document.getElementById('profile-username').value = currentUser.username;
             const phoneEl = document.getElementById('profile-phone');
             if (phoneEl) phoneEl.value = currentUser.phone || '';
             document.getElementById('language-select').value = currentLang;
+            try { await refreshMyPlanFromServer(); } catch (e) {}
             try { renderProfileSubscription(); } catch (e) {}
             const uidEl = document.getElementById('profile-uid');
             if (uidEl) uidEl.value = currentUser.uid || (currentUser.username === 'parham' ? '139595' : '');
@@ -5743,51 +5794,68 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 showToast('شما دسترسی تأیید این فاکتور را ندارید.', 'error');
                 return;
             }
-            const rec = receiptsDB.find(r => r.id === id);
+            let rec = (receiptsDB || []).find(r => r && r.id === id);
             if (!rec) {
-                showToast('رسید پیدا نشد — همگام‌سازی مجدد...', 'error');
                 try { await pullReceiptsFromServer(); } catch (e) {}
-                renderAdminReceipts();
+                rec = (receiptsDB || []).find(r => r && r.id === id);
+            }
+            if (!rec) {
+                showToast('رسید پیدا نشد', 'error');
                 return;
             }
-            const months = parseInt(rec.duration || '1', 10) || 1;
-            const expires = Date.now() + months * 30 * 24 * 60 * 60 * 1000;
             const planName = rec.planName || 'پریمیوم';
-
-            // کاربر هدف را پیدا یا بساز
-            let targetUser = (usersDB || []).find(u => u && u.username === rec.username);
-            if (!targetUser) {
-                targetUser = {
-                    username: rec.username,
-                    phone: rec.phone || '',
-                    tier: planName,
-                    plan: planName,
-                    planExpires: expires,
-                    createdAt: Date.now()
-                };
-                usersDB.push(targetUser);
-            } else {
-                targetUser.tier = planName;
-                targetUser.plan = planName;
-                targetUser.planExpires = expires;
+            const months = parseInt(rec.duration || '1', 10) || 1;
+            const username = rec.username;
+            if (!username) {
+                showToast('نام کاربری روی رسید نیست', 'error');
+                return;
+            }
+            showToast('در حال فعال‌سازی اشتراک...');
+            let ok = false;
+            let activation = null;
+            try {
+                const res = await fetch('/api/activate-subscription', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username: username,
+                        planName: planName,
+                        months: months,
+                        duration: months,
+                        receiptId: rec.id,
+                        tier: planName
+                    })
+                });
+                const data = await res.json().catch(function () { return {}; });
+                ok = !!(res.ok && data.ok);
+                activation = data.activation || null;
+            } catch (e) {
+                console.error(e);
+                ok = false;
             }
 
+            // محلی هم به‌روز کن
+            const expires = activation && activation.planExpires
+                ? activation.planExpires
+                : (Date.now() + months * 30 * 24 * 60 * 60 * 1000);
+            let targetUser = (usersDB || []).find(u => u && u.username === username);
+            if (!targetUser) {
+                targetUser = { username: username, createdAt: Date.now() };
+                usersDB.push(targetUser);
+            }
+            targetUser.tier = planName;
+            targetUser.plan = planName;
+            targetUser.planExpires = expires;
             rec.status = 'approved';
             rec.updatedAt = Date.now();
-            rec.approvedBy = currentUser.username;
             rec.activatedPlan = planName;
             rec.activatedExpires = expires;
-
             try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
             try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
-
-            // همگام با سرور — حیاتی برای فعال شدن روی دستگاه کاربر
-            let synced = false;
-            try { synced = await syncUserToServer(targetUser); } catch (e) { synced = false; }
             try { await pushReceiptToServer(rec); } catch (e) {}
+            try { await syncUserToServer(targetUser); } catch (e) {}
 
-            // اگر خود کاربر همان است
-            if (currentUser && currentUser.username === rec.username) {
+            if (currentUser && currentUser.username === username) {
                 currentUser.tier = planName;
                 currentUser.plan = planName;
                 currentUser.planExpires = expires;
@@ -5797,9 +5865,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
             renderAdminReceipts();
             renderAdminUsers();
-            showToast(synced
-                ? ('اشتراک «' + planName + '» برای ' + rec.username + ' فعال شد')
-                : 'ذخیره محلی شد؛ همگام‌سازی سرور ناموفق — دوباره تأیید کنید');
+            showToast(ok
+                ? ('اشتراک «' + planName + '» برای «' + username + '» فعال شد')
+                : 'فعال‌سازی سرور ناموفق بود — دوباره تلاش کنید');
         }
 
         async function rejectReceipt(id) {
