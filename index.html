@@ -737,13 +737,18 @@
 
     <!-- Profile Modal -->
     <div id="profile-modal" style="display: none;" class="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
-        <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-6 modal-enter">
-            <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
+        <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full shadow-2xl relative modal-enter flex flex-col max-h-[90vh]">
+            <div class="flex items-center justify-between border-b border-slate-700/50 pb-4 px-7 pt-7 shrink-0">
                 <h3 class="text-lg font-bold text-sky-400 flex items-center gap-2.5">
                     <i class="fa-solid fa-gear"></i> <span id="ui-settings-title">تنظیمات حساب و زبان</span>
                 </h3>
-                <button onclick="closeProfileModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <div class="flex items-center gap-1">
+                    <button type="button" onclick="scrollProfileModal(-1)" class="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بالا"><i class="fa-solid fa-chevron-up text-lg"></i></button>
+                    <button type="button" onclick="scrollProfileModal(1)" class="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="پایین"><i class="fa-solid fa-chevron-down text-lg"></i></button>
+                    <button onclick="closeProfileModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                </div>
             </div>
+            <div id="profile-modal-scroll" class="overflow-y-auto flex-1 px-7 pb-7 pt-4 space-y-6 overscroll-contain">
             <form onsubmit="handleProfileUpdate(event)" class="space-y-4">
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5" id="ui-label-lang">زبان برنامه (Language)</label>
@@ -797,6 +802,7 @@
                     <i class="fa-solid fa-user-slash ml-1"></i> حذف حساب کاربری
                 </button>
                 <p class="text-[10px] text-slate-500 mt-2 text-center">با حذف حساب، تاریخچه و اطلاعات این حساب از این مرورگر پاک می‌شود.</p>
+            </div>
             </div>
         </div>
     </div>
@@ -5206,6 +5212,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             showToast('شناسه جدید ساخته شد — آن را کپی و ذخیره کنید');
         }
         function closeProfileModal() { document.getElementById('profile-modal').style.display = 'none'; }
+        function scrollProfileModal(dir) {
+            const box = document.getElementById('profile-modal-scroll');
+            if (!box) return;
+            box.scrollBy({ top: dir * 120, behavior: 'smooth' });
+        }
 
         function handleProfileUpdate(e) {
             e.preventDefault();
