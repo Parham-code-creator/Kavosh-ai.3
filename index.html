@@ -851,6 +851,24 @@
     </div>
 
     <!-- Auth Modal -->
+    
+    <!-- مودال شناسه بعد از ثبت‌نام -->
+    <div id="uid-modal" style="display: none;" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[56] flex items-center justify-center p-4">
+        <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-4 modal-enter">
+            <h3 class="text-lg font-bold text-slate-50">شناسه حساب شما</h3>
+            <p class="text-xs text-slate-400 leading-relaxed">این شناسه را ذخیره کنید. برای ورود بعدی به آن نیاز دارید.</p>
+            <div class="flex gap-2 items-center">
+                <input type="text" id="uid-display" readonly class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-sky-300 font-mono" dir="ltr">
+                <button type="button" onclick="copyAccountUid()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-4 py-3 rounded-xl text-xs font-bold">کپی شناسه</button>
+            </div>
+            <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+                <input type="checkbox" id="uid-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500">
+                <span>در این مرورگر به‌خاطر بسپار</span>
+            </label>
+            <button type="button" onclick="finishUidModal()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl text-sm">ادامه</button>
+        </div>
+    </div>
+
     <div id="auth-modal" style="display: none;" class="fixed inset-0 bg-black/70 backdrop-blur-md z-50 flex items-center justify-center p-4">
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-5 modal-enter">
             <div class="flex items-center justify-between">
@@ -863,29 +881,16 @@
             <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
-                <div class="flex gap-2">
-                    <input type="email" id="login-email" placeholder="ایمیل" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
-                    <button type="button" id="btn-login-otp" onclick="sendLoginOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
-                </div>
-                <input type="text" id="login-otp" maxlength="6" placeholder="کد تأیید ایمیل" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                <input type="text" id="login-uid" required placeholder="شناسه حساب" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="off">
                 <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
                     <input type="checkbox" id="login-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
-                    <span>مرا در این مرورگر به‌خاطر بسپار (با تأیید خودم)</span>
+                    <span>مرا در این مرورگر به‌خاطر بسپار</span>
                 </label>
                 <button type="submit" id="ui-login-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ورود به حساب</button>
             </form>
             <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4" style="display: none;">
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
-                <div class="space-y-2">
-                    <div class="flex gap-2">
-                        <input type="email" id="reg-email" required placeholder="ایمیل" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
-                        <button type="button" id="btn-send-otp" onclick="sendEmailOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
-                    </div>
-                    <div class="flex gap-2 items-center">
-                        <input type="text" id="reg-otp" inputmode="numeric" maxlength="6" placeholder="کد تأیید ۶ رقمی" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
-                        <span id="otp-status" class="text-[10px] text-slate-400 whitespace-nowrap"></span>
-                    </div>
-                </div>
+                <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
                 <div class="space-y-1.5">
                     <input type="password" id="reg-password" required minlength="8" maxlength="30" placeholder="رمز عبور (۸ تا ۳۰ کاراکتر)" oninput="updatePasswordStrength(this.value)" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="new-password">
                     <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
@@ -3878,12 +3883,62 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             );
         }
 
+
+        function generateAccountUid(user) {
+            const raw = [
+                user.username || '',
+                user.phone || '',
+                user.password || '',
+                String(user.createdAt || Date.now()),
+                Math.random().toString(36).slice(2, 10)
+            ].join('|');
+            // شناسه خوانا و یکتا
+            let hash = 0;
+            for (let i = 0; i < raw.length; i++) hash = ((hash << 5) - hash) + raw.charCodeAt(i) | 0;
+            const part1 = Math.abs(hash).toString(36).toUpperCase().padStart(6, '0').slice(0, 6);
+            const part2 = Date.now().toString(36).toUpperCase().slice(-4);
+            const part3 = Math.random().toString(36).toUpperCase().slice(2, 6);
+            return ('KV-' + part1 + '-' + part2 + '-' + part3).replace(/[^A-Z0-9\-]/g, '');
+        }
+
+        function copyAccountUid() {
+            const el = document.getElementById('uid-display');
+            if (!el || !el.value) return;
+            navigator.clipboard.writeText(el.value).then(() => showToast('شناسه کپی شد'));
+        }
+
+        function showUidModal(uid, username) {
+            const input = document.getElementById('uid-display');
+            if (input) input.value = uid;
+            window.__pendingUidUsername = username;
+            document.getElementById('uid-modal').style.display = 'flex';
+        }
+
+        function finishUidModal() {
+            const remember = !!(document.getElementById('uid-remember') && document.getElementById('uid-remember').checked);
+            if (currentUser) {
+                if (remember) persistSession(currentUser, true);
+                else {
+                    // فقط sessionStorage
+                    try {
+                        sessionStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
+                        localStorage.removeItem('kavosh_remember');
+                    } catch (e) {}
+                }
+            }
+            document.getElementById('uid-modal').style.display = 'none';
+            const uname = (currentUser && currentUser.username) || window.__pendingUidUsername || '';
+            showWelcomeModal(uname);
+        }
+
         async function handleRegister(e) {
             e.preventDefault();
             const username = document.getElementById('reg-username').value.trim();
-            const email = document.getElementById('reg-email').value.trim().toLowerCase();
+            const phone = (document.getElementById('reg-phone')?.value || '').trim();
             const password = document.getElementById('reg-password').value;
             const conf = document.getElementById('reg-confirm-password').value;
+            if (!username) { showToast('نام کاربری را وارد کنید', 'error'); return; }
+            if (!phone || phone.length < 8) { showToast('شماره تلفن معتبر وارد کنید', 'error'); return; }
             if (password !== conf) { showToast(currentLang === 'en' ? 'Passwords do not match.' : 'رمز عبور مطابقت ندارد.', 'error'); return; }
             const strength = getPasswordStrength(password);
             if (password.length < 8 || password.length > 30) {
@@ -3898,26 +3953,18 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 showToast('فقط حروف انگلیسی، عدد و علامت‌های @#$%!&* مجاز است.', 'error');
                 return;
             }
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-                showToast(currentLang === 'en' ? 'Enter a valid email.' : 'ایمیل معتبر وارد کنید.', 'error');
-                return;
-            }
-            const otpOk = await verifyEmailOtp();
-            if (!otpOk) {
-                showToast('کد تأیید ایمیل نادرست یا منقضی است', 'error');
-                return;
-            }
 
             const newUser = {
                 username,
-                email,
+                phone,
                 password,
                 tier: currentLang === 'en' ? 'Free' : 'رایگان',
                 banUntil: 0,
                 isNew: true,
                 createdAt: Date.now()
             };
-            // حداکثر ۳ حساب روی هر دستگاه
+            newUser.uid = generateAccountUid(newUser);
+
             const deviceId = getOrCreateDeviceId();
             let deviceAccounts = [];
             try { deviceAccounts = JSON.parse(localStorage.getItem('kavosh_device_accounts') || '[]'); } catch(e) {}
@@ -3933,14 +3980,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 localStorage.setItem('kavosh_device_accounts', JSON.stringify(deviceAccounts.slice(-3)));
             }
             syncUserToServer(newUser);
-            const remember = !!(document.getElementById('reg-remember') && document.getElementById('reg-remember').checked);
-            persistSession(newUser, true);
+            currentUser = newUser;
             updateUIForUser(username, false, false);
             updateQuotaUI();
             newChat();
             closeAuthModal();
-            showWelcomeModal(username);
-            if (remember) showToast('حساب در این مرورگر ذخیره شد');
+            // قبل از خوش‌آمدگویی: نمایش شناسه
+            showUidModal(newUser.uid, username);
         }
 
         function showWelcomeModal(username) {
@@ -4384,102 +4430,73 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             e.preventDefault();
             const username = document.getElementById('login-username').value.trim();
             const password = document.getElementById('login-password').value;
-            const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
-            const otp = (document.getElementById('login-otp')?.value || '').trim();
+            const uid = (document.getElementById('login-uid')?.value || '').trim();
+            const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
 
-            // ورود مدیر کل: parham / 13951395 / کد 139595 (ایمیل لازم نیست)
-            if (username === 'parham' && password === '13951395' && (otp === '139595' || otp === '1395' || !otp)) {
-                // اگر کد خالی بود هم برای راحتی مدیر قبول می‌کنیم؛ ترجیحاً 139595
+            // ورود مدیر کل (شناسه اختیاری)
+            if (username === 'parham' && password === '13951395') {
                 currentUser = {
                     username: 'parham',
                     isAdmin: true,
-                    email: email || 'parham@kavosh.ir',
+                    uid: 'KV-ADMIN-PARHAM',
                     tier: 'Admin',
                     plan: 'Admin',
                     fromEitaa: false
                 };
-                const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
-                if (typeof persistSession === 'function') persistSession(currentUser, true);
-                else {
-                    try {
-                        localStorage.setItem('kavosh_current_user', JSON.stringify(currentUser));
-                        localStorage.setItem('kavosh_remember', remember ? 'true' : 'false');
-                    } catch (e) {}
-                }
+                persistSession(currentUser, true);
                 updateUIForUser('parham (مدیر کل)', true, false);
                 updateQuotaUI();
                 if (typeof loadUserChats === 'function') await loadUserChats();
                 try { restoreLastChatOrNew(); } catch (e) {}
-                try { closeAuthModal(); } catch (e) {}
-                const authModal = document.getElementById('auth-modal');
-                if (authModal) authModal.style.display = 'none';
+                closeAuthModal();
                 showToast('ورود مدیر کل با موفقیت انجام شد 👑');
                 return;
             }
-
-            if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('ایمیل معتبر وارد کنید', 'error'); return; }
-            if (!otp) { showToast('کد تأیید را وارد کنید', 'error'); return; }
-
-            // تأیید OTP (کاربران عادی)
-            try {
-                const res = await fetch('/api/verify-otp', {
-                    method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email, code: otp })
-                });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) { showToast(data.error || 'کد تأیید نادرست است', 'error'); return; }
-            } catch (err) {
-                showToast('خطا در بررسی کد تأیید', 'error');
+            if (username === 'radin' && password === '13951395') {
+                currentUser = { username: 'radin', isVice: true, uid: 'KV-VICE-RADIN', tier: 'Vice' };
+                persistSession(currentUser, true);
+                updateUIForUser('radin (معاون)', false, true);
+                updateQuotaUI();
+                if (typeof loadUserChats === 'function') await loadUserChats();
+                try { restoreLastChatOrNew(); } catch (e) {}
+                closeAuthModal();
+                showToast('ورود معاون انجام شد');
                 return;
             }
 
-            // محدودیت ۳ نشست همزمان روی هر حساب
-            const deviceId = getOrCreateDeviceId();
+            if (!uid) { showToast('شناسه حساب را وارد کنید', 'error'); return; }
 
-            if (username === 'parham' && password === '13951395') {
-                currentUser = { username: 'parham', isAdmin: true, email };
-                updateUIForUser('parham (مدیر کل)', true, false);
-            } else if (username === 'radin' && password === '13951395') {
-                currentUser = { username: 'radin', isVice: true, email };
-                updateUIForUser('radin (معاون)', false, true);
-            } else {
-                // همگام کاربران از سرور
-                await pullUsersFromServer();
-                const user = usersDB.find(u => u.username === username && u.password === password);
-                if (!user) { showToast(currentLang === 'en' ? 'Invalid username or password.' : 'نام کاربری یا رمز عبور اشتباه است.', 'error'); return; }
-                if (user.email && user.email !== email) {
-                    showToast('ایمیل با حساب مطابقت ندارد', 'error');
-                    return;
-                }
-                if (user.banUntil && Date.now() < user.banUntil) {
-                    showToast(currentLang === 'en' ? 'Your account is banned.' : 'حساب کاربری شما تا تاریخ مشخصی مسدود است.', 'error');
-                    return;
-                }
-                // حداکثر ۳ نفر/دستگاه همزمان روی یک حساب
-                user.sessions = Array.isArray(user.sessions) ? user.sessions : [];
-                user.sessions = user.sessions.filter(s => s.until > Date.now());
-                if (!user.sessions.find(s => s.deviceId === deviceId)) {
-                    if (user.sessions.length >= 3) {
-                        showToast('این حساب حداکثر توسط ۳ نفر/دستگاه همزمان قابل استفاده است', 'error');
-                        return;
-                    }
-                    user.sessions.push({ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 });
-                }
-                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
-                syncUserToServer(user);
-                currentUser = normalizeSessionUser(user);
-                updateUIForUser(user.username, !!currentUser.isAdmin, !!currentUser.isVice);
+            await pullUsersFromServer();
+            const user = usersDB.find(u => u.username === username && u.password === password);
+            if (!user) { showToast(currentLang === 'en' ? 'Invalid username or password.' : 'نام کاربری یا رمز عبور اشتباه است.', 'error'); return; }
+            if (!user.uid || String(user.uid).toUpperCase() !== String(uid).toUpperCase()) {
+                showToast('شناسه حساب نادرست است', 'error');
+                return;
             }
-            const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
-            persistSession(normalizeSessionUser(currentUser), true);
+            if (user.banUntil && Date.now() < user.banUntil) {
+                showToast(currentLang === 'en' ? 'Your account is banned.' : 'حساب کاربری شما مسدود است.', 'error');
+                return;
+            }
+            const deviceId = getOrCreateDeviceId();
+            user.sessions = Array.isArray(user.sessions) ? user.sessions : [];
+            user.sessions = user.sessions.filter(s => s.until > Date.now());
+            if (!user.sessions.find(s => s.deviceId === deviceId)) {
+                if (user.sessions.length >= 3) {
+                    showToast('این حساب حداکثر توسط ۳ نفر/دستگاه همزمان قابل استفاده است', 'error');
+                    return;
+                }
+                user.sessions.push({ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+            }
+            try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
+            syncUserToServer(user);
+            currentUser = normalizeSessionUser(user);
+            persistSession(currentUser, true);
+            updateUIForUser(user.username, !!currentUser.isAdmin, !!currentUser.isVice);
             updateQuotaUI();
             await loadUserChats();
             restoreLastChatOrNew();
             closeAuthModal();
-            showToast(
-                (currentLang === 'en' ? 'Logged in successfully.' : 'با موفقیت وارد شدید.') +
-                (remember ? (currentLang === 'en' ? ' Saved in this browser.' : ' در این مرورگر ذخیره شد.') : '')
-            );
+            showToast((currentLang === 'en' ? 'Logged in successfully.' : 'با موفقیت وارد شدید.') + (remember ? (currentLang === 'en' ? ' Saved in this browser.' : ' در این مرورگر ذخیره شد.') : ''));
         }
 
         function getOrCreateDeviceId() {
