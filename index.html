@@ -526,7 +526,7 @@
             </div>
             <div class="flex items-center gap-1">
                 <button id="admin-panel-btn" onclick="openAdminModal()" style="display: none;" class="text-amber-400 hover:text-amber-300 p-2 rounded-xl hover:bg-amber-500/10 transition" title="پنل مدیریت"><i class="fa-solid fa-user-shield"></i></button>
-                <button id="logout-btn" onclick="confirmLogout()" style="display: none;" class="text-red-400 hover:text-red-300 p-2 rounded-xl hover:bg-red-500/10 transition" title="خروج"><i class="fa-solid fa-right-from-bracket"></i></button>
+                <button id="logout-btn" onclick="confirmLogout()" style="display: none;" class="text-red-400 hover:text-red-300 p-2 rounded-xl hover:bg-red-500/10 transition" title="خروج از حساب"><i class="fa-solid fa-right-from-bracket"></i></button>
             </div>
         </div>
     </aside>
@@ -742,7 +742,7 @@
                 <h3 class="text-lg font-bold text-sky-400 flex items-center gap-2.5">
                     <i class="fa-solid fa-gear"></i> <span id="ui-settings-title">تنظیمات حساب و زبان</span>
                 </h3>
-                <button onclick="closeProfileModal()" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <button onclick="closeProfileModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <form onsubmit="handleProfileUpdate(event)" class="space-y-4">
                 <div>
@@ -808,7 +808,7 @@
                 <h3 class="text-lg font-bold text-sky-400 flex items-center gap-2.5">
                     <i class="fa-solid fa-headset"></i> <span id="ui-ticket-title">پشتیبانی و تیکت‌ها</span>
                 </h3>
-                <button onclick="closeTicketModal()" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <button onclick="closeTicketModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <form onsubmit="handleTicketSubmit(event)" class="space-y-4 bg-slate-900/50 p-5 rounded-2xl border border-slate-700/40">
                 <div>
@@ -830,7 +830,7 @@
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-5xl w-full p-7 shadow-2xl relative space-y-6 max-h-[90vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 class="text-lg font-bold text-amber-400 flex items-center gap-2.5"><i class="fa-solid fa-crown"></i> <span id="ui-plans-title">خرید اشتراک ویژه</span></h3>
-                <button onclick="closePlansModal()" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <button onclick="closePlansModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <div class="flex items-center justify-center gap-2 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-700/50 max-w-md mx-auto">
                 <button onclick="changeDuration('1')" id="dur-1" class="flex-1 py-2 rounded-xl text-xs font-bold transition bg-gradient-to-r from-sky-600 to-violet-600 text-white shadow-md">۱ ماهه</button>
@@ -927,7 +927,7 @@
                     <button id="tab-login-btn" onclick="switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
                     <button id="tab-register-btn" onclick="switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
                 </div>
-                <button onclick="closeAuthModal()" class="text-slate-400 hover:text-slate-100 mr-2 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <button onclick="closeAuthModal()" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -982,7 +982,7 @@
         <div class="glass-strong border border-amber-500/20 rounded-3xl max-w-4xl w-full p-7 shadow-2xl relative space-y-6 max-h-[90vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 class="text-lg font-bold text-amber-400 flex items-center gap-2.5"><i class="fa-solid fa-crown"></i> <span id="ui-admin-title">پنل مدیریت</span></h3>
-                <button onclick="closeAdminModal()" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <button onclick="closeAdminModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             
             <div class="space-y-3">
@@ -1078,7 +1078,7 @@
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-2xl w-full p-7 shadow-2xl relative space-y-4 max-h-[85vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 id="admin-chats-title" class="text-sm font-bold text-sky-400">مکالمات کاربر</h3>
-                <button onclick="closeAdminChatsModal()" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark text-lg"></i></button>
+                <button onclick="closeAdminChatsModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <div id="admin-chats-content" class="space-y-3 text-xs text-slate-200"></div>
         </div>
