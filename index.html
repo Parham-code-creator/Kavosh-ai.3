@@ -2457,6 +2457,40 @@
             } catch (e) {}
         }
 
+
+        function extractLargeCodePayload(text) {
+            try {
+                if (!text) return null;
+                const s = String(text);
+                // بزرگ‌ترین بلوک کد مارک‌داون
+                const re = /```[\w]*\n?([\s\S]*?)```/g;
+                let best = null;
+                let m;
+                while ((m = re.exec(s)) !== null) {
+                    const body = (m[1] || '').replace(/\n$/, '');
+                    if (!best || body.length > best.length) best = body;
+                }
+                if (best && best.length >= 70000) return best;
+                if (s.length >= 70000) return s;
+                return null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function suggestFilenameFromText(code, userText) {
+            try {
+                const t = String(userText || '').toLowerCase();
+                if (t.includes('html') || (code || '').includes('<!DOCTYPE')) return 'kavosh-project.html';
+                if (t.includes('python') || t.includes('پایتون')) return 'kavosh-script.py';
+                if (t.includes('javascript') || t.includes('js')) return 'kavosh-script.js';
+                if (t.includes('css')) return 'kavosh-style.css';
+                return 'kavosh-output.txt';
+            } catch (e) {
+                return 'kavosh-output.txt';
+            }
+        }
+
         async function sendMessage() {
             const input = document.getElementById('user-input');
             let text = input.value.trim();
@@ -2724,6 +2758,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
             // اگر خروجی خیلی بزرگ است (مثلاً +70000)، فایل دانلود بساز
             let fileDownloadHtml = '';
+            try {
             if (!isError && aiReply) {
                 const big = extractLargeCodePayload(aiReply);
                 if (big && big.length >= 70000) {
@@ -2745,6 +2780,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
             }
 
+            } catch (e) { console.warn('fileDownload', e); fileDownloadHtml = ''; }
             // اگر کاربر عکس خواسته، تصویر را در همان پاسخ قاطی کن
             let mixedImageHtml = '';
             if (!isError && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text)) {
