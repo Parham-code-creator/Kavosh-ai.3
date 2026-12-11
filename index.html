@@ -2278,12 +2278,12 @@
         const kavoshFileCache = {};
 
         const AI_MODEL_MAP = {
-            fast: 'gemini-3.5-flash-lite',
-            build: 'gemini-flash-latest',
+            fast: 'gemini-2.5-flash-lite',
+            build: 'gemini-2.0-flash',
             auto: 'auto',
-            expert: 'gemini-3.8-flash',
-            heavy: 'gemini-3.6-flash',
-            premium: 'gemini-3.6-flash'
+            expert: 'gemini-2.5-flash',
+            heavy: 'gemini-2.5-flash',
+            premium: 'gemini-2.5-flash'
         };
 
         function toggleModelPicker() {
@@ -2588,7 +2588,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ 
-                        model: ((sentFiles || []).some(f => f && f.dataUrl) ? 'gemini-2.0-flash' : (AI_MODEL_MAP[selectedAiModel] || 'gemini-2.0-flash')),
+                        model: ((sentFiles || []).some(f => f && f.dataUrl) ? 'gemini-2.5-flash' : (AI_MODEL_MAP[selectedAiModel] || 'gemini-2.5-flash')),
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
                         images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 2).map(f => ({
                             mimeType: f.type || 'image/jpeg',
@@ -2641,7 +2641,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            model: (typeof AI_MODEL_MAP !== 'undefined' && AI_MODEL_MAP[selectedAiModel]) || 'gemini-3.5-flash-lite',
+                            model: (typeof AI_MODEL_MAP !== 'undefined' && AI_MODEL_MAP[selectedAiModel]) || 'gemini-2.5-flash',
                             messages: [
                                 {
                                     role: 'system',

@@ -218,15 +218,14 @@ app.post('/api/verify-otp', async (req, res) => {
 });
 
 const GEMINI_MODELS = [
-  'gemini-2.0-flash',
   'gemini-2.5-flash',
+  'gemini-2.0-flash',
   'gemini-flash-latest',
-  'gemini-1.5-flash'
+  'gemini-2.5-flash-lite'
 ];
 const GEMINI_VISION_MODELS = [
-  'gemini-2.0-flash',
   'gemini-2.5-flash',
-  'gemini-1.5-flash',
+  'gemini-2.0-flash',
   'gemini-flash-latest'
 ];
 
@@ -385,6 +384,10 @@ app.post('/api/groq', async (req, res) => {
           errMsg.includes('RESOURCE_EXHAUSTED') ||
           errMsg.includes('unavailable') ||
           errMsg.includes('no longer available') ||
+          errMsg.includes('not found') ||
+          errMsg.includes('not supported') ||
+          errMsg.includes('is not found') ||
+          response.status === 404 ||
           response.status === 429 ||
           response.status === 503
         ) continue;
@@ -655,7 +658,7 @@ app.post('/api/image', async (req, res) => {
     // 2) Gemini image
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
-      for (const model of ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation']) {
+      for (const model of ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation', 'gemini-2.5-flash-image-preview']) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
           const response = await fetch(url, {
