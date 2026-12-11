@@ -2143,11 +2143,9 @@
             const prompt = String(promptText || '').trim().slice(0, 400);
             if (!prompt) return null;
             lastImageRequestTime = Date.now();
-
-            // 1) سرور
             try {
                 const ctrl = new AbortController();
-                const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 28000);
+                const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000);
                 const imgRes = await fetch('/api/image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -2155,35 +2153,19 @@
                     signal: ctrl.signal
                 });
                 clearTimeout(timer);
-                if (imgRes.ok) {
-                    const imgData = await imgRes.json().catch(function () { return {}; });
-                    const imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
-                    if (imageUrl) {
-                        try { incrementQuota('img'); } catch (e) {}
-                        return imageUrl;
-                    }
+                const imgData = await imgRes.json().catch(function () { return {}; });
+                if (!imgRes.ok) {
+                    console.warn('image api', imgData);
+                    return null;
+                }
+                const imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
+                if (imageUrl) {
+                    try { incrementQuota('img'); } catch (e) {}
+                    return imageUrl;
                 }
             } catch (e) {
-                console.warn('server image', e);
+                console.warn('image gen', e);
             }
-
-            // 2) مستقیم از کلاینت (اگر سرور نتوانست)
-            try {
-                const seed = Date.now() % 999999;
-                const directUrl = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt)
-                    + '?width=768&height=768&nologo=true&model=flux&seed=' + seed;
-                const ok = await new Promise(function (resolve) {
-                    const img = new Image();
-                    const t = setTimeout(function () { resolve(false); }, 20000);
-                    img.onload = function () { clearTimeout(t); resolve(true); };
-                    img.onerror = function () { clearTimeout(t); resolve(false); };
-                    img.src = directUrl;
-                });
-                if (ok) {
-                    try { incrementQuota('img'); } catch (e) {}
-                    return directUrl;
-                }
-            } catch (e) {}
             return null;
         }
 
@@ -2551,7 +2533,10 @@
             currentAbortController = new AbortController();
             
             const isUserEnglish = /^[A-Za-z0-9\s.,?!@#$%^&*()_+-=;:""'']+$/.test(text.substring(0, 15));
-            const systemPrompt = isUserEnglish
+            const hasAttach = (sentFiles || []).length > 0;
+            const hasImg = (sentFiles || []).some(f => f && f.dataUrl);
+            const hasFileText = (sentFiles || []).some(f => f && f.text);
+            let systemPrompt = isUserEnglish
                 ? `You are Kavosh AI3. Reply in English.
 Rules:
 - Stay exactly on the user's topic. Do not change the subject.
@@ -2565,6 +2550,24 @@ Rules:
 - اگر پروژه خیلی بزرگ است، باز هم کد کامل را در بلوک بده؛ سیستم برای حجم بالای ۷۰هزار کاراکتر دکمه دانلود فایل می‌سازد.
 - اگر قبلاً در همین گفتگو فایل فرستاده، در تاریخچه هست؛ نگو چیزی نفرستاده.
 - خلاصه و مفید باش، مگر اینکه کد کامل یا توضیح کامل بخواهد.`;
+            if (hasImg) {
+                systemPrompt += isUserEnglish
+                    ? `
+
+The user attached an IMAGE. You MUST visually analyze the image and answer from what you see. Never claim you cannot view images.`
+                    : `
+
+کاربر یک تصویر پیوست کرده است. حتماً تصویر را ببین و بر اساس آنچه واقعاً در تصویر است پاسخ بده. هرگز نگو نمی‌توانی تصویر را ببینی.`;
+            }
+            if (hasFileText) {
+                systemPrompt += isUserEnglish
+                    ? `
+
+The user attached a FILE. The file content is included in the message. Read it carefully and use it.`
+                    : `
+
+کاربر فایل متنی فرستاده؛ محتوای فایل داخل پیام است. آن را با دقت بخوان و بر اساس همان جواب بده.`;
+            }
 
 
             if (wantsImageInMessage(text)) {
@@ -2585,14 +2588,14 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ 
-                        model: (AI_MODEL_MAP[selectedAiModel] || 'gemini-3.5-flash-lite'),
+                        model: ((sentFiles || []).some(f => f && f.dataUrl) ? 'gemini-2.0-flash' : (AI_MODEL_MAP[selectedAiModel] || 'gemini-2.0-flash')),
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
-                        images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 1).map(f => ({
+                        images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 2).map(f => ({
                             mimeType: f.type || 'image/jpeg',
                             data: f.dataUrl
                         })),
-                        temperature: 0.4,
-                        max_tokens: ((sentFiles || []).some(f => f && f.dataUrl) ? 1024 : ( /کد|code|source|ایندکس|index.html|کامل|تمام/i.test(text) ? 32768 : 4096 ))
+                        temperature: 0.3,
+                        max_tokens: ((sentFiles || []).some(f => f && (f.dataUrl || f.text)) ? 4096 : ( /کد|code|source|ایندکس|index.html|کامل|تمام/i.test(text) ? 32768 : 4096 ))
                     }),
                     signal: currentAbortController.signal
                 });
