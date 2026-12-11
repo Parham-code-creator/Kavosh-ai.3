@@ -2143,18 +2143,20 @@
             const prompt = String(promptText || '').trim().slice(0, 400);
             if (!prompt) return null;
             lastImageRequestTime = Date.now();
+            window.__lastImageError = '';
             try {
-                const ctrl = new AbortController();
-                const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 60000);
+                currentAbortController = new AbortController();
+                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 70000);
                 const imgRes = await fetch('/api/image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ prompt: prompt, width: 768, height: 768 }),
-                    signal: ctrl.signal
+                    signal: currentAbortController.signal
                 });
                 clearTimeout(timer);
                 const imgData = await imgRes.json().catch(function () { return {}; });
                 if (!imgRes.ok) {
+                    window.__lastImageError = (imgData && (imgData.error || imgData.hint)) ? String(imgData.error || imgData.hint) : ('HTTP ' + imgRes.status);
                     console.warn('image api', imgData);
                     return null;
                 }
@@ -2163,8 +2165,13 @@
                     try { incrementQuota('img'); } catch (e) {}
                     return imageUrl;
                 }
+                window.__lastImageError = 'پاسخ بدون تصویر';
             } catch (e) {
+                if (e && e.name === 'AbortError') window.__lastImageError = 'لغو شد';
+                else window.__lastImageError = (e && e.message) ? e.message : String(e);
                 console.warn('image gen', e);
+            } finally {
+                currentAbortController = null;
             }
             return null;
         }
@@ -2172,22 +2179,29 @@
         function setProcessingState(isProcessing) {
             const sendBtn = document.getElementById('send-btn');
             const stopBtn = document.getElementById('stop-btn');
-            if (isProcessing) {
-                sendBtn.style.display = 'none';
-                stopBtn.style.display = 'flex';
-            } else {
-                sendBtn.style.display = 'flex';
-                stopBtn.style.display = 'none';
-            }
+            if (sendBtn) sendBtn.style.display = isProcessing ? 'none' : 'flex';
+            if (stopBtn) stopBtn.style.display = isProcessing ? 'flex' : 'none';
         }
 
         function stopCurrentProcess() {
-            if (currentAbortController) {
-                currentAbortController.abort();
-                currentAbortController = null;
+            try {
+                if (currentAbortController) {
+                    currentAbortController.abort();
+                    currentAbortController = null;
+                }
+            } catch (e) {}
+            if (typeof currentInterval !== 'undefined' && currentInterval) {
+                try { clearInterval(currentInterval); } catch (e) {}
+                currentInterval = null;
             }
+            // حذف همه نشانگرهای در حال بارگذاری
+            try {
+                document.querySelectorAll('[id^="loading-"], [id^="img-loading-"]').forEach(function (el) {
+                    el.remove();
+                });
+            } catch (e) {}
             setProcessingState(false);
-            if (typeof currentInterval !== 'undefined' && currentInterval) { clearInterval(currentInterval); currentInterval = null; }
+            try { showToast(currentLang === 'en' ? 'Stopped' : 'متوقف شد'); } catch (e) {}
         }
 
         async function generateImage() {
@@ -2259,11 +2273,14 @@
                     </div>
                 </div>`;
             } else {
+                const err = window.__lastImageError || 'خطای نامشخص';
                 container.innerHTML += `
                 <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
-                    <div class="msg-ai p-4 rounded-2xl rounded-tl-md text-sm text-amber-300 border border-amber-500/30 max-w-[85%]">
-                        ساخت تصویر ناموفق بود. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.
+                    <div class="msg-ai p-4 rounded-2xl rounded-tl-md text-sm text-amber-300 border border-amber-500/30 max-w-[85%] space-y-2">
+                        <div>ساخت تصویر ناموفق بود</div>
+                        <div class="text-xs text-slate-400 whitespace-pre-wrap break-words">${escapeHtml(String(err).slice(0, 400))}</div>
+                        <div class="text-[10px] text-slate-500">AI_HORDE_API_KEY و GEMINI_API_KEY را در Render Environment بررسی کنید.</div>
                     </div>
                 </div>`;
             }
@@ -2623,9 +2640,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         : `⚠️ پاسخی از مدل دریافت نشد.\n\nجزئیات: ${debugInfo}`;
                 }
             } catch(e) {
-                if (e.name === 'AbortError') { 
-                    setProcessingState(false); 
-                    return; 
+                if (e.name === 'AbortError') {
+                    setProcessingState(false);
+                    try {
+                        const le = document.getElementById(loadingId);
+                        if (le) le.remove();
+                    } catch (e2) {}
+                    return;
                 }
                 isError = true;
                 console.error("Kavosh AI Error:", e);
