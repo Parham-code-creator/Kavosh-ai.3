@@ -218,15 +218,16 @@ app.post('/api/verify-otp', async (req, res) => {
 });
 
 const GEMINI_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
   'gemini-flash-latest',
-  'gemini-2.5-flash-lite'
+  'gemini-2.0-flash'
 ];
 const GEMINI_VISION_MODELS = [
-  'gemini-2.5-flash',
-  'gemini-2.0-flash',
-  'gemini-flash-latest'
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-flash-latest',
+  'gemini-2.0-flash'
 ];
 
 app.post('/api/groq', async (req, res) => {
@@ -658,7 +659,7 @@ app.post('/api/image', async (req, res) => {
     // 2) Gemini image
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
-      for (const model of ['gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation', 'gemini-2.5-flash-image-preview']) {
+      for (const model of ['gemini-3.5-flash-image', 'gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation']) {
         try {
           const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
           const response = await fetch(url, {
