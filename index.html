@@ -2122,10 +2122,15 @@
         }
 
         function handleSendAction() {
-            // Hide suggestions once user starts chatting
             const sugg = document.getElementById('input-suggestions');
             if (sugg) sugg.style.display = 'none';
-            // یک حالت واحد: متن + در صورت نیاز تصویر داخل همان پاسخ
+            const input = document.getElementById('user-input');
+            const text = (input && input.value || '').trim();
+            // اگر حالت تصویر است یا پیام فقط درخواست عکس است → مستقیم تصویرساز
+            if ((typeof inputMode !== 'undefined' && inputMode === 'image') || (text && wantsImageInMessage(text) && text.length < 80 && !attachedFiles.length)) {
+                generateImage();
+                return;
+            }
             sendMessage();
         }
 
@@ -2135,50 +2140,51 @@
         }
 
         async function fetchGeneratedImageUrl(promptText) {
+            const prompt = String(promptText || '').trim().slice(0, 400);
+            if (!prompt) return null;
+            lastImageRequestTime = Date.now();
+
+            // 1) سرور
             try {
-                const now = Date.now();
-                if (now - lastImageRequestTime < 15000) return null;
-                const quota = checkUserQuota('img');
-                if (!quota.allowed) return null;
-
-                let finalPrompt = promptText;
-                try {
-                    const promptRes = await fetch('/api/groq', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            model: 'gemini-3.5-flash-lite',
-                            messages: [
-                                { role: 'system', content: 'Convert the user image request to ONE short English image prompt. Stay faithful. Output only the prompt line.' },
-                                { role: 'user', content: promptText }
-                            ],
-                            temperature: 0.2,
-                            max_tokens: 120
-                        })
-                    });
-                    if (promptRes.ok) {
-                        const promptData = await promptRes.json();
-                        const p = promptData.choices?.[0]?.message?.content;
-                        if (p && String(p).trim()) finalPrompt = String(p).trim().replace(/^["']|["']$/g, '');
-                    }
-                } catch (e) {}
-
-                lastImageRequestTime = Date.now();
+                const ctrl = new AbortController();
+                const timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 28000);
                 const imgRes = await fetch('/api/image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt: finalPrompt })
+                    body: JSON.stringify({ prompt: prompt, width: 768, height: 768 }),
+                    signal: ctrl.signal
                 });
-                const imgData = await imgRes.json().catch(() => ({}));
-                if (!imgRes.ok) return null;
-                const imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
-                if (imageUrl) {
-                    try { incrementQuota('img'); } catch (e) {}
+                clearTimeout(timer);
+                if (imgRes.ok) {
+                    const imgData = await imgRes.json().catch(function () { return {}; });
+                    const imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
+                    if (imageUrl) {
+                        try { incrementQuota('img'); } catch (e) {}
+                        return imageUrl;
+                    }
                 }
-                return imageUrl || null;
             } catch (e) {
-                return null;
+                console.warn('server image', e);
             }
+
+            // 2) مستقیم از کلاینت (اگر سرور نتوانست)
+            try {
+                const seed = Date.now() % 999999;
+                const directUrl = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt)
+                    + '?width=768&height=768&nologo=true&model=flux&seed=' + seed;
+                const ok = await new Promise(function (resolve) {
+                    const img = new Image();
+                    const t = setTimeout(function () { resolve(false); }, 20000);
+                    img.onload = function () { clearTimeout(t); resolve(true); };
+                    img.onerror = function () { clearTimeout(t); resolve(false); };
+                    img.src = directUrl;
+                });
+                if (ok) {
+                    try { incrementQuota('img'); } catch (e) {}
+                    return directUrl;
+                }
+            } catch (e) {}
+            return null;
         }
 
         function setProcessingState(isProcessing) {
@@ -2204,29 +2210,21 @@
 
         async function generateImage() {
             const input = document.getElementById('user-input');
-            const text = input.value.trim();
-            if (!text) return;
-
-            // محدودیت کوتاه برای جلوگیری از اسپم سرویس رایگان
-            const now = Date.now();
-            if (now - lastImageRequestTime < 8000) {
-                const waitSeconds = Math.ceil((8000 - (now - lastImageRequestTime)) / 1000);
-                showToast(currentLang === 'en' 
-                    ? `Please wait ${waitSeconds}s before generating another image.` 
-                    : `لطفاً ${waitSeconds} ثانیه صبر کنید و دوباره تصویر بسازید.`, 'error');
+            const text = (input && input.value || '').trim();
+            if (!text) {
+                showToast(currentLang === 'en' ? 'Write an image description first' : 'اول توضیح تصویر را بنویس', 'error');
                 return;
             }
-
+            const now = Date.now();
+            if (now - lastImageRequestTime < 5000) {
+                showToast('لطفاً چند ثانیه صبر کنید', 'error');
+                return;
+            }
             const quota = checkUserQuota('img');
             if (!quota.allowed) {
-                if (!currentUser) {
-                    showToast(quota.message, 'error');
-                    openAuthModal();
-                } else if (quota.isQuota) {
-                    showQuotaExceededMessage('img');
-                } else {
-                    showToast(quota.message, 'error');
-                }
+                if (!currentUser) { showToast(quota.message, 'error'); openAuthModal(); }
+                else if (quota.isQuota) showQuotaExceededMessage('img');
+                else showToast(quota.message, 'error');
                 return;
             }
 
@@ -2234,158 +2232,62 @@
             const container = document.getElementById('chat-container');
             const welcome = document.getElementById('welcome-screen');
             if (welcome) welcome.remove();
-
             const t = translations[currentLang];
 
-            // نمایش پیام کاربر
             container.innerHTML += `
                 <div class="flex items-start gap-4 max-w-3xl mx-auto justify-end animate-slide-up">
                     <div class="msg-user text-white px-5 py-3.5 rounded-2xl rounded-tr-md text-sm space-y-2 max-w-[85%]">
                         <div>🎨 ${escapeHtml(text)}</div>
                     </div>
                 </div>`;
-            input.value = '';
+            if (input) input.value = '';
             ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
 
             const loadingId = 'img-loading-' + Date.now();
             container.innerHTML += `
                 <div id="${loadingId}" class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
-                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-lg shadow-violet-500/30">ک</div>
-                    <div class="msg-ai w-full max-w-[450px] p-6 rounded-2xl rounded-tl-md flex flex-col items-center justify-center text-white space-y-3">
-                        <div class="think-orbit"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
-                        <div id="${loadingId}-text" class="text-sm font-bold text-amber-300 text-center tracking-wide">${t.imgLoadingText}</div>
-                        <div class="text-[11px] text-slate-400">${currentLang === 'en' ? 'Please wait...' : 'لطفاً صبر کنید...'}</div>
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
+                    <div class="msg-ai w-full max-w-[450px] p-6 rounded-2xl rounded-tl-md flex flex-col items-center justify-center text-slate-300 space-y-3">
+                        <div class="think-orbit"><span></span><span></span><span></span><span></span></div>
+                        <div class="text-xs">${currentLang === 'en' ? 'Generating image...' : 'در حال ساخت تصویر...'}</div>
                     </div>
                 </div>`;
             ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
 
-            // ---- ساخت پرامپت دقیق ولی وفادار به درخواست کاربر ----
-            let finalPrompt = text;
-            const hasPersian = /[\u0600-\u06FF]/.test(text);
-
+            let imageUrl = null;
             try {
-                const promptRes = await fetch("/api/groq", {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        model: "gemini-3.5-flash-lite",
-                        messages: [
-                            {
-                                role: "system",
-                                content: `You convert image requests into a SHORT English prompt for an image model.
-Rules:
-- Stay 100% faithful to the user's subject. Do NOT change the subject or add unrelated objects/people/scenes.
-- If the user writes Persian, translate accurately to English.
-- Add only light quality words: high quality, detailed, sharp focus.
-- Do NOT invent a different scene.
-- Output ONLY one English prompt line, no quotes, no explanation.`
-                            },
-                            { role: "user", content: text }
-                        ],
-                        temperature: 0.2,
-                        max_tokens: 120
-                    })
-                });
-
-                if (promptRes.ok) {
-                    const promptData = await promptRes.json();
-                    if (promptData.choices?.[0]?.message?.content) {
-                        let p = promptData.choices[0].message.content.trim().replace(/^["']|["']$/g, '');
-                        // اگر مدل خیلی منحرف شد، همان متن کاربر را با پیشوند ساده بفرست
-                        if (p && p.length < 400) finalPrompt = p;
-                    }
-                }
+                imageUrl = await fetchGeneratedImageUrl(text);
             } catch (e) {
-                console.warn("Prompt enhancement failed", e);
+                console.error(e);
             }
 
-            // اگر فارسی ماند، حداقل برچسب انگلیسی بگذار
-            if (/[\u0600-\u06FF]/.test(finalPrompt)) {
-                finalPrompt = 'High quality detailed image of: ' + text;
-            }
+            const loadingEl = document.getElementById(loadingId);
+            if (loadingEl) loadingEl.remove();
+            setProcessingState(false);
 
-            // ساخت تصویر از طریق بک‌اند خود سایت (Gemini / HuggingFace)
-            lastImageRequestTime = Date.now();
-            currentAbortController = new AbortController();
-
-            try {
-                const imgRes = await fetch("/api/image", {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        prompt: finalPrompt,
-                        width: 1024,
-                        height: 1024
-                    }),
-                    signal: currentAbortController.signal
-                });
-
-                const loadingEl = document.getElementById(loadingId);
-                if (loadingEl) loadingEl.remove();
-                setProcessingState(false);
-
-                let imageUrl = null;
-                let usedProvider = '';
-
-                if (imgRes.ok) {
-                    const imgData = await imgRes.json();
-                    imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
-                    usedProvider = imgData.provider || '';
-                }
-
-                if (!imageUrl) {
-                    const errData = await imgRes.json().catch(() => ({}));
-                    throw new Error(errData.error || errData.message || 'سرویس ساخت تصویر در دسترس نیست. کلید GEMINI_API_KEY یا HF_TOKEN را در سرور بررسی کنید.');
-                }
-
-                incrementQuota('img');
+            if (imageUrl) {
                 container.innerHTML += `
-                    <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
-                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-lg shadow-violet-500/30">ک</div>
-                        <div class="msg-ai p-3 rounded-2xl rounded-tl-md text-sm space-y-3 max-w-[90%]">
-                            <img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="${escapeHtml(text)}" loading="lazy" />
-                            <div class="text-[11px] text-slate-400 px-1">${escapeHtml(text)}</div>
-                            <div class="text-[10px] text-slate-500 px-1 dir-ltr text-left">prompt: ${escapeHtml(finalPrompt).slice(0, 180)}</div>
-                        </div>
-                    </div>`;
-                ensureEnamadFooter();
+                <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
+                    <div class="msg-ai p-3 rounded-2xl rounded-tl-md max-w-[85%] space-y-2">
+                        <img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="generated" />
+                        <div class="text-[11px] text-slate-400 px-1">${escapeHtml(text)}</div>
+                    </div>
+                </div>`;
+            } else {
+                container.innerHTML += `
+                <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
+                    <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
+                    <div class="msg-ai p-4 rounded-2xl rounded-tl-md text-sm text-amber-300 border border-amber-500/30 max-w-[85%]">
+                        ساخت تصویر ناموفق بود. اتصال اینترنت را بررسی کنید و دوباره تلاش کنید.
+                    </div>
+                </div>`;
+            }
+            ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
-                saveCurrentChatToStorage(container.innerHTML, t.imagePrefix + text);
-                if (typeof saveLibraryImage === 'function') {
-                    saveLibraryImage({
-                        id: 'img_' + Date.now(),
-                        url: imageUrl,
-                        prompt: text,
-                        title: (text || '').slice(0, 80),
-                        finalPrompt: finalPrompt,
-                        at: Date.now(),
-                        chatId: currentChatId || null
-                    });
-                }
-
-            } catch (e) {
-                if (e.name === 'AbortError') {
-                    setProcessingState(false);
-                    return;
-                }
-                console.error("Image gen error:", e);
-                const loadingEl = document.getElementById(loadingId);
-                if (loadingEl) loadingEl.remove();
-                setProcessingState(false);
-
-                const realErr = (e && e.message) ? e.message : String(e);
-                container.innerHTML += `
-                    <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
-                        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
-                        <div class="msg-ai p-4 rounded-2xl rounded-tl-md text-sm text-amber-200 max-w-[85%] border border-amber-500/30 space-y-2">
-                            <div>⚠️ ${currentLang === 'en' ? 'Image generation failed' : 'ساخت تصویر ناموفق بود'}</div>
-                            <div class="text-xs text-slate-400 leading-relaxed whitespace-pre-wrap break-words">${escapeHtml(realErr)}</div>
-                            <div class="text-[10px] text-slate-500">اگر نوشته HF_TOKEN یا 401/403 است، توکن هاگینگ‌فیس را در Environment سرور چک کنید.</div>
-                        </div>
-                    </div>`;
-            }
+            try { saveCurrentChatToStorage(container.innerHTML, text); } catch (e) {}
         }
 
         // ===== انتخاب مدل و فایل =====
@@ -2443,7 +2345,7 @@ Rules:
                     let dataUrl = await readFileAsDataURL(f);
                     try {
                         if (typeof compressReceiptImage === 'function') {
-                            dataUrl = await compressReceiptImage(dataUrl, 640, 0.55);
+                            dataUrl = await compressReceiptImage(dataUrl, 512, 0.5);
                         }
                     } catch (e) {}
                     attachedFiles.push({ name: f.name, type: 'image/jpeg', dataUrl: dataUrl, isImage: true });
@@ -2685,12 +2587,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     body: JSON.stringify({ 
                         model: (AI_MODEL_MAP[selectedAiModel] || 'gemini-3.5-flash-lite'),
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
-                        images: (sentFiles || []).filter(f => f.dataUrl).map(f => ({
+                        images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 1).map(f => ({
                             mimeType: f.type || 'image/jpeg',
                             data: f.dataUrl
                         })),
                         temperature: 0.4,
-                        max_tokens: ((sentFiles || []).some(f => f && f.dataUrl) ? 2048 : ( /کد|code|source|ایندکس|index.html|کامل|تمام/i.test(text) ? 32768 : 4096 ))
+                        max_tokens: ((sentFiles || []).some(f => f && f.dataUrl) ? 1024 : ( /کد|code|source|ایندکس|index.html|کامل|تمام/i.test(text) ? 32768 : 4096 ))
                     }),
                     signal: currentAbortController.signal
                 });
