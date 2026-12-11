@@ -2150,7 +2150,7 @@
                 const imgRes = await fetch('/api/image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt: prompt, width: 768, height: 768 }),
+                    body: JSON.stringify({ prompt: prompt, width: 512, height: 512 }),
                     signal: currentAbortController.signal
                 });
                 clearTimeout(timer);
@@ -2177,10 +2177,18 @@
         }
 
         function setProcessingState(isProcessing) {
+            window.__kavoshProcessing = !!isProcessing;
             const sendBtn = document.getElementById('send-btn');
             const stopBtn = document.getElementById('stop-btn');
-            if (sendBtn) sendBtn.style.display = isProcessing ? 'none' : 'flex';
-            if (stopBtn) stopBtn.style.display = isProcessing ? 'flex' : 'none';
+            if (sendBtn) {
+                sendBtn.style.display = isProcessing ? 'none' : 'flex';
+                sendBtn.style.visibility = isProcessing ? 'hidden' : 'visible';
+            }
+            if (stopBtn) {
+                stopBtn.style.display = isProcessing ? 'flex' : 'none';
+                stopBtn.style.visibility = isProcessing ? 'visible' : 'hidden';
+                if (isProcessing) stopBtn.style.opacity = '1';
+            }
         }
 
         function stopCurrentProcess() {
@@ -2194,7 +2202,6 @@
                 try { clearInterval(currentInterval); } catch (e) {}
                 currentInterval = null;
             }
-            // حذف همه نشانگرهای در حال بارگذاری
             try {
                 document.querySelectorAll('[id^="loading-"], [id^="img-loading-"]').forEach(function (el) {
                     el.remove();
@@ -2529,6 +2536,8 @@
             const thinkSteps = currentLang === 'en' ? thinkStepsEn : thinkStepsFa;
             let stepIdx = 0;
             currentInterval = setInterval(() => {
+                // دکمه توقف را تا پایان کار نگه دار
+                if (window.__kavoshProcessing) setProcessingState(true);
                 const sec = Math.floor((Date.now() - thinkStart) / 1000);
                 const timerEl = document.getElementById(loadingId + '-timer');
                 const stepsEl = document.getElementById(loadingId + '-steps');
@@ -2548,6 +2557,10 @@
             let aiReply = "";
             let isError = false;
             currentAbortController = new AbortController();
+            // اگر API بیش از ۵۰ثانیه جواب نداد، قطع کن و خطا نشان بده
+            const chatTimeout = setTimeout(function () {
+                try { if (currentAbortController) currentAbortController.abort(); } catch (e) {}
+            }, 50000);
             
             const isUserEnglish = /^[A-Za-z0-9\s.,?!@#$%^&*()_+-=;:""'']+$/.test(text.substring(0, 15));
             const hasAttach = (sentFiles || []).length > 0;
@@ -2617,6 +2630,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     signal: currentAbortController.signal
                 });
 
+                try { clearTimeout(chatTimeout); } catch (e0) {}
                 const data = await res.json();
                 console.log("Groq response:", data);
 
@@ -2640,11 +2654,15 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         : `⚠️ پاسخی از مدل دریافت نشد.\n\nجزئیات: ${debugInfo}`;
                 }
             } catch(e) {
+                try { clearTimeout(chatTimeout); } catch (e0) {}
                 if (e.name === 'AbortError') {
                     setProcessingState(false);
+                    if (currentInterval) { clearInterval(currentInterval); currentInterval = null; }
                     try {
                         const le = document.getElementById(loadingId);
-                        if (le) le.remove();
+                        if (le) {
+                            le.outerHTML = `<div class="flex items-start gap-4 max-w-3xl mx-auto"><div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div><div class="msg-ai p-4 rounded-2xl text-sm text-amber-300 border border-amber-500/30">زمان پاسخ تمام شد یا متوقف شد. دوباره تلاش کنید.</div></div>`;
+                        }
                     } catch (e2) {}
                     return;
                 }

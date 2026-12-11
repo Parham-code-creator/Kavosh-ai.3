@@ -219,14 +219,14 @@ app.post('/api/verify-otp', async (req, res) => {
 
 const GEMINI_MODELS = [
   'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
   'gemini-flash-latest',
+  'gemini-3.5-flash',
   'gemini-2.0-flash'
 ];
 const GEMINI_VISION_MODELS = [
   'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
   'gemini-flash-latest',
+  'gemini-3.5-flash',
   'gemini-2.0-flash'
 ];
 
@@ -355,7 +355,7 @@ app.post('/api/groq', async (req, res) => {
     }
 
     let lastError = null;
-    for (const model of modelsToTry.slice(0, hasVision ? 3 : 2)) {
+    for (const model of modelsToTry.slice(0, 4)) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
         const response = await fetch(url, {
@@ -586,15 +586,16 @@ app.post('/api/image', async (req, res) => {
     let cleanPrompt = String(prompt).trim().slice(0, 500);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
 
-    cleanPrompt = cleanPrompt.replace(/^(بکش|بساز|draw|generate|create)\s*/i, '').trim() || cleanPrompt;
-    const finalPrompt = `High quality, detailed, faithful image of: ${cleanPrompt}. Exact subject as requested, no unrelated objects.`;
+    cleanPrompt = cleanPrompt.replace(/^(بکش|بساز|draw|generate|create|یک\s+)/i, '').trim() || cleanPrompt;
+    const finalPrompt = `High quality detailed image: ${cleanPrompt}. Stay faithful to the subject.`;
 
-    const w = Math.min(Math.max(parseInt(req.body.width || 768, 10) || 768, 512), 1024);
-    const h = Math.min(Math.max(parseInt(req.body.height || 768, 10) || 768, 512), 1024);
+    // AI Horde در ترافیک بالا فقط تا 512x512 بدون kudos اضافه قبول می‌کند
+    const w = 512;
+    const h = 512;
     const errors = [];
     const timeout = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
-    // 1) AI Horde — اگر کلید دارید اولویت اول
+    // 1) AI Horde
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
     if (hordeKey && hordeKey !== '0000000000') {
       try {
@@ -608,23 +609,26 @@ app.post('/api/image', async (req, res) => {
           body: JSON.stringify({
             prompt: finalPrompt,
             params: {
-              width: Math.min(w, 768),
-              height: Math.min(h, 768),
-              steps: 25,
-              cfg_scale: 7.5,
+              width: 512,
+              height: 512,
+              steps: 20,
+              cfg_scale: 7,
               n: 1,
-              sampler_name: 'k_euler'
+              sampler_name: 'k_euler',
+              denoising_strength: 1.0
             },
             nsfw: false,
             censor_nsfw: true,
             models: ['stable_diffusion'],
-            r2: true
+            r2: true,
+            trusted_workers: false,
+            slow_workers: true
           }),
-          signal: timeout(25000)
+          signal: timeout(20000)
         });
         const submitData = await submitRes.json().catch(() => ({}));
         if (submitRes.ok && submitData.id) {
-          for (let i = 0; i < 24; i++) {
+          for (let i = 0; i < 30; i++) {
             await new Promise(r => setTimeout(r, 2500));
             const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + submitData.id, {
               headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
@@ -647,21 +651,27 @@ app.post('/api/image', async (req, res) => {
               break;
             }
           }
-          if (!errors.find(e => String(e).includes('AIHorde'))) errors.push('AIHorde timeout');
+          if (!errors.some(e => String(e).includes('AIHorde'))) errors.push('AIHorde timeout');
         } else {
-          errors.push('AIHorde submit: ' + JSON.stringify(submitData).slice(0, 150));
+          errors.push('AIHorde: ' + JSON.stringify(submitData).slice(0, 180));
         }
       } catch (e) {
         errors.push('AIHorde: ' + (e.message || e));
       }
+    } else {
+      errors.push('AI_HORDE_API_KEY missing');
     }
 
-    // 2) Gemini image
+    // 2) Gemini image (فقط مدل‌هایی که معمولاً کار می‌کنند)
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
-      for (const model of ['gemini-3.5-flash-image', 'gemini-2.5-flash-image', 'gemini-2.0-flash-preview-image-generation']) {
+      for (const model of [
+        'gemini-2.0-flash-preview-image-generation',
+        'gemini-2.5-flash-image',
+        'imagen-3.0-generate-002'
+      ]) {
         try {
-          const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`;
+          const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey;
           const response = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -669,7 +679,7 @@ app.post('/api/image', async (req, res) => {
               contents: [{ role: 'user', parts: [{ text: finalPrompt }] }],
               generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
             }),
-            signal: timeout(45000)
+            signal: timeout(40000)
           });
           const data = await response.json().catch(() => ({}));
           if (response.ok) {
@@ -678,30 +688,33 @@ app.post('/api/image', async (req, res) => {
               const inline = part.inlineData || part.inline_data;
               if (inline && inline.data) {
                 const mime = inline.mimeType || inline.mime_type || 'image/png';
-                return res.json({ url: `data:${mime};base64,${inline.data}`, provider: model, prompt: cleanPrompt });
+                return res.json({ url: 'data:' + mime + ';base64,' + inline.data, provider: model, prompt: cleanPrompt });
               }
             }
           }
-          errors.push(model + ': ' + ((data.error && data.error.message) || response.status));
+          const msg = (data.error && data.error.message) || String(response.status);
+          if (!String(msg).includes('not found') && !String(msg).includes('not supported')) {
+            errors.push(model + ': ' + msg);
+          }
         } catch (e) {
           errors.push(model + ': ' + (e.message || e));
         }
       }
     }
 
-    // 3) Hugging Face
+    // 3) HF
     const hfToken = process.env.HF_TOKEN;
     if (hfToken) {
       try {
         const response = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
           method: 'POST',
           headers: {
-            Authorization: `Bearer ${hfToken}`,
+            Authorization: 'Bearer ' + hfToken,
             'Content-Type': 'application/json',
             Accept: 'image/png'
           },
-          body: JSON.stringify({ inputs: finalPrompt, parameters: { width: Math.min(w, 1024), height: Math.min(h, 1024) } }),
-          signal: timeout(55000)
+          body: JSON.stringify({ inputs: finalPrompt, parameters: { width: 512, height: 512 } }),
+          signal: timeout(50000)
         });
         if (response.ok) {
           const ct = (response.headers.get('content-type') || '').toLowerCase();
@@ -709,7 +722,7 @@ app.post('/api/image', async (req, res) => {
             const buffer = Buffer.from(await response.arrayBuffer());
             if (buffer.byteLength > 1500) {
               return res.json({
-                url: `data:image/png;base64,${buffer.toString('base64')}`,
+                url: 'data:image/png;base64,' + buffer.toString('base64'),
                 provider: 'hf-flux',
                 prompt: cleanPrompt
               });
@@ -724,7 +737,7 @@ app.post('/api/image', async (req, res) => {
 
     return res.status(500).json({
       error: 'Image generation failed: ' + (errors.join(' | ') || 'no provider'),
-      hint: 'AI_HORDE_API_KEY یا GEMINI_API_KEY یا HF_TOKEN را در Render Environment بگذارید.'
+      hint: 'AI_HORDE_API_KEY را چک کنید. برای Horde الان 512x512 ارسال می‌شود.'
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
@@ -1228,7 +1241,7 @@ app.get('*', (req, res, next) => {
   return res.status(404).send('Not Found');
 });
 
-const PORT = process.env.PORT || 3000; 
+const PORT = process.env.PORT || 3000;
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`Server running on port ${PORT}`);
   console.log('ROOT:', ROOT);
