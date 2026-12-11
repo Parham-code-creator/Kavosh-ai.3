@@ -230,6 +230,16 @@ const GEMINI_VISION_MODELS = [
   'gemini-2.0-flash'
 ];
 
+
+app.get('/api/health', (req, res) => {
+  res.json({
+    ok: true,
+    gemini: !!(process.env.GEMINI_API_KEY && String(process.env.GEMINI_API_KEY).length > 10),
+    horde: !!(process.env.AI_HORDE_API_KEY && String(process.env.AI_HORDE_API_KEY).length > 5 && process.env.AI_HORDE_API_KEY !== '0000000000'),
+    hf: !!(process.env.HF_TOKEN && String(process.env.HF_TOKEN).length > 5)
+  });
+});
+
 app.post('/api/groq', async (req, res) => {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
@@ -595,8 +605,17 @@ app.post('/api/image', async (req, res) => {
     const errors = [];
     const timeout = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
-    // 1) AI Horde
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
+    const geminiKeyEarly = process.env.GEMINI_API_KEY || '';
+    const hfEarly = process.env.HF_TOKEN || '';
+    if ((!hordeKey || hordeKey === '0000000000') && !geminiKeyEarly && !hfEarly) {
+      return res.status(500).json({
+        error: 'هیچ کلید تصویرسازی تنظیم نشده است',
+        hint: 'در Render → Environment مقدار AI_HORDE_API_KEY را بگذارید و Save کنید.'
+      });
+    }
+
+    // 1) AI Horde
     if (hordeKey && hordeKey !== '0000000000') {
       try {
         const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {

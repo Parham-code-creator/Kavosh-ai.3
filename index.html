@@ -2146,7 +2146,7 @@
             window.__lastImageError = '';
             try {
                 currentAbortController = new AbortController();
-                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 70000);
+                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 45000);
                 const imgRes = await fetch('/api/image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -2421,22 +2421,31 @@
 
 
         function buildApiMessages(systemPrompt, userText, files) {
-            let userContent = buildMessageWithAttachments(userText, files);
-            const wantsCode = /کد|code|source|ایندکس|index\.html|کامل|تمام/i.test(userText || '');
-            const hasImages = (files || []).some(f => f && f.dataUrl);
-            if (hasImages && conversationMemory.length > 10) conversationMemory = conversationMemory.slice(-10);
-            if (!wantsCode && userContent.length > 100000) {
-                userContent = userContent.slice(0, 60000) + ' | ' + userContent.slice(-30000);
-            }
-            conversationMemory.push({ role: 'user', content: userContent });
-            while (conversationMemory.length > (hasImages ? 16 : 500)) conversationMemory.shift();
             try {
-                if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
-            } catch (e) {}
-            let mem = conversationMemory;
-            if (hasImages && mem.length > 6) mem = mem.slice(-6);
-            const msgs = mem.map(m => ({ role: m.role, content: (m.content || '').slice(0, 8000) }));
-            return [{ role: 'system', content: systemPrompt }, ...msgs];
+                if (!Array.isArray(conversationMemory)) conversationMemory = [];
+                let userContent = buildMessageWithAttachments(userText, files);
+                const wantsCode = /کد|code|source|ایندکس|index\.html|کامل|تمام/i.test(userText || '');
+                const hasImages = (files || []).some(f => f && f.dataUrl);
+                if (hasImages && conversationMemory.length > 10) conversationMemory = conversationMemory.slice(-10);
+                if (!wantsCode && userContent.length > 100000) {
+                    userContent = userContent.slice(0, 60000) + ' | ' + userContent.slice(-30000);
+                }
+                conversationMemory.push({ role: 'user', content: userContent });
+                while (conversationMemory.length > (hasImages ? 16 : 200)) conversationMemory.shift();
+                try {
+                    if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
+                } catch (e) {}
+                let mem = conversationMemory;
+                if (hasImages && mem.length > 6) mem = mem.slice(-6);
+                const msgs = mem.map(m => ({ role: m.role, content: String(m.content || '').slice(0, 8000) }));
+                return [{ role: 'system', content: systemPrompt || '' }, ...msgs];
+            } catch (e) {
+                console.warn('buildApiMessages', e);
+                return [
+                    { role: 'system', content: systemPrompt || '' },
+                    { role: 'user', content: String(userText || '') }
+                ];
+            }
         }
 
         function rememberAssistantReply(text) {
@@ -2618,7 +2627,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ 
-                        model: ((sentFiles || []).some(f => f && f.dataUrl) ? 'gemini-3.5-flash-lite' : (AI_MODEL_MAP[selectedAiModel] || 'gemini-3.5-flash-lite')),
+                        model: 'gemini-3.5-flash-lite',
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
                         images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 2).map(f => ({
                             mimeType: f.type || 'image/jpeg',
@@ -2704,9 +2713,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 } catch (e) {}
             }
 
+            try { clearTimeout(chatTimeout); } catch (e0) {}
             setProcessingState(false);
             if (currentInterval) { clearInterval(currentInterval); currentInterval = null; }
-            if (!isError) incrementQuota('msg');
+            if (!isError) {
+                try { incrementQuota('msg'); } catch (e) {}
+            }
 
             const thinkSeconds = Math.max(1, Math.floor((Date.now() - thinkStart) / 1000));
 
@@ -2746,33 +2758,57 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
             }
 
-            // حذف نشانگر در حال کار
-            const loadingEl = document.getElementById(loadingId);
-            if (loadingEl) loadingEl.remove();
-            
-            const encodedAiText = encodeURIComponent(aiReply);
-            const encodedSpeechText = encodeURIComponent(aiReply);
-            const formattedBody = isError ? `<div class="text-red-300 whitespace-pre-line">${escapeHtml(aiReply)}</div>` : formatAiContent(aiReply);
-            const thinkBadge = currentLang === 'en'
-                ? `Thought for ${thinkSeconds}s`
-                : `فکر کرده برای ${thinkSeconds}ث`;
-            
-            container.innerHTML += `
+            // حذف نشانگر در حال کار و نمایش جواب — همیشه
+            try {
+                const loadingEl = document.getElementById(loadingId);
+                if (loadingEl) loadingEl.remove();
+            } catch (e) {}
+            try {
+                if (!aiReply) {
+                    isError = true;
+                    aiReply = 'پاسخی دریافت نشد. دوباره تلاش کنید.';
+                }
+                const encodedAiText = encodeURIComponent(aiReply);
+                let formattedBody;
+                try {
+                    formattedBody = isError
+                        ? `<div class="text-red-300 whitespace-pre-line">${escapeHtml(aiReply)}</div>`
+                        : formatAiContent(aiReply);
+                } catch (e) {
+                    formattedBody = `<div class="whitespace-pre-wrap">${escapeHtml(aiReply)}</div>`;
+                }
+                const thinkBadge = currentLang === 'en'
+                    ? `Thought for ${thinkSeconds}s`
+                    : `فکر کرده برای ${thinkSeconds}ث`;
+                let actions = '';
+                try { actions = buildMsgActionBar(encodedAiText, { showVoice: !isError }); } catch (e) { actions = ''; }
+                container.innerHTML += `
                 <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center text-white text-xs font-bold shrink-0 shadow-lg shadow-sky-500/30">ک</div>
                     <div class="msg-ai p-4.5 rounded-2xl rounded-tl-md text-sm text-slate-200 space-y-3 max-w-[85%] ${isError ? 'border border-red-500/30' : ''}">
                         <div class="text-[10px] text-slate-500 flex items-center gap-1.5 -mt-1 mb-1">
                             <i class="fa-regular fa-clock"></i> ${thinkBadge}
                         </div>
-                        ${fileDownloadHtml}
+                        ${fileDownloadHtml || ''}
                         ${formattedBody}
-                        ${mixedImageHtml}
-                        ${buildMsgActionBar(encodedAiText, { showVoice: !isError })}
+                        ${mixedImageHtml || ''}
+                        ${actions}
                     </div>
                 </div>`;
-            ensureEnamadFooter();
-            container.scrollTop = container.scrollHeight;
-            if (!isError) { saveCurrentChatToStorage(container.innerHTML, text); try { snapshotCurrentChat(); } catch(e) {} }
+                ensureEnamadFooter();
+                container.scrollTop = container.scrollHeight;
+                if (!isError) { try { saveCurrentChatToStorage(container.innerHTML, text); snapshotCurrentChat(); } catch(e) {} }
+            } catch (e) {
+                console.error('render reply', e);
+                try {
+                    const loadingEl = document.getElementById(loadingId);
+                    if (loadingEl) loadingEl.remove();
+                } catch (e2) {}
+                setProcessingState(false);
+                try {
+                    container.innerHTML += `<div class="max-w-3xl mx-auto p-4 text-amber-300 text-sm">خطا در نمایش پاسخ. متن خام: ${escapeHtml(String(aiReply || e.message || '').slice(0, 500))}</div>`;
+                } catch (e3) {}
+            }
         }
 
 
