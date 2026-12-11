@@ -2198,84 +2198,8 @@
                 currentAbortController.abort();
                 currentAbortController = null;
             }
-            if (currentTimer) { clearTimeout(currentTimer); currentTimer = null; }
-            if (currentInterval) { clearInterval(currentInterval); currentInterval = null; }
-
-            const activeLoadings = document.querySelectorAll('[id^="loading-"], [id^="img-loading-"]');
-            activeLoadings.forEach(el => {
-                el.innerHTML = `<div class="text-xs text-red-400 p-3">❌ ${currentLang === 'en' ? 'Operation stopped.' : 'عملیات متوقف شد.'}</div>`;
-                el.id = '';
-            });
             setProcessingState(false);
-        }
-
-        function downloadTextAsFile(filename, content) {
-            try {
-                const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = filename || 'kavosh-file.txt';
-                document.body.appendChild(a);
-                a.click();
-                a.remove();
-                setTimeout(() => URL.revokeObjectURL(url), 2000);
-                showToast(currentLang === 'en' ? 'File download started' : 'دانلود فایل شروع شد');
-            } catch (e) {
-                showToast(currentLang === 'en' ? 'Download failed' : 'دانلود ناموفق بود', 'error');
-            }
-        }
-
-        function suggestFilenameFromText(text, userText) {
-            const u = String(userText || '').toLowerCase();
-            const head = String(text || '').slice(0, 1200);
-            if (/html|سایت|صفحه|index/.test(u) || /<!doctype html|<html/i.test(head)) return 'kavosh-app.html';
-            if (/react|jsx/.test(u)) return 'App.jsx';
-            if (/python|پایتون|\.py/.test(u) || /^\s*(def|import|from)\s/m.test(head)) return 'main.py';
-            if (/javascript|\.js|node|server|express/.test(u) || /require\(|module\.exports/.test(head)) return 'server.js';
-            if (/css|استایل/.test(u)) return 'styles.css';
-            if (/json/.test(u)) return 'data.json';
-            return 'kavosh-code.txt';
-        }
-
-        function extractLargeCodePayload(text) {
-            if (!text) return null;
-            const blocks = [];
-            const re = /```\w*\n?([\s\S]*?)```/g;
-            let m;
-            while ((m = re.exec(text)) !== null) {
-                if (m[1] && m[1].trim()) blocks.push(m[1].replace(/\n$/, ''));
-            }
-            if (blocks.length) {
-                const joined = blocks.join('\n\n');
-                if (joined.length >= 70000 || text.length >= 70000) return joined.length >= 1000 ? joined : text;
-            }
-            if (text.length >= 70000) return text;
-            return null;
-        }
-
-        function copyText(encodedText) {
-            const decodedText = decodeURIComponent(encodedText);
-            navigator.clipboard.writeText(decodedText).then(() => showToast(currentLang === 'en' ? 'Text copied!' : 'متن با موفقیت کپی شد!'));
-        }
-
-        function editMessage(encodedText) {
-            const decodedText = decodeURIComponent(encodedText);
-            document.getElementById('user-input').value = decodedText;
-            document.getElementById('user-input').focus();
-        }
-
-        function speakText(encodedText) {
-            const decodedText = decodeURIComponent(encodedText);
-            if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-                const utterance = new SpeechSynthesisUtterance(decodedText);
-                const isEnglish = /^[A-Za-z0-9\s.,?!@#$%^&*()_+-=;:""'']+$/.test(decodedText.substring(0, 15));
-                utterance.lang = isEnglish ? 'en-US' : 'fa-IR';
-                window.speechSynthesis.speak(utterance);
-            } else {
-                showToast(currentLang === 'en' ? 'Speech not supported.' : 'مرورگر از صوت پشتیبانی نمی‌کند.', 'error');
-            }
+            if (typeof currentInterval !== 'undefined' && currentInterval) { clearInterval(currentInterval); currentInterval = null; }
         }
 
         async function generateImage() {
@@ -2285,8 +2209,8 @@
 
             // محدودیت کوتاه برای جلوگیری از اسپم سرویس رایگان
             const now = Date.now();
-            if (now - lastImageRequestTime < 20000) {
-                const waitSeconds = Math.ceil((20000 - (now - lastImageRequestTime)) / 1000);
+            if (now - lastImageRequestTime < 8000) {
+                const waitSeconds = Math.ceil((8000 - (now - lastImageRequestTime)) / 1000);
                 showToast(currentLang === 'en' 
                     ? `Please wait ${waitSeconds}s before generating another image.` 
                     : `لطفاً ${waitSeconds} ثانیه صبر کنید و دوباره تصویر بسازید.`, 'error');
@@ -2506,6 +2430,7 @@ Rules:
             if (!menu.contains(e.target) && !btn.contains(e.target)) menu.style.display = 'none';
         });
 
+
         async function handleFileAttach(ev) {
             const files = Array.from(ev.target.files || []);
             if (!files.length) return;
@@ -2518,7 +2443,7 @@ Rules:
                     let dataUrl = await readFileAsDataURL(f);
                     try {
                         if (typeof compressReceiptImage === 'function') {
-                            dataUrl = await compressReceiptImage(dataUrl, 1024, 0.72);
+                            dataUrl = await compressReceiptImage(dataUrl, 640, 0.55);
                         }
                     } catch (e) {}
                     attachedFiles.push({ name: f.name, type: 'image/jpeg', dataUrl: dataUrl, isImage: true });
@@ -2600,7 +2525,9 @@ Rules:
             try {
                 if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
             } catch (e) {}
-            const msgs = conversationMemory.map(m => ({ role: m.role, content: m.content || '' }));
+            let mem = conversationMemory;
+            if (hasImages && mem.length > 6) mem = mem.slice(-6);
+            const msgs = mem.map(m => ({ role: m.role, content: (m.content || '').slice(0, 8000) }));
             return [{ role: 'system', content: systemPrompt }, ...msgs];
         }
 
