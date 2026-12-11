@@ -1978,37 +1978,69 @@
         }
 
         function initSpeechRecognition() {
-            if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
-                const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-                recognition = new SpeechRecognition();
+            try {
+                const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+                if (!SR) { recognition = null; return; }
+                recognition = new SR();
                 recognition.lang = currentLang === 'en' ? 'en-US' : 'fa-IR';
+                recognition.continuous = false;
+                recognition.interimResults = false;
+                recognition.maxAlternatives = 1;
                 recognition.onresult = (event) => {
-                    document.getElementById('user-input').value = event.results[0][0].transcript;
+                    const t = event.results[0][0].transcript || '';
+                    const input = document.getElementById('user-input');
+                    if (input && t) input.value = ((input.value || '').trim() + ' ' + t).trim();
                     stopRecordingUI();
                 };
-                recognition.onerror = () => stopRecordingUI();
+                recognition.onerror = (ev) => {
+                    stopRecordingUI();
+                    const err = (ev && ev.error) || '';
+                    if (err === 'not-allowed' || err === 'service-not-allowed') showToast('اجازه میکروفون داده نشده', 'error');
+                    else if (err === 'no-speech') showToast('صدایی شنیده نشد', 'error');
+                };
                 recognition.onend = () => stopRecordingUI();
-            }
+            } catch (e) { recognition = null; }
         }
 
         function toggleVoiceInput() {
-            if (!recognition) { showToast(currentLang === 'en' ? 'Speech recognition not supported.' : 'مرورگر از تشخیص گفتار پشتیبانی نمی‌کند.', 'error'); return; }
+            if (!recognition) initSpeechRecognition();
+            if (!recognition) {
+                showToast('تشخیص گفتار در این محیط کار نمی‌کند. در کروم مرورگر امتحان کنید.', 'error');
+                return;
+            }
             if (isRecording) {
-                recognition.stop();
+                try { recognition.stop(); } catch (e) {}
                 stopRecordingUI();
-            } else {
+                return;
+            }
+            const startRec = () => {
                 try {
+                    recognition.lang = currentLang === 'en' ? 'en-US' : 'fa-IR';
                     recognition.start();
                     isRecording = true;
-                    document.getElementById('mic-btn').classList.add('bg-red-600', 'animate-pulse');
-                } catch(e) {}
-            }
+                    const btn = document.getElementById('mic-btn');
+                    if (btn) btn.classList.add('bg-red-600', 'animate-pulse');
+                    const icon = document.getElementById('mic-icon');
+                    if (icon) icon.className = 'fa-solid fa-stop text-sm';
+                } catch (e) {
+                    stopRecordingUI();
+                    showToast('شروع ضبط ناموفق بود', 'error');
+                }
+            };
+            if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+                    try { stream.getTracks().forEach(t => t.stop()); } catch (e) {}
+                    startRec();
+                }).catch(() => startRec());
+            } else startRec();
         }
 
         function stopRecordingUI() {
             isRecording = false;
             const btn = document.getElementById('mic-btn');
             if (btn) btn.classList.remove('bg-red-600', 'animate-pulse');
+            const icon = document.getElementById('mic-icon');
+            if (icon) icon.className = 'fa-solid fa-microphone text-sm';
         }
 
 
@@ -2477,17 +2509,22 @@ Rules:
         async function handleFileAttach(ev) {
             const files = Array.from(ev.target.files || []);
             if (!files.length) return;
-            for (const f of files.slice(0, 5)) {
-                if (f.size > 4 * 1024 * 1024) {
-                    showToast('فایل بزرگ‌تر از ۴ مگابایت: ' + f.name, 'error');
+            for (const f of files.slice(0, 3)) {
+                if (f.size > 6 * 1024 * 1024) {
+                    showToast('فایل بزرگ‌تر از ۶ مگابایت: ' + f.name, 'error');
                     continue;
                 }
                 if (f.type.startsWith('image/')) {
-                    const dataUrl = await readFileAsDataURL(f);
-                    attachedFiles.push({ name: f.name, type: f.type, dataUrl });
+                    let dataUrl = await readFileAsDataURL(f);
+                    try {
+                        if (typeof compressReceiptImage === 'function') {
+                            dataUrl = await compressReceiptImage(dataUrl, 1024, 0.72);
+                        }
+                    } catch (e) {}
+                    attachedFiles.push({ name: f.name, type: 'image/jpeg', dataUrl: dataUrl, isImage: true });
                 } else {
                     const textContent = await readFileAsText(f);
-                    attachedFiles.push({ name: f.name, type: f.type || 'text', text: textContent.slice(0, 40000) });
+                    attachedFiles.push({ name: f.name, type: f.type || 'text', text: textContent.slice(0, 30000) });
                 }
             }
             updateAttachPreview();
@@ -2513,10 +2550,13 @@ Rules:
         function updateAttachPreview() {
             const el = document.getElementById('attach-preview');
             if (!el) return;
-            if (!attachedFiles.length) { el.textContent = ''; return; }
-            el.innerHTML = attachedFiles.map((f, i) =>
-                `<span class="inline-flex items-center gap-1 bg-slate-800/80 border border-slate-700/50 rounded-full px-2 py-0.5 mr-1">${escapeHtml(f.name)} <button type="button" onclick="removeAttachedFile(${i})" class="text-red-400">×</button></span>`
-            ).join('');
+            if (!attachedFiles.length) { el.innerHTML = ''; return; }
+            el.innerHTML = attachedFiles.map((f, i) => {
+                if (f.dataUrl) {
+                    return `<span class="inline-flex items-center gap-1.5 bg-slate-800/80 border border-slate-700/50 rounded-xl px-1.5 py-1 mr-1"><img src="${f.dataUrl}" alt="" class="w-12 h-12 object-cover rounded-lg" /><button type="button" onclick="removeAttachedFile(${i})" class="text-red-400 px-1">×</button></span>`;
+                }
+                return `<span class="inline-flex items-center gap-1 bg-slate-800/80 border border-slate-700/50 rounded-full px-2 py-0.5 mr-1">${escapeHtml(f.name)} <button type="button" onclick="removeAttachedFile(${i})" class="text-red-400">×</button></span>`;
+            }).join('');
         }
         function removeAttachedFile(i) {
             attachedFiles.splice(i, 1);
@@ -2550,12 +2590,13 @@ Rules:
         function buildApiMessages(systemPrompt, userText, files) {
             let userContent = buildMessageWithAttachments(userText, files);
             const wantsCode = /کد|code|source|ایندکس|index\.html|کامل|تمام/i.test(userText || '');
-            // تاریخچه گسترده: فقط در صورت حجم خیلی زیاد کوتاه می‌شود
+            const hasImages = (files || []).some(f => f && f.dataUrl);
+            if (hasImages && conversationMemory.length > 10) conversationMemory = conversationMemory.slice(-10);
             if (!wantsCode && userContent.length > 100000) {
                 userContent = userContent.slice(0, 60000) + ' | ' + userContent.slice(-30000);
             }
             conversationMemory.push({ role: 'user', content: userContent });
-            while (conversationMemory.length > 500) conversationMemory.shift();
+            while (conversationMemory.length > (hasImages ? 16 : 500)) conversationMemory.shift();
             try {
                 if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
             } catch (e) {}
@@ -2603,7 +2644,7 @@ Rules:
                 <div class="flex items-start gap-4 max-w-3xl mx-auto justify-end animate-slide-up">
                     <div class="msg-user text-white px-5 py-3.5 rounded-2xl rounded-tr-md text-sm space-y-2 max-w-[85%]">
                         <div>${escapeHtml(text)}</div>
-                        ${attachedFiles.length ? `<div class="text-[10px] text-sky-100/70 mt-1">${attachedFiles.map(f => '📎 ' + escapeHtml(f.name)).join(' · ')}</div>` : ''}
+                        ${attachedFiles.length ? `<div class="mt-2 flex flex-wrap gap-2 justify-end">${attachedFiles.map(f => f.dataUrl ? `<img src="${f.dataUrl}" class="max-w-[220px] max-h-[220px] rounded-xl border border-white/20 object-cover" alt="" />` : `<span class="text-[10px]">📎 ${escapeHtml(f.name)}</span>`).join('')}</div>` : ''}
                         <div class="flex items-center gap-3 pt-1.5 text-[11px] text-sky-100/80 border-t border-white/15">
                             <button onclick="copyText('${encodedUserText}')" class="hover:text-white flex items-center gap-1.5 transition"><i class="fa-regular fa-copy"></i> ${t.copy}</button>
                             <button onclick="editMessage('${encodedUserText}')" class="hover:text-white flex items-center gap-1.5 transition"><i class="fa-solid fa-pen"></i> ${t.edit}</button>
@@ -2721,8 +2762,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                             mimeType: f.type || 'image/jpeg',
                             data: f.dataUrl
                         })),
-                        temperature: 0.55,
-                        max_tokens: ( /کد|code|source|ایندکس|index\.html|کامل|تمام/i.test(text) ? 32768 : 4096 )
+                        temperature: 0.4,
+                        max_tokens: ((sentFiles || []).some(f => f && f.dataUrl) ? 2048 : ( /کد|code|source|ایندکس|index.html|کامل|تمام/i.test(text) ? 32768 : 4096 ))
                     }),
                     signal: currentAbortController.signal
                 });
@@ -5759,6 +5800,21 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
         function closeAdminChatsModal() { document.getElementById('admin-chats-modal').style.display = 'none'; }
 
+        function openReceiptLightbox(src) {
+            if (!src) return;
+            let box = document.getElementById('receipt-lightbox');
+            if (!box) {
+                box = document.createElement('div');
+                box.id = 'receipt-lightbox';
+                box.className = 'fixed inset-0 z-[200] bg-black/85 flex items-center justify-center p-4';
+                box.onclick = function () { box.style.display = 'none'; };
+                box.innerHTML = '<img id="receipt-lightbox-img" class="max-w-full max-h-full rounded-xl border border-slate-600 object-contain" alt="receipt" />';
+                document.body.appendChild(box);
+            }
+            const im = document.getElementById('receipt-lightbox-img');
+            if (im) im.src = src;
+            box.style.display = 'flex';
+        }
         function renderAdminReceipts() {
             const list = document.getElementById('admin-receipts-list');
             if (!list) return;
@@ -5769,7 +5825,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
             list.innerHTML = pending.map(r => {
                 const img = r.image
-                    ? `<a href="${r.image}" target="_blank" rel="noopener" class="text-sky-400 underline">مشاهده تصویر رسید</a>`
+                    ? `<div class="space-y-1"><img src="${r.image}" alt="receipt" class="max-w-full max-h-64 rounded-xl border border-slate-600/50 object-contain bg-black/30" onclick="openReceiptLightbox(this.src)" /><div class="text-sky-400 text-[11px]">برای بزرگ‌نمایی روی تصویر بزنید</div></div>`
                     : `<span class="text-slate-500">تصویر روی سرور موجود نیست</span>`;
                 const canApprove = !!(currentUser && currentUser.isAdmin);
                 return `<div class="bg-slate-900/60 border border-slate-700/40 p-3.5 rounded-2xl text-xs space-y-2.5">

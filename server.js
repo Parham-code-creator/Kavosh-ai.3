@@ -542,89 +542,15 @@ app.get('/api/payment/sep/status', (req, res) => {
 
 app.post('/api/image', async (req, res) => {
   try {
-    const { prompt, width, height } = req.body || {};
-    if (!prompt) return res.status(400).json({ error: 'prompt is required' });
+    const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
+    const cleanPrompt = String(prompt).trim().slice(0, 800);
+    if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
 
-    let cleanPrompt = String(prompt).replace(/\s+/g, ' ').trim().slice(0, 600);
-    if (!cleanPrompt) return res.status(400).json({ error: 'empty prompt' });
-
+    let w = Math.min(Math.max(parseInt(req.body.width || 1024, 10) || 1024, 512), 1024);
+    let h = Math.min(Math.max(parseInt(req.body.height || 1024, 10) || 1024, 512), 1024);
     const errors = [];
-    const w = 512;
-    const h = 512;
 
-    // ========== 1) AI Horde — رایگان (بدون کارت) ==========
-    // https://stablehorde.net — کلید ناشناس 0000000000 یا کلید ثبت‌نام رایگان
-    try {
-      const hordeKey = process.env.AI_HORDE_API_KEY || '0000000000';
-      const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: hordeKey,
-          'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir'
-        },
-        body: JSON.stringify({
-          prompt: cleanPrompt,
-          params: {
-            width: w,
-            height: h,
-            steps: 25,
-            cfg_scale: 7,
-            n: 1,
-            sampler_name: 'k_euler'
-          },
-          nsfw: false,
-          censor_nsfw: true,
-          models: ['stable_diffusion'],
-          r2: true
-        })
-      });
-      const submitData = await submitRes.json().catch(() => ({}));
-      if (!submitRes.ok || !submitData.id) {
-        errors.push('AIHorde submit: ' + JSON.stringify(submitData).slice(0, 180));
-      } else {
-        const id = submitData.id;
-        let imageUrl = null;
-        // حداکثر ~90 ثانیه polling
-        for (let i = 0; i < 30; i++) {
-          await new Promise(r => setTimeout(r, 3000));
-          const stRes = await fetch(`https://stablehorde.net/api/v2/generate/check/${id}`, {
-            headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
-          });
-          const st = await stRes.json().catch(() => ({}));
-          if (st.done === 1 || st.done === true) {
-            const st2 = await fetch(`https://stablehorde.net/api/v2/generate/status/${id}`, {
-              headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
-            });
-            const final = await st2.json().catch(() => ({}));
-            const gen = (final.generations && final.generations[0]) || null;
-            if (gen && gen.img) {
-              // R2 = لینک مستقیم؛ در غیر این صورت base64
-              if (String(gen.img).startsWith('http')) {
-                imageUrl = gen.img;
-              } else {
-                imageUrl = `data:image/webp;base64,${gen.img}`;
-              }
-            }
-            break;
-          }
-          if (st.faulted) {
-            errors.push('AIHorde faulted');
-            break;
-          }
-        }
-        if (imageUrl) {
-          return res.json({ url: imageUrl, provider: 'ai-horde', prompt: cleanPrompt });
-        }
-        if (!errors.find(e => String(e).includes('AIHorde'))) {
-          errors.push('AIHorde: timeout or empty result');
-        }
-      }
-    } catch (e) {
-      errors.push('AIHorde: ' + (e.message || e));
-    }
-
-    // ========== 2) Gemini (سقف رایگان Google AI Studio) ==========
+    // 1) Gemini image (سریع‌تر اگر کلید باشد)
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
       const imageModels = [
@@ -640,11 +566,12 @@ app.post('/api/image', async (req, res) => {
             body: JSON.stringify({
               contents: [{ role: 'user', parts: [{ text: `Generate a high-quality image: ${cleanPrompt}` }] }],
               generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
-            })
+            }),
+            signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(45000) : undefined
           });
           const data = await response.json().catch(() => ({}));
           if (!response.ok) {
-            errors.push(`${model}: ${(data.error && data.error.message) || response.status}`);
+            errors.push(`${model}: ${data.error?.message || response.status}`);
             continue;
           }
           const parts = data.candidates?.[0]?.content?.parts || [];
@@ -666,7 +593,7 @@ app.post('/api/image', async (req, res) => {
       }
     }
 
-    // ========== 3) Hugging Face (توکن رایگان) ==========
+    // 2) Hugging Face FLUX
     const hfToken = process.env.HF_TOKEN;
     if (hfToken) {
       try {
@@ -677,7 +604,8 @@ app.post('/api/image', async (req, res) => {
             'Content-Type': 'application/json',
             Accept: 'image/png'
           },
-          body: JSON.stringify({ inputs: cleanPrompt })
+          body: JSON.stringify({ inputs: cleanPrompt, parameters: { width: w, height: h } }),
+          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(60000) : undefined
         });
         if (response.ok) {
           const ct = (response.headers.get('content-type') || '').toLowerCase();
@@ -701,9 +629,67 @@ app.post('/api/image', async (req, res) => {
       }
     }
 
+    // 3) AI Horde (کوتاه‌تر)
+    try {
+      const hordeKey = process.env.AI_HORDE_API_KEY || '0000000000';
+      const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: hordeKey,
+          'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir'
+        },
+        body: JSON.stringify({
+          prompt: cleanPrompt,
+          params: {
+            width: Math.min(w, 768),
+            height: Math.min(h, 768),
+            steps: 20,
+            cfg_scale: 7,
+            n: 1,
+            sampler_name: 'k_euler'
+          },
+          nsfw: false,
+          censor_nsfw: true,
+          models: ['stable_diffusion'],
+          r2: true
+        }),
+        signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(20000) : undefined
+      });
+      const submitData = await submitRes.json().catch(() => ({}));
+      if (submitRes.ok && submitData.id) {
+        const id = submitData.id;
+        for (let i = 0; i < 20; i++) {
+          await new Promise(r => setTimeout(r, 2500));
+          const stRes = await fetch(`https://stablehorde.net/api/v2/generate/check/${id}`, {
+            headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
+          });
+          const st = await stRes.json().catch(() => ({}));
+          if (st.done === 1 || st.done === true) {
+            const st2 = await fetch(`https://stablehorde.net/api/v2/generate/status/${id}`, {
+              headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
+            });
+            const final = await st2.json().catch(() => ({}));
+            const gen = (final.generations && final.generations[0]) || null;
+            if (gen && gen.img) {
+              const imageUrl = String(gen.img).startsWith('http') ? gen.img : `data:image/webp;base64,${gen.img}`;
+              return res.json({ url: imageUrl, provider: 'ai-horde', prompt: cleanPrompt });
+            }
+            break;
+          }
+          if (st.faulted) break;
+        }
+        errors.push('AIHorde: timeout or empty');
+      } else {
+        errors.push('AIHorde submit: ' + JSON.stringify(submitData).slice(0, 120));
+      }
+    } catch (e) {
+      errors.push('AIHorde: ' + (e.message || e));
+    }
+
     return res.status(500).json({
       error: 'Image provider unreachable: ' + errors.join(' | '),
-      hint: 'سرویس رایگان AI Horde شلوغ است؛ چند دقیقه بعد دوباره تلاش کنید یا GEMINI_API_KEY بگذارید.'
+      hint: 'GEMINI_API_KEY یا HF_TOKEN را در Environment سرور تنظیم کنید.'
     });
   } catch (err) {
     return res.status(500).json({ error: err.message });
