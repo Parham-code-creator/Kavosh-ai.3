@@ -75,6 +75,69 @@
     <style>
 
         /* نشانگر فکر کردن دایره‌ای (نقطه‌ای) */
+        
+        .img-gen-frame {
+            position: relative;
+            width: min(512px, 100%);
+            aspect-ratio: 1 / 1;
+            border-radius: 16px;
+            overflow: hidden;
+            border: 1px solid rgba(148, 163, 184, 0.25);
+            background:
+                linear-gradient(135deg, rgba(99,102,241,0.25), rgba(14,165,233,0.12), rgba(139,92,246,0.2)),
+                radial-gradient(circle at 30% 20%, rgba(255,255,255,0.08), transparent 45%),
+                #0f172a;
+        }
+        .img-gen-frame::before {
+            content: '';
+            position: absolute;
+            inset: -40%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.12), transparent);
+            animation: img-gen-shine 1.8s ease-in-out infinite;
+        }
+        .img-gen-frame::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background:
+                repeating-linear-gradient(
+                    -12deg,
+                    transparent,
+                    transparent 12px,
+                    rgba(148,163,184,0.04) 12px,
+                    rgba(148,163,184,0.04) 24px
+                );
+            opacity: 0.7;
+        }
+        @keyframes img-gen-shine {
+            0% { transform: translateX(-30%) rotate(15deg); }
+            100% { transform: translateX(30%) rotate(15deg); }
+        }
+        .img-gen-overlay {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            background: rgba(2, 6, 23, 0.35);
+            backdrop-filter: blur(2px);
+        }
+        .img-gen-size-badge {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            z-index: 3;
+            font-size: 10px;
+            color: #cbd5e1;
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(148,163,184,0.25);
+            border-radius: 999px;
+            padding: 3px 8px;
+        }
+
         .think-orbit {
             position: relative;
             width: 44px;
@@ -2207,69 +2270,95 @@
             const origin = (window.location && window.location.origin) ? window.location.origin : '';
             const size = (typeof getImageSizePref === 'function') ? getImageSizePref() : 512;
 
-            async function pollJob(jobId, signal) {
-                for (let i = 0; i < 40; i++) {
-                    if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+            // کنترلر جدا تا با چت قاطی نشود
+            const localAbort = new AbortController();
+            window.__imageAbortController = localAbort;
+            currentAbortController = localAbort;
+            const hardTimer = setTimeout(function () {
+                try { localAbort.abort(); } catch (e) {}
+            }, 180000);
+
+            async function pollJob(jobId) {
+                for (let i = 0; i < 60; i++) {
+                    if (localAbort.signal.aborted) throw new DOMException('Aborted', 'AbortError');
                     await new Promise(function (r) { setTimeout(r, 2500); });
-                    if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
-                    const r = await fetch(origin + '/api/image/job/' + encodeURIComponent(jobId), { signal: signal });
-                    const d = await r.json().catch(function () { return {}; });
+                    if (localAbort.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+                    let r, d;
+                    try {
+                        r = await fetch(origin + '/api/image/job/' + encodeURIComponent(jobId), {
+                            signal: localAbort.signal
+                        });
+                        d = await r.json().catch(function () { return {}; });
+                    } catch (e) {
+                        if (e && e.name === 'AbortError') throw e;
+                        // خطای موقت شبکه — ادامه بده
+                        continue;
+                    }
                     if (d.status === 'done' && d.url) return d.url;
                     if (d.status === 'error') {
                         window.__lastImageError = d.error || 'job failed';
                         return null;
                     }
                 }
-                window.__lastImageError = 'زمان انتظار AI Horde تمام شد. دوباره تلاش کنید.';
+                window.__lastImageError = 'صف AI Horde خیلی شلوغ بود. چند دقیقه بعد دوباره تلاش کنید.';
                 return null;
             }
 
             try {
-                currentAbortController = new AbortController();
-                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 120000);
-                const imgRes = await fetch(origin + '/api/image', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt: prompt, width: size, height: size }),
-                    signal: currentAbortController.signal
-                });
+                let imgRes;
+                try {
+                    imgRes = await fetch(origin + '/api/image', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ prompt: prompt, width: size, height: size }),
+                        signal: localAbort.signal
+                    });
+                } catch (e) {
+                    if (e && e.name === 'AbortError') throw e;
+                    // یک بار دیگر تلاش
+                    await new Promise(function (r) { setTimeout(r, 1500); });
+                    imgRes = await fetch(origin + '/api/image', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ prompt: prompt, width: size, height: size }),
+                        signal: localAbort.signal
+                    });
+                }
+
                 const imgData = await imgRes.json().catch(function () { return {}; });
                 if (!imgRes.ok) {
-                    clearTimeout(timer);
                     window.__lastImageError = String((imgData && (imgData.error || imgData.hint)) || ('HTTP ' + imgRes.status));
                     return null;
                 }
-                // تصویر فوری
+
                 let imageUrl = imgData.url || imgData.image || null;
                 if (imageUrl) {
-                    clearTimeout(timer);
                     try { incrementQuota('img'); } catch (e) {}
                     return imageUrl;
                 }
-                // صف Horde — polling با درخواست‌های کوتاه
                 if (imgData.status === 'pending' && imgData.jobId) {
-                    imageUrl = await pollJob(imgData.jobId, currentAbortController.signal);
-                    clearTimeout(timer);
+                    imageUrl = await pollJob(imgData.jobId);
                     if (imageUrl) {
                         try { incrementQuota('img'); } catch (e) {}
                         return imageUrl;
                     }
                     return null;
                 }
-                clearTimeout(timer);
                 window.__lastImageError = 'پاسخ بدون تصویر';
             } catch (e) {
                 if (e && e.name === 'AbortError') {
-                    window.__lastImageError = 'لغو شد یا زمان تمام شد.';
+                    window.__lastImageError = 'زمان انتظار تمام شد یا متوقف شد. دوباره تلاش کنید.';
                 } else {
                     const msg = (e && e.message) ? e.message : String(e);
                     window.__lastImageError = /failed to fetch/i.test(msg)
-                        ? 'ارتباط قطع شد. صفحه را رفرش کنید و دوباره بزنید. اگر Render خواب باشد یک‌بار بیدار می‌شود.'
+                        ? 'ارتباط قطع شد. صفحه را رفرش کنید و دوباره بزنید.'
                         : msg;
                 }
                 console.warn('image gen', e);
             } finally {
-                currentAbortController = null;
+                clearTimeout(hardTimer);
+                if (window.__imageAbortController === localAbort) window.__imageAbortController = null;
+                if (currentAbortController === localAbort) currentAbortController = null;
             }
             return null;
         }
@@ -2291,6 +2380,10 @@
 
         function stopCurrentProcess() {
             try {
+                if (window.__imageAbortController) {
+                    window.__imageAbortController.abort();
+                    window.__imageAbortController = null;
+                }
                 if (currentAbortController) {
                     currentAbortController.abort();
                     currentAbortController = null;
@@ -2347,18 +2440,26 @@
 
             const loadingId = 'img-loading-' + Date.now();
             const imgThinkStart = Date.now();
+            const sizePref = (typeof getImageSizePref === 'function') ? getImageSizePref() : 512;
+            const frameStyle = 'width:min(' + sizePref + 'px, 100%);aspect-ratio:1/1';
             container.innerHTML += `
                 <div id="${loadingId}" class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
-                    <div class="msg-ai px-5 py-4 rounded-2xl rounded-tl-md text-sm text-slate-300 space-y-3 min-w-[200px] flex flex-col items-center">
-                        <div class="think-orbit" aria-label="generating">
-                            <span></span><span></span><span></span><span></span>
-                            <span></span><span></span><span></span><span></span>
+                    <div class="msg-ai p-2 rounded-2xl rounded-tl-md max-w-[85%] space-y-2">
+                        <div class="img-gen-frame" style="${frameStyle}">
+                            <div class="img-gen-size-badge">${sizePref} × ${sizePref}</div>
+                            <div class="img-gen-overlay">
+                                <div class="think-orbit" aria-label="generating">
+                                    <span></span><span></span><span></span><span></span>
+                                    <span></span><span></span><span></span><span></span>
+                                </div>
+                                <div class="text-center space-y-1 px-3">
+                                    <div id="${loadingId}-timer" class="text-slate-100 text-xs font-medium">${currentLang === 'en' ? 'AI is painting your image...' : 'هوش مصنوعی در حال ساخت تصویر است...'}</div>
+                                    <div class="text-[10px] text-slate-300/90">${currentLang === 'en' ? 'Please wait' : 'لطفاً صبر کنید'}</div>
+                                </div>
+                            </div>
                         </div>
-                        <div class="text-center space-y-1">
-                            <div id="${loadingId}-timer" class="text-slate-300 text-xs font-medium">${currentLang === 'en' ? 'Generating image...' : 'در حال ساخت تصویر...'}</div>
-                            <div class="text-[10px] text-slate-500">${currentLang === 'en' ? 'Please wait, this may take up to a minute' : 'لطفاً صبر کنید؛ ممکن است تا یک دقیقه طول بکشد'}</div>
-                        </div>
+                        <div class="text-[11px] text-slate-400 px-1">${escapeHtml(text)}</div>
                     </div>
                 </div>`;
             ensureEnamadFooter();
@@ -2368,8 +2469,8 @@
                 const timerEl = document.getElementById(loadingId + '-timer');
                 if (timerEl) {
                     timerEl.textContent = currentLang === 'en'
-                        ? ('Generating image... ' + sec + 's')
-                        : ('در حال ساخت تصویر... ' + sec + 'ث');
+                        ? ('AI is painting your image... ' + sec + 's')
+                        : ('هوش مصنوعی در حال ساخت تصویر است... ' + sec + 'ث');
                 }
             }, 1000);
 
