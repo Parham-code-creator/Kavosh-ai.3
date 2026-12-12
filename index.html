@@ -2204,37 +2204,67 @@
             if (!prompt) return null;
             lastImageRequestTime = Date.now();
             window.__lastImageError = '';
+            const origin = (window.location && window.location.origin) ? window.location.origin : '';
+            const size = (typeof getImageSizePref === 'function') ? getImageSizePref() : 512;
+
+            async function pollJob(jobId, signal) {
+                for (let i = 0; i < 40; i++) {
+                    if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+                    await new Promise(function (r) { setTimeout(r, 2500); });
+                    if (signal && signal.aborted) throw new DOMException('Aborted', 'AbortError');
+                    const r = await fetch(origin + '/api/image/job/' + encodeURIComponent(jobId), { signal: signal });
+                    const d = await r.json().catch(function () { return {}; });
+                    if (d.status === 'done' && d.url) return d.url;
+                    if (d.status === 'error') {
+                        window.__lastImageError = d.error || 'job failed';
+                        return null;
+                    }
+                }
+                window.__lastImageError = 'زمان انتظار AI Horde تمام شد. دوباره تلاش کنید.';
+                return null;
+            }
+
             try {
                 currentAbortController = new AbortController();
-                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 95000);
-                const apiUrl = (window.location && window.location.origin ? window.location.origin : '') + '/api/image';
-                const size = (typeof getImageSizePref === 'function') ? getImageSizePref() : 512;
-                const imgRes = await fetch(apiUrl, {
+                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 120000);
+                const imgRes = await fetch(origin + '/api/image', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ prompt: prompt, width: size, height: size }),
                     signal: currentAbortController.signal
                 });
-                clearTimeout(timer);
                 const imgData = await imgRes.json().catch(function () { return {}; });
                 if (!imgRes.ok) {
+                    clearTimeout(timer);
                     window.__lastImageError = String((imgData && (imgData.error || imgData.hint)) || ('HTTP ' + imgRes.status));
-                    console.warn('image api', imgData);
                     return null;
                 }
-                const imageUrl = imgData.url || imgData.image || (imgData.data && imgData.data[0] && imgData.data[0].url);
+                // تصویر فوری
+                let imageUrl = imgData.url || imgData.image || null;
                 if (imageUrl) {
+                    clearTimeout(timer);
                     try { incrementQuota('img'); } catch (e) {}
                     return imageUrl;
                 }
+                // صف Horde — polling با درخواست‌های کوتاه
+                if (imgData.status === 'pending' && imgData.jobId) {
+                    imageUrl = await pollJob(imgData.jobId, currentAbortController.signal);
+                    clearTimeout(timer);
+                    if (imageUrl) {
+                        try { incrementQuota('img'); } catch (e) {}
+                        return imageUrl;
+                    }
+                    return null;
+                }
+                clearTimeout(timer);
                 window.__lastImageError = 'پاسخ بدون تصویر';
             } catch (e) {
                 if (e && e.name === 'AbortError') {
-                    window.__lastImageError = 'زمان تمام شد. AI Horde شلوغ است؛ چند دقیقه بعد دوباره تلاش کنید.';
+                    window.__lastImageError = 'لغو شد یا زمان تمام شد.';
                 } else {
                     const msg = (e && e.message) ? e.message : String(e);
                     window.__lastImageError = /failed to fetch/i.test(msg)
-                        ? 'ارتباط با سرور قطع شد (failed to fetch). اگر روی Render رایگان است، سرویس ممکن است خواب باشد — یک بار صفحه را رفرش کنید و دوباره بزنید.'
+                        ? 'ارتباط قطع شد. صفحه را رفرش کنید و دوباره بزنید. اگر Render خواب باشد یک‌بار بیدار می‌شود.'
                         : msg;
                 }
                 console.warn('image gen', e);
