@@ -78,15 +78,18 @@
         
         .img-gen-frame {
             position: relative;
-            width: min(512px, 100%);
+            width: 100%;
+            max-width: min(512px, 92vw);
+            min-width: min(280px, 92vw);
             aspect-ratio: 1 / 1;
-            border-radius: 16px;
+            border-radius: 18px;
             overflow: hidden;
-            border: 1px solid rgba(148, 163, 184, 0.25);
+            border: 1px solid rgba(148, 163, 184, 0.3);
             background:
-                linear-gradient(135deg, rgba(99,102,241,0.25), rgba(14,165,233,0.12), rgba(139,92,246,0.2)),
-                radial-gradient(circle at 30% 20%, rgba(255,255,255,0.08), transparent 45%),
+                linear-gradient(135deg, rgba(99,102,241,0.28), rgba(14,165,233,0.14), rgba(139,92,246,0.22)),
+                radial-gradient(circle at 30% 20%, rgba(255,255,255,0.1), transparent 45%),
                 #0f172a;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.35);
         }
         .img-gen-frame::before {
             content: '';
@@ -2441,11 +2444,11 @@
             const loadingId = 'img-loading-' + Date.now();
             const imgThinkStart = Date.now();
             const sizePref = (typeof getImageSizePref === 'function') ? getImageSizePref() : 512;
-            const frameStyle = 'width:min(' + sizePref + 'px, 100%);aspect-ratio:1/1';
+            const frameStyle = 'width:100%;max-width:min(' + sizePref + 'px, 92vw);min-height:min(' + sizePref + 'px, 92vw);aspect-ratio:1/1';
             container.innerHTML += `
                 <div id="${loadingId}" class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
-                    <div class="msg-ai p-2 rounded-2xl rounded-tl-md max-w-[85%] space-y-2">
+                    <div class="msg-ai p-2 rounded-2xl rounded-tl-md w-full max-w-[min(540px,92vw)] space-y-2">
                         <div class="img-gen-frame" style="${frameStyle}">
                             <div class="img-gen-size-badge">${sizePref} × ${sizePref}</div>
                             <div class="img-gen-overlay">
@@ -2491,7 +2494,7 @@
                 <div class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
                     <div class="msg-ai p-3 rounded-2xl rounded-tl-md max-w-[85%] space-y-2">
-                        <img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="generated" />
+                        <img src="${imageUrl}" class="rounded-xl w-full max-w-[min(512px,92vw)] max-h-[min(512px,92vw)] object-contain bg-slate-900/50 shadow-lg" alt="generated" />
                         <div class="text-[11px] text-slate-400 px-1">${escapeHtml(text)}</div>
                         ${imageResultActionsHtml(imageUrl)}
                     </div>
@@ -3010,7 +3013,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
                 const imageUrl = await fetchGeneratedImageUrl(text);
                 if (imageUrl) {
-                    mixedImageHtml = `<div class="space-y-2"><img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="generated" loading="lazy" />${imageResultActionsHtml(imageUrl)}</div>`;
+                    mixedImageHtml = `<div class="space-y-2"><img src="${imageUrl}" class="rounded-xl w-full max-w-[min(512px,92vw)] max-h-[min(512px,92vw)] object-contain bg-slate-900/50 shadow-lg" alt="generated" loading="lazy" />${imageResultActionsHtml(imageUrl)}</div>`;
                 } else {
                     mixedImageHtml = `<div class="text-xs text-amber-300/90">تصویر ساخته نشد؛ توضیح متنی ارائه شد.</div>`;
                 }
