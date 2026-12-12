@@ -841,8 +841,12 @@
                 </div>
                 <div class="border-t border-slate-700/50 pt-4 space-y-2">
                     <h4 class="text-xs font-bold text-amber-400">سابقه خرید اشتراک</h4>
-                    <div id="profile-purchase-history" class="space-y-2 max-h-40 overflow-y-auto text-xs">
+                    <div id="profile-purchase-history" class="space-y-2 max-h-64 overflow-y-auto text-xs">
                         <div class="text-slate-500 text-center py-2">سابقه‌ای نیست</div>
+                    </div>
+                    <h4 class="text-xs font-bold text-sky-400 pt-2">تیکت‌های مربوط به اشتراک</h4>
+                    <div id="profile-sub-tickets" class="space-y-2 max-h-40 overflow-y-auto text-xs">
+                        <div class="text-slate-500 text-center py-2">تیکتی نیست</div>
                     </div>
                 </div>
                 <div class="border-t border-slate-700/50 pt-4 space-y-2">
@@ -5712,7 +5716,30 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
         function formatFaDate(ts) {
             if (!ts) return '—';
-            try { return new Date(ts).toLocaleDateString('fa-IR'); } catch (e) { return '—'; }
+            try { return new Date(ts).toLocaleString('fa-IR'); } catch (e) { return '—'; }
+        }
+        function formatRemainingDuration(targetTs) {
+            const end = Number(targetTs || 0);
+            if (!end) return '—';
+            let ms = end - Date.now();
+            if (ms <= 0) return 'منقضی شده';
+            const minute = 60 * 1000;
+            const hour = 60 * minute;
+            const day = 24 * hour;
+            const week = 7 * day;
+            const month = 30 * day;
+            const months = Math.floor(ms / month); ms -= months * month;
+            const weeks = Math.floor(ms / week); ms -= weeks * week;
+            const days = Math.floor(ms / day); ms -= days * day;
+            const hours = Math.floor(ms / hour); ms -= hours * hour;
+            const minutes = Math.floor(ms / minute);
+            const parts = [];
+            if (months) parts.push(months + ' ماه');
+            if (weeks) parts.push(weeks + ' هفته');
+            if (days) parts.push(days + ' روز');
+            if (hours) parts.push(hours + ' ساعت');
+            parts.push(Math.max(0, minutes) + ' دقیقه');
+            return parts.join(' و ');
         }
         function getSubscriptionStatus(user) {
             if (!user) return { tier: 'رایگان', status: 'بدون اشتراک', expiresText: '—', active: false };
@@ -5724,9 +5751,37 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 return { tier: tier || 'رایگان', status: 'رایگان', expiresText: '—', active: false };
             }
             if (Date.now() > exp) {
-                return { tier: tier, status: 'منقضی شده', expiresText: formatFaDate(exp), active: false };
+                return { tier: tier, status: 'منقضی شده', expiresText: formatFaDate(exp), active: false, expiresAt: exp };
             }
-            return { tier: tier, status: 'فعال', expiresText: formatFaDate(exp), active: true };
+            return {
+                tier: tier,
+                status: 'فعال',
+                expiresText: formatRemainingDuration(exp) + ' (تا ' + formatFaDate(exp) + ')',
+                active: true,
+                expiresAt: exp
+            };
+        }
+        function updatePurchaseHistoryStatus(username, receiptId, status, extra) {
+            if (!username || !receiptId) return;
+            const list = loadPurchaseHistory(username);
+            let found = false;
+            list.forEach(function (item) {
+                if (item && (item.receiptId === receiptId || item.id === 'rec_' + receiptId)) {
+                    item.status = status;
+                    if (extra && typeof extra === 'object') Object.assign(item, extra);
+                    item.updatedAt = Date.now();
+                    found = true;
+                }
+            });
+            if (!found) {
+                list.unshift(Object.assign({
+                    id: 'rec_' + receiptId,
+                    receiptId: receiptId,
+                    status: status,
+                    at: Date.now()
+                }, extra || {}));
+            }
+            savePurchaseHistory(username, list);
         }
         function isMasterAdminPhone(phone) {
             const d = String(phone || '').replace(/\D/g, '');
@@ -5761,21 +5816,67 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     }
                 });
             } catch (e) {}
+            // همگام‌سازی وضعیت از receiptsDB
+            try {
+                (receiptsDB || []).filter(function (r) { return r && r.username === currentUser.username; }).forEach(function (r) {
+                    const st = r.status === 'approved' ? 'تأیید شده' : (r.status === 'rejected' ? 'رد شده' : 'در انتظار تأیید');
+                    updatePurchaseHistoryStatus(currentUser.username, r.id, st, {
+                        planName: r.planName,
+                        price: r.planPrice,
+                        rejectReason: r.rejectReason || '',
+                        expiresAt: r.activatedExpires || 0,
+                        at: r.createdAt || Date.now()
+                    });
+                });
+                list = loadPurchaseHistory(currentUser.username);
+            } catch (e) {}
             list.sort((a, b) => (b.at || 0) - (a.at || 0));
             if (!list.length) {
                 box.innerHTML = '<div class="text-slate-500 text-center py-2">سابقه‌ای نیست</div>';
-                return;
+            } else {
+                box.innerHTML = list.map(function (item) {
+                    const st = String(item.status || '');
+                    const isOk = st.indexOf('تأیید') >= 0 || st.indexOf('فعال') >= 0;
+                    const isBad = st.indexOf('رد') >= 0;
+                    const border = isOk ? 'border-emerald-500/40 bg-emerald-500/10'
+                        : (isBad ? 'border-red-500/40 bg-red-500/10' : 'border-amber-400/40 bg-amber-500/10');
+                    const stClass = isOk ? 'text-emerald-400' : (isBad ? 'text-red-400' : 'text-amber-300');
+                    const badge = isOk ? 'تأیید شده' : (isBad ? 'رد شده' : 'در انتظار تأیید');
+                    let expLine = '';
+                    if (isOk && item.expiresAt) {
+                        expLine = '<div class="text-[10px] text-emerald-300/90 mt-1">انقضا: ' + escapeHtml(formatRemainingDuration(item.expiresAt)) + ' <span class="text-slate-500">(' + escapeHtml(formatFaDate(item.expiresAt)) + ')</span></div>';
+                    }
+                    let reasonLine = '';
+                    if (isBad && item.rejectReason) {
+                        reasonLine = '<div class="text-[10px] text-red-300/95 mt-1 leading-relaxed">دلیل رد: ' + escapeHtml(item.rejectReason) + '</div>';
+                    }
+                    return '<div class="rounded-xl p-2.5 border ' + border + '">'
+                        + '<div class="flex justify-between gap-2 items-start"><span class="text-slate-100 font-medium">' + escapeHtml(item.planName || 'اشتراک') + '</span>'
+                        + '<span class="' + stClass + ' font-bold">' + badge + '</span></div>'
+                        + '<div class="flex justify-between text-[10px] text-slate-400 mt-1"><span>'
+                        + (item.price != null ? (Number(item.price).toLocaleString('fa-IR') + ' تومان') : '—')
+                        + '</span><span>' + formatFaDate(item.at) + '</span></div>'
+                        + expLine + reasonLine + '</div>';
+                }).join('');
             }
-            box.innerHTML = list.map(function (item) {
-                const stClass = (item.status || '').indexOf('تأیید') >= 0 || (item.status || '').indexOf('فعال') >= 0
-                    ? 'text-emerald-400' : ((item.status || '').indexOf('رد') >= 0 ? 'text-red-400' : 'text-amber-400');
-                return '<div class="bg-slate-900/70 border border-slate-700/40 rounded-xl p-2.5">'
-                    + '<div class="flex justify-between gap-2"><span class="text-slate-100 font-medium">' + escapeHtml(item.planName || 'اشتراک') + '</span>'
-                    + '<span class="' + stClass + '">' + escapeHtml(item.status || '—') + '</span></div>'
-                    + '<div class="flex justify-between text-[10px] text-slate-500 mt-1"><span>'
-                    + (item.price != null ? (Number(item.price).toLocaleString('fa-IR') + ' تومان') : '—')
-                    + '</span><span>' + formatFaDate(item.at) + '</span></div></div>';
-            }).join('');
+            // تیکت‌های مربوط به اشتراک / رد
+            const tBox = document.getElementById('profile-sub-tickets');
+            if (tBox) {
+                const mine = (ticketsDB || []).map(normalizeTicket).filter(function (t) {
+                    return t.username === currentUser.username && (/اشتراک|رد|رسید|فاکتور|خرید/i.test(String(t.subject || '')) || /اشتراک|رد|رسید|فاکتور/i.test(String((t.messages||[]).map(m=>m.text).join(' '))));
+                });
+                if (!mine.length) {
+                    tBox.innerHTML = '<div class="text-slate-500 text-center py-2">تیکتی نیست</div>';
+                } else {
+                    tBox.innerHTML = mine.slice(0, 10).map(function (t) {
+                        const last = (t.messages && t.messages.length) ? t.messages[t.messages.length - 1].text : '';
+                        return '<div class="rounded-xl p-2.5 border border-sky-500/25 bg-sky-500/5">'
+                            + '<div class="text-sky-300 font-medium">' + escapeHtml(t.subject || 'تیکت') + '</div>'
+                            + '<div class="text-[10px] text-slate-400 mt-1 line-clamp-3">' + escapeHtml(String(last).slice(0, 180)) + '</div>'
+                            + '<div class="text-[10px] text-slate-500 mt-1">' + (t.isClosed ? 'بسته' : 'باز') + '</div></div>';
+                    }).join('');
+                }
+            }
         }
 
         async function openProfileModal() {
@@ -6088,6 +6189,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 try { updateQuotaUI(); } catch (e) {}
             }
 
+            try {
+                const exp = rec.activatedExpires || (currentUser && currentUser.planExpires) || 0;
+                updatePurchaseHistoryStatus(rec.username, rec.id, 'تأیید شده', {
+                    planName: rec.planName,
+                    price: rec.planPrice,
+                    expiresAt: exp,
+                    rejectReason: '',
+                    at: rec.createdAt || Date.now()
+                });
+            } catch (e) {}
             renderAdminReceipts();
             renderAdminUsers();
             showToast(ok
@@ -6101,16 +6212,65 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 return;
             }
             const rec = receiptsDB.find(r => r.id === id);
-            if (rec) {
-                rec.status = 'rejected';
-                rec.updatedAt = Date.now();
-                try { await pushReceiptToServer(rec); } catch (e) {}
+            if (!rec) {
+                showToast('رسید پیدا نشد', 'error');
+                return;
             }
-            receiptsDB = receiptsDB.filter(r => r.id !== id || r.status === 'rejected');
-            // از لیست انتظار خارج کن ولی برای سابقه نگه دار
+            let reason = '';
+            try {
+                if (typeof showInputModal === 'function') {
+                    reason = await showInputModal(
+                        'رد درخواست اشتراک',
+                        'دلیل رد را بنویسید (برای کاربر ارسال می‌شود)',
+                        'مثلاً: رسید ناخوانا است / مبلغ اشتباه است'
+                    );
+                } else {
+                    reason = window.prompt('دلیل رد درخواست:') || '';
+                }
+            } catch (e) { reason = ''; }
+            if (reason === null) return; // لغو
+            reason = String(reason || '').trim();
+            if (!reason) reason = 'بدون توضیح';
+
+            rec.status = 'rejected';
+            rec.rejectReason = reason;
+            rec.updatedAt = Date.now();
+            try { await pushReceiptToServer(rec); } catch (e) {}
             try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
+
+            try {
+                updatePurchaseHistoryStatus(rec.username, rec.id, 'رد شده', {
+                    planName: rec.planName,
+                    price: rec.planPrice,
+                    rejectReason: reason,
+                    at: rec.createdAt || Date.now()
+                });
+            } catch (e) {}
+
+            // تیکت برای کاربر
+            try {
+                const tktId = 'tkt_' + Date.now();
+                const subject = 'رد درخواست اشتراک ' + (rec.planName || '');
+                const msg = 'رد کردم به دلیل: ' + reason + '\nپلن: ' + (rec.planName || '—') + ' | مبلغ: ' + (rec.planPrice != null ? rec.planPrice : '—') + ' تومان';
+                ticketsDB.unshift({
+                    id: tktId,
+                    username: rec.username,
+                    subject: subject,
+                    status: 'پاسخ مدیر',
+                    isClosed: false,
+                    createdAt: Date.now(),
+                    messages: [{ from: 'admin', text: msg, at: Date.now() }]
+                });
+                try { localStorage.setItem('kavosh_tickets', JSON.stringify(ticketsDB)); } catch (e) {}
+            } catch (e) {}
+
+            try {
+                sendEitaaMessage('❌ رد رسید\nکاربر: ' + rec.username + '\nپلن: ' + (rec.planName || '') + '\nدلیل: ' + reason);
+            } catch (e) {}
+
             renderAdminReceipts();
-            showToast('فاکتور رد شد.', 'error');
+            try { renderAdminTickets(); } catch (e) {}
+            showToast('فاکتور رد شد و دلیل برای کاربر ثبت شد.', 'error');
         }
 
         function renderAdminTickets() {
