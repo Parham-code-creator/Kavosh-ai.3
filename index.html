@@ -2146,8 +2146,9 @@
             window.__lastImageError = '';
             try {
                 currentAbortController = new AbortController();
-                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 45000);
-                const imgRes = await fetch('/api/image', {
+                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 30000);
+                const apiUrl = (window.location && window.location.origin ? window.location.origin : '') + '/api/image';
+                const imgRes = await fetch(apiUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ prompt: prompt, width: 512, height: 512 }),
@@ -2156,7 +2157,7 @@
                 clearTimeout(timer);
                 const imgData = await imgRes.json().catch(function () { return {}; });
                 if (!imgRes.ok) {
-                    window.__lastImageError = (imgData && (imgData.error || imgData.hint)) ? String(imgData.error || imgData.hint) : ('HTTP ' + imgRes.status);
+                    window.__lastImageError = String((imgData && (imgData.error || imgData.hint)) || ('HTTP ' + imgRes.status));
                     console.warn('image api', imgData);
                     return null;
                 }
@@ -2167,8 +2168,14 @@
                 }
                 window.__lastImageError = 'پاسخ بدون تصویر';
             } catch (e) {
-                if (e && e.name === 'AbortError') window.__lastImageError = 'لغو شد';
-                else window.__lastImageError = (e && e.message) ? e.message : String(e);
+                if (e && e.name === 'AbortError') {
+                    window.__lastImageError = 'زمان تمام شد (سرور دیر جواب داد). دوباره تلاش کنید.';
+                } else {
+                    const msg = (e && e.message) ? e.message : String(e);
+                    window.__lastImageError = /failed to fetch/i.test(msg)
+                        ? 'ارتباط با سرور قطع شد (failed to fetch). اگر روی Render رایگان است، سرویس ممکن است خواب باشد — یک بار صفحه را رفرش کنید و دوباره بزنید.'
+                        : msg;
+                }
                 console.warn('image gen', e);
             } finally {
                 currentAbortController = null;

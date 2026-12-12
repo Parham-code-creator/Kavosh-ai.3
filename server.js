@@ -591,32 +591,35 @@ app.get('/api/payment/sep/status', (req, res) => {
 });
 
 app.post('/api/image', async (req, res) => {
+  // همیشه حداکثر ~25 ثانیه جواب بده تا مرورگر failed to fetch ندهد
+  const hardDeadline = Date.now() + 25000;
+  const timeLeft = () => Math.max(1000, hardDeadline - Date.now());
+  const timeout = (ms) => {
+    const m = Math.min(ms, timeLeft());
+    return (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(m) : undefined;
+  };
+
   try {
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
-    let cleanPrompt = String(prompt).trim().slice(0, 500);
+    let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
-
     cleanPrompt = cleanPrompt.replace(/^(بکش|بساز|draw|generate|create|یک\s+)/i, '').trim() || cleanPrompt;
     const finalPrompt = `High quality detailed image: ${cleanPrompt}. Stay faithful to the subject.`;
-
-    // AI Horde در ترافیک بالا فقط تا 512x512 بدون kudos اضافه قبول می‌کند
-    const w = 512;
-    const h = 512;
     const errors = [];
-    const timeout = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
-    const geminiKeyEarly = process.env.GEMINI_API_KEY || '';
-    const hfEarly = process.env.HF_TOKEN || '';
-    if ((!hordeKey || hordeKey === '0000000000') && !geminiKeyEarly && !hfEarly) {
+    const geminiKey = process.env.GEMINI_API_KEY || '';
+    const hfToken = process.env.HF_TOKEN || '';
+
+    if ((!hordeKey || hordeKey === '0000000000') && !geminiKey && !hfToken) {
       return res.status(500).json({
-        error: 'هیچ کلید تصویرسازی تنظیم نشده است',
-        hint: 'در Render → Environment مقدار AI_HORDE_API_KEY را بگذارید و Save کنید.'
+        error: 'هیچ کلید تصویرسازی تنظیم نشده',
+        hint: 'در Render → Environment مقدار AI_HORDE_API_KEY را بگذارید.'
       });
     }
 
-    // 1) AI Horde
-    if (hordeKey && hordeKey !== '0000000000') {
+    // 1) AI Horde — سریع و 512x512
+    if (hordeKey && hordeKey !== '0000000000' && Date.now() < hardDeadline) {
       try {
         const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
           method: 'POST',
@@ -630,32 +633,33 @@ app.post('/api/image', async (req, res) => {
             params: {
               width: 512,
               height: 512,
-              steps: 20,
+              steps: 15,
               cfg_scale: 7,
               n: 1,
-              sampler_name: 'k_euler',
-              denoising_strength: 1.0
+              sampler_name: 'k_euler'
             },
             nsfw: false,
             censor_nsfw: true,
             models: ['stable_diffusion'],
             r2: true,
-            trusted_workers: false,
             slow_workers: true
           }),
-          signal: timeout(20000)
+          signal: timeout(12000)
         });
         const submitData = await submitRes.json().catch(() => ({}));
         if (submitRes.ok && submitData.id) {
-          for (let i = 0; i < 30; i++) {
-            await new Promise(r => setTimeout(r, 2500));
+          // حداکثر حدود 8 بار × 2ث = 16ث
+          for (let i = 0; i < 8 && Date.now() < hardDeadline - 2000; i++) {
+            await new Promise(r => setTimeout(r, 2000));
             const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + submitData.id, {
-              headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
+              headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+              signal: timeout(5000)
             });
             const stCheck = await stRes.json().catch(() => ({}));
             if (stCheck.done === 1 || stCheck.done === true) {
               const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + submitData.id, {
-                headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' }
+                headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+                signal: timeout(8000)
               });
               const final = await st2.json().catch(() => ({}));
               const gen = (final.generations && final.generations[0]) || null;
@@ -670,25 +674,19 @@ app.post('/api/image', async (req, res) => {
               break;
             }
           }
-          if (!errors.some(e => String(e).includes('AIHorde'))) errors.push('AIHorde timeout');
+          errors.push('AIHorde: صف شلوغ/زمان‌بر — چند دقیقه بعد دوباره تلاش کنید');
         } else {
-          errors.push('AIHorde: ' + JSON.stringify(submitData).slice(0, 180));
+          errors.push('AIHorde: ' + JSON.stringify(submitData).slice(0, 160));
         }
       } catch (e) {
         errors.push('AIHorde: ' + (e.message || e));
       }
-    } else {
-      errors.push('AI_HORDE_API_KEY missing');
     }
 
-    // 2) Gemini image (فقط مدل‌هایی که معمولاً کار می‌کنند)
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey) {
-      for (const model of [
-        'gemini-2.0-flash-preview-image-generation',
-        'gemini-2.5-flash-image',
-        'imagen-3.0-generate-002'
-      ]) {
+    // 2) Gemini image
+    if (geminiKey && Date.now() < hardDeadline - 3000) {
+      for (const model of ['gemini-2.0-flash-preview-image-generation', 'gemini-2.5-flash-image']) {
+        if (Date.now() >= hardDeadline - 2000) break;
         try {
           const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey;
           const response = await fetch(url, {
@@ -698,7 +696,7 @@ app.post('/api/image', async (req, res) => {
               contents: [{ role: 'user', parts: [{ text: finalPrompt }] }],
               generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
             }),
-            signal: timeout(40000)
+            signal: timeout(15000)
           });
           const data = await response.json().catch(() => ({}));
           if (response.ok) {
@@ -712,9 +710,7 @@ app.post('/api/image', async (req, res) => {
             }
           }
           const msg = (data.error && data.error.message) || String(response.status);
-          if (!String(msg).includes('not found') && !String(msg).includes('not supported')) {
-            errors.push(model + ': ' + msg);
-          }
+          if (!/not found|not supported/i.test(String(msg))) errors.push(model + ': ' + msg);
         } catch (e) {
           errors.push(model + ': ' + (e.message || e));
         }
@@ -722,8 +718,7 @@ app.post('/api/image', async (req, res) => {
     }
 
     // 3) HF
-    const hfToken = process.env.HF_TOKEN;
-    if (hfToken) {
+    if (hfToken && Date.now() < hardDeadline - 3000) {
       try {
         const response = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
           method: 'POST',
@@ -733,7 +728,7 @@ app.post('/api/image', async (req, res) => {
             Accept: 'image/png'
           },
           body: JSON.stringify({ inputs: finalPrompt, parameters: { width: 512, height: 512 } }),
-          signal: timeout(50000)
+          signal: timeout(18000)
         });
         if (response.ok) {
           const ct = (response.headers.get('content-type') || '').toLowerCase();
@@ -755,11 +750,11 @@ app.post('/api/image', async (req, res) => {
     }
 
     return res.status(500).json({
-      error: 'Image generation failed: ' + (errors.join(' | ') || 'no provider'),
-      hint: 'AI_HORDE_API_KEY را چک کنید. برای Horde الان 512x512 ارسال می‌شود.'
+      error: 'ساخت تصویر ناموفق: ' + (errors.join(' | ') || 'timeout'),
+      hint: 'AI Horde گاهی شلوغ است. AI_HORDE_API_KEY را در Render چک کنید و دوباره تلاش کنید.'
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ error: err.message || 'server error' });
   }
 });
 
