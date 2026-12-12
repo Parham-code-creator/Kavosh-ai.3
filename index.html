@@ -815,6 +815,15 @@
                 </button>
                 <p class="text-[10px] text-slate-500 text-center">شماره برای بازیابی حساب استفاده می‌شود</p>
             </div>
+            <div class="border-t border-slate-700/50 pt-4 space-y-3">
+                <h4 class="text-xs font-bold text-fuchsia-400 uppercase tracking-wider">اندازه ساخت تصویر</h4>
+                <select id="image-size-select" onchange="saveImageSizePref()" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-fuchsia-500 transition">
+                    <option value="512">512 × 512 (پیشنهادی — سریع‌تر)</option>
+                    <option value="640">640 × 640</option>
+                    <option value="768">768 × 768 (بزرگ‌تر — ممکن است دیرتر باشد)</option>
+                </select>
+                <p class="text-[10px] text-slate-500">برای AI Horde حداکثر عملی معمولاً 512 است؛ سایز بزرگ‌تر بیشتر با Hugging Face ساخته می‌شود.</p>
+            </div>
             <div class="border-t border-slate-700/50 pt-4">
                 <button type="button" onclick="confirmDeleteMyAccount()" class="w-full bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 font-medium py-3 rounded-xl text-xs transition">
                     <i class="fa-solid fa-user-slash ml-1"></i> حذف حساب کاربری
@@ -2139,6 +2148,57 @@
             return /(?:تصویر|عکس|نقاشی|بکش|بساز.*(?:تصویر|عکس)|(?:تصویر|عکس).*بساز|generate\s+(an?\s+)?image|draw\s+|create\s+(an?\s+)?image|make\s+(an?\s+)?image|picture\s+of)/i.test(t);
         }
 
+
+        function getImageSizePref() {
+            const v = parseInt(localStorage.getItem('kavosh_image_size') || '512', 10);
+            if (v === 640 || v === 768) return v;
+            return 512;
+        }
+        function saveImageSizePref() {
+            const el = document.getElementById('image-size-select');
+            if (!el) return;
+            localStorage.setItem('kavosh_image_size', el.value);
+            try { showToast('اندازه تصویر: ' + el.value + '×' + el.value); } catch (e) {}
+        }
+        function loadImageSizePrefIntoUI() {
+            const el = document.getElementById('image-size-select');
+            if (el) el.value = String(getImageSizePref());
+        }
+
+
+        function downloadGeneratedImage(url, name) {
+            try {
+                if (!url) return;
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = name || ('kavosh-image-' + Date.now() + '.png');
+                a.target = '_blank';
+                a.rel = 'noopener';
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(function () { try { a.remove(); } catch (e) {} }, 500);
+                try { showToast(currentLang === 'en' ? 'Download started' : 'دانلود شروع شد'); } catch (e) {}
+            } catch (e) {
+                try {
+                    window.open(url, '_blank');
+                } catch (e2) {
+                    showToast(currentLang === 'en' ? 'Download failed' : 'دانلود ناموفق بود', 'error');
+                }
+            }
+        }
+
+        function imageResultActionsHtml(imageUrl) {
+            const safe = String(imageUrl || '').replace(/'/g, "\\'");
+            return `<div class="flex flex-wrap items-center gap-2 px-1">
+                <button type="button" onclick="downloadGeneratedImage('${safe}')" class="text-[11px] px-2.5 py-1 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 text-emerald-300 border border-emerald-500/30 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-download"></i> ${currentLang === 'en' ? 'Download' : 'دانلود تصویر'}
+                </button>
+                <a href="${imageUrl}" target="_blank" rel="noopener" class="text-[11px] px-2.5 py-1 rounded-lg bg-sky-600/15 hover:bg-sky-600/30 text-sky-300 border border-sky-500/25 transition flex items-center gap-1.5">
+                    <i class="fa-solid fa-up-right-from-square"></i> ${currentLang === 'en' ? 'Open' : 'باز کردن'}
+                </a>
+            </div>`;
+        }
+
         async function fetchGeneratedImageUrl(promptText) {
             const prompt = String(promptText || '').trim().slice(0, 400);
             if (!prompt) return null;
@@ -2146,12 +2206,13 @@
             window.__lastImageError = '';
             try {
                 currentAbortController = new AbortController();
-                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 30000);
+                const timer = setTimeout(function () { try { currentAbortController.abort(); } catch (e) {} }, 95000);
                 const apiUrl = (window.location && window.location.origin ? window.location.origin : '') + '/api/image';
+                const size = (typeof getImageSizePref === 'function') ? getImageSizePref() : 512;
                 const imgRes = await fetch(apiUrl, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ prompt: prompt, width: 512, height: 512 }),
+                    body: JSON.stringify({ prompt: prompt, width: size, height: size }),
                     signal: currentAbortController.signal
                 });
                 clearTimeout(timer);
@@ -2169,7 +2230,7 @@
                 window.__lastImageError = 'پاسخ بدون تصویر';
             } catch (e) {
                 if (e && e.name === 'AbortError') {
-                    window.__lastImageError = 'زمان تمام شد (سرور دیر جواب داد). دوباره تلاش کنید.';
+                    window.__lastImageError = 'زمان تمام شد. AI Horde شلوغ است؛ چند دقیقه بعد دوباره تلاش کنید.';
                 } else {
                     const msg = (e && e.message) ? e.message : String(e);
                     window.__lastImageError = /failed to fetch/i.test(msg)
@@ -2255,16 +2316,32 @@
             container.scrollTop = container.scrollHeight;
 
             const loadingId = 'img-loading-' + Date.now();
+            const imgThinkStart = Date.now();
             container.innerHTML += `
                 <div id="${loadingId}" class="flex items-start gap-4 max-w-3xl mx-auto animate-slide-up">
                     <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-violet-500 to-fuchsia-500 flex items-center justify-center text-white text-xs font-bold shrink-0">ک</div>
-                    <div class="msg-ai w-full max-w-[450px] p-6 rounded-2xl rounded-tl-md flex flex-col items-center justify-center text-slate-300 space-y-3">
-                        <div class="think-orbit"><span></span><span></span><span></span><span></span></div>
-                        <div class="text-xs">${currentLang === 'en' ? 'Generating image...' : 'در حال ساخت تصویر...'}</div>
+                    <div class="msg-ai px-5 py-4 rounded-2xl rounded-tl-md text-sm text-slate-300 space-y-3 min-w-[200px] flex flex-col items-center">
+                        <div class="think-orbit" aria-label="generating">
+                            <span></span><span></span><span></span><span></span>
+                            <span></span><span></span><span></span><span></span>
+                        </div>
+                        <div class="text-center space-y-1">
+                            <div id="${loadingId}-timer" class="text-slate-300 text-xs font-medium">${currentLang === 'en' ? 'Generating image...' : 'در حال ساخت تصویر...'}</div>
+                            <div class="text-[10px] text-slate-500">${currentLang === 'en' ? 'Please wait, this may take up to a minute' : 'لطفاً صبر کنید؛ ممکن است تا یک دقیقه طول بکشد'}</div>
+                        </div>
                     </div>
                 </div>`;
             ensureEnamadFooter();
             container.scrollTop = container.scrollHeight;
+            const imgInterval = setInterval(function () {
+                const sec = Math.max(1, Math.floor((Date.now() - imgThinkStart) / 1000));
+                const timerEl = document.getElementById(loadingId + '-timer');
+                if (timerEl) {
+                    timerEl.textContent = currentLang === 'en'
+                        ? ('Generating image... ' + sec + 's')
+                        : ('در حال ساخت تصویر... ' + sec + 'ث');
+                }
+            }, 1000);
 
             let imageUrl = null;
             try {
@@ -2272,6 +2349,7 @@
             } catch (e) {
                 console.error(e);
             }
+            try { clearInterval(imgInterval); } catch (e) {}
 
             const loadingEl = document.getElementById(loadingId);
             if (loadingEl) loadingEl.remove();
@@ -2284,6 +2362,7 @@
                     <div class="msg-ai p-3 rounded-2xl rounded-tl-md max-w-[85%] space-y-2">
                         <img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="generated" />
                         <div class="text-[11px] text-slate-400 px-1">${escapeHtml(text)}</div>
+                        ${imageResultActionsHtml(imageUrl)}
                     </div>
                 </div>`;
             } else {
@@ -2792,10 +2871,15 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             let mixedImageHtml = '';
             if (!isError && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text)) {
                 const stepsEl = document.getElementById(loadingId + '-steps');
-                if (stepsEl) stepsEl.innerHTML = `<div>${currentLang === 'en' ? 'Generating image...' : 'در حال ساخت تصویر...'}</div>`;
+                if (stepsEl) {
+                    stepsEl.innerHTML = `<div class="flex flex-col items-center gap-2 py-1">
+                        <div class="think-orbit" style="width:36px;height:36px"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></div>
+                        <div>${currentLang === 'en' ? 'Generating image...' : 'در حال ساخت تصویر...'}</div>
+                    </div>`;
+                }
                 const imageUrl = await fetchGeneratedImageUrl(text);
                 if (imageUrl) {
-                    mixedImageHtml = `<div class="space-y-2"><img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="generated" loading="lazy" /><a href="${imageUrl}" target="_blank" rel="noopener" class="text-[11px] text-sky-400 hover:text-sky-300">باز کردن تصویر</a></div>`;
+                    mixedImageHtml = `<div class="space-y-2"><img src="${imageUrl}" class="rounded-xl w-full max-h-[520px] object-cover shadow-lg" alt="generated" loading="lazy" />${imageResultActionsHtml(imageUrl)}</div>`;
                 } else {
                     mixedImageHtml = `<div class="text-xs text-amber-300/90">تصویر ساخته نشد؛ توضیح متنی ارائه شد.</div>`;
                 }
@@ -5561,6 +5645,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         async function openProfileModal() {
+            try { loadImageSizePrefIntoUI(); } catch (e) {}
             if (!currentUser) { showToast(currentLang === 'en' ? 'Please login first.' : 'لطفاً ابتدا وارد حساب کاربری خود شوید.', 'error'); openAuthModal(); return; }
             document.getElementById('profile-username').value = currentUser.username;
             const phoneEl = document.getElementById('profile-phone');
