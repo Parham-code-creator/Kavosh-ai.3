@@ -14,7 +14,7 @@
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="dns-prefetch" href="https://developer.eitaa.com">
     <!-- کیت توسعه ایتا (Eitaa WebApp SDK) -->
-    <script src="https://developer.eitaa.com/eitaa-web-app.js" defer></script>
+    <script src="https://developer.eitaa.com/eitaa-web-app.js"></script>
     <!-- فونت وزیرمتن (غیرمسدودکننده) -->
     <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" media="print" onload="this.media='all'" />
     <noscript><link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" /></noscript>
@@ -1454,6 +1454,11 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+          try {
+            ['auth-modal','profile-modal','plans-modal','ticket-modal','admin-modal','confirm-modal','input-modal','welcome-modal','feedback-modal','uid-modal','admin-chats-modal'].forEach(function(id){
+                var el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
             applyLanguage(currentLang);
             initTheme();
             // بازیابی نشست فقط اگر کاربر اجازه ذخیره داده باشد (یا نشست ایتا)
@@ -1512,6 +1517,9 @@
                     if (currentUser && currentUser.username) persistSession(currentUser, true);
                 } catch (e) {}
             }, 3000);
+          } catch (e) {
+            console.error('boot error', e);
+          }
         });
 
         function getEitaaWebApp() {
@@ -1617,12 +1625,11 @@
                     console.warn('eitaa-auth soft fail', data);
                     tryEitaaClientFallback(wa, true);
                 }
+                eitaaAuthInFlight = false;
             })
             .catch(function (err) {
                 console.warn('eitaa-auth network', err);
                 tryEitaaClientFallback(wa, true);
-            })
-            .finally(function () {
                 eitaaAuthInFlight = false;
             });
         }
@@ -1653,20 +1660,13 @@
 
 
         
-        // هر بار برگشت/باز شدن برنامک در ایتا → ورود یکپارچه دوباره
-        window.addEventListener('pageshow', function () {
+        // هر بار باز شدن برنامک در ایتا → ورود یکپارچه (بدون حلقه روی visibility)
+        window.addEventListener('pageshow', function (ev) {
             try {
                 if (!isInsideEitaa()) return;
                 eitaaAuthDone = false;
-                initEitaaWebApp();
-            } catch (e) {}
-        });
-        document.addEventListener('visibilitychange', function () {
-            try {
-                if (document.visibilityState !== 'visible') return;
-                if (!isInsideEitaa()) return;
-                eitaaAuthDone = false;
-                setTimeout(function () { initEitaaWebApp(); }, 200);
+                eitaaAuthInFlight = false;
+                setTimeout(function () { initEitaaWebApp(); }, 50);
             } catch (e) {}
         });
 
@@ -6421,6 +6421,24 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try { snapshotCurrentChat(); } catch (e) {}
         }
     });
-</script>
+
+        // اطمینان از دسترسی全局 دکمه‌ها در WebView ایتا
+        try {
+            window.handleSendAction = handleSendAction;
+            window.openAuthModal = openAuthModal;
+            window.closeAuthModal = closeAuthModal;
+            window.handleReceiptSubmit = handleReceiptSubmit;
+            window.handleKeyPress = handleKeyPress;
+            window.toggleVoiceInput = toggleVoiceInput;
+            window.openProfileModal = openProfileModal;
+            window.openPlansModal = openPlansModal;
+            window.initEitaaWebApp = initEitaaWebApp;
+            window.authenticateWithEitaa = authenticateWithEitaa;
+            window.stopCurrentProcess = stopCurrentProcess;
+            window.newChat = newChat;
+            window.generateImage = generateImage;
+        } catch (e) { console.warn('expose', e); }
+
+    </script>
 </body>
 </html>
