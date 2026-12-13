@@ -10,10 +10,14 @@
     <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%20%20%3Cdefs%3E%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230ea5e9%22/%3E%20%20%20%20%20%20%3Cstop%20offset%3D%2250%25%22%20stop-color%3D%22%236366f1%22/%3E%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%238b5cf6%22/%3E%20%20%20%20%3C/linearGradient%3E%20%20%3C/defs%3E%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22url%28%23g%29%22/%3E%20%20%3Ctext%20x%3D%2232%22%20y%3D%2242%22%20text-anchor%3D%22middle%22%20font-size%3D%2234%22%20font-family%3D%22Tahoma%2CArial%2Csans-serif%22%20font-weight%3D%22700%22%20fill%3D%22white%22%3E%DA%A9%3C/text%3E%3C/svg%3E">
     <link rel="apple-touch-icon" href="favicon.svg">
 
-    <!-- کیت توسعه ایتا (Eitaa WebApp SDK) - باید از آدرس رسمی لود شود -->
-    <script src="https://developer.eitaa.com/eitaa-web-app.js"></script>
-    <!-- فونت وزیرمتن -->
-    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+    <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+    <link rel="dns-prefetch" href="https://developer.eitaa.com">
+    <!-- کیت توسعه ایتا (Eitaa WebApp SDK) -->
+    <script src="https://developer.eitaa.com/eitaa-web-app.js" defer></script>
+    <!-- فونت وزیرمتن (غیرمسدودکننده) -->
+    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" media="print" onload="this.media='all'" />
+    <noscript><link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" /></noscript>
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
@@ -70,8 +74,9 @@
             }
         };
     </script>
-    <!-- آیکون‌های FontAwesome -->
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- آیکون‌های FontAwesome (لود با تأخیر برای سرعت بیشتر) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'" />
+    <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" /></noscript>
     <style>
 
         /* نشانگر فکر کردن دایره‌ای (نقطه‌ای) */
@@ -1476,16 +1481,24 @@
             renderPlans();
             checkDiscountAnnouncement();
             initEitaaWebApp(); // ورود یکپارچه از ایتا (بدون فرم جدا)
-            setTimeout(async function () {
-                try {
-                    await pullUsersFromServer();
-                    applyServerPlanToCurrentUser();
-                    await refreshMyPlanFromServer();
-                    updateQuotaUI();
-                } catch (e) {}
-                try { await pullReceiptsFromServer(); } catch (e) {}
-            }, 600);
-            // هر ۱۵ ثانیه اشتراک را از سرور تازه کن
+            // همگام‌سازی سنگین را بعد از اولین رندر انجام بده (سرعت بارگذاری)
+            function runBackgroundSync() {
+                setTimeout(async function () {
+                    try {
+                        await pullUsersFromServer();
+                        applyServerPlanToCurrentUser();
+                        await refreshMyPlanFromServer();
+                        updateQuotaUI();
+                    } catch (e) {}
+                    try { await pullReceiptsFromServer(); } catch (e) {}
+                }, 50);
+            }
+            if (typeof requestIdleCallback === 'function') {
+                requestIdleCallback(function () { runBackgroundSync(); }, { timeout: 2500 });
+            } else {
+                setTimeout(runBackgroundSync, 1200);
+            }
+            // هر ۳۰ ثانیه اشتراک را از سرور تازه کن (کمتر از قبل برای فشار کمتر)
             setInterval(async function () {
                 try {
                     if (!currentUser) return;
@@ -2317,7 +2330,7 @@
                     imgRes = await fetch(origin + '/api/image', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ prompt: prompt, width: size, height: size }),
+                        body: JSON.stringify({ prompt: safePrompt, width: size, height: size }),
                         signal: localAbort.signal
                     });
                 } catch (e) {
@@ -2327,7 +2340,7 @@
                     imgRes = await fetch(origin + '/api/image', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ prompt: prompt, width: size, height: size }),
+                        body: JSON.stringify({ prompt: safePrompt, width: size, height: size }),
                         signal: localAbort.signal
                     });
                 }
@@ -2835,13 +2848,23 @@
             const hasFileText = (sentFiles || []).some(f => f && f.text);
             let systemPrompt = isUserEnglish
                 ? `You are Kavosh AI3. Reply in English.
+Cultural/ethical rules (required — Eitaa policy):
+- Keep answers aligned with Iranian Islamic cultural and moral values.
+- Do not produce offensive, vulgar, harmful, or religiously inappropriate content.
+- On sensitive topics, stay respectful, balanced, and family-friendly.
+- If a request conflicts with these rules, politely refuse and suggest an appropriate alternative.
 Rules:
 - Stay exactly on the user's topic. Do not change the subject.
 - When code is asked, output the FULL complete code in one markdown code block. Never give only the last lines or a partial snippet.
 - If a file was sent earlier in this chat, you still have it in history — do not say nothing was sent.
 - Be concise unless full code/detail is requested.`
                 : `شما کاوش AI3 هستید. فقط به فارسی پاسخ بده.
-قوانین:
+قوانین اخلاقی و فرهنگی (الزامی — مطابق الزامات ایتا):
+- پاسخ‌ها باید با فرهنگ بومی ایران و ارزش‌های اسلامی-ایرانی سازگار باشد.
+- از تولید یا ترویج محتوای مغایر اخلاق، توهین‌آمیز، خلاف شرع، مبتذل، یا آسیب‌زا خودداری کن.
+- در موضوعات حساس، محترمانه، متعادل، خانواده‌محور و مسئولانه پاسخ بده.
+- اگر درخواستی با این چارچوب ناسازگار بود، مؤدبانه رد کن و جایگزین مناسب و اخلاقی پیشنهاد بده.
+قوانین عملکرد:
 - دقیقاً روی موضوع کاربر بمان؛ موضوع را عوض نکن.
 - اگر کد خواست، کد را کامل و یکجا داخل بلوک مارک‌داون بده. فقط چند خط آخر یا تکه ناقص نده.
 - اگر پروژه خیلی بزرگ است، باز هم کد کامل را در بلوک بده؛ سیستم برای حجم بالای ۷۰هزار کاراکتر دکمه دانلود فایل می‌سازد.
@@ -4039,17 +4062,30 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             applyDiscountCode();
         }
 
-                function handleReceiptSubmit(e) {
+        async function handleReceiptSubmit(e) {
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
             const finalPrice = selectedPlan.finalPrice != null ? Number(selectedPlan.finalPrice) : parsePriceNumber(selectedPlan.price);
             const pct = appliedDiscount ? Number(appliedDiscount.percent) : 0;
             const isFree = finalPrice === 0 || pct >= 100;
 
+            // تخفیف ۱۰۰٪ / قیمت صفر: فعال‌سازی فوری بدون تأیید مدیر
+            // خرید عادی با رسید: فقط pending تا مدیر تأیید کند (پایین‌تر)
             if (isFree) {
                 activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration || '1');
+                try {
+                    addPurchaseHistory({
+                        planName: selectedPlan.name,
+                        price: 0,
+                        status: 'تأیید شده',
+                        expiresAt: (currentUser && currentUser.planExpires) || 0,
+                        note: 'فعال‌سازی با تخفیف ۱۰۰٪'
+                    });
+                } catch (e) {}
                 closePlansModal();
                 showToast('اشتراک با تخفیف ۱۰۰٪ فعال شد');
+                try { renderProfileSubscription(); } catch (e) {}
+                try { updateQuotaUI(); } catch (e) {}
                 return;
             }
 
@@ -4929,7 +4965,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 msg.innerHTML = `✓ کد <b dir="ltr">${escapeHtml(found.code)}</b> با تخفیف <b>${discLabel}</b> اعمال شد${desc}<br>
                     قیمت قبل: <s>${base.toLocaleString('fa-IR')}</s> تومان<br>
                     مبلغ نهایی: <b class="text-emerald-300">${final.toLocaleString('fa-IR')}</b> تومان
-                    ${final === 0 ? '<br><span class="text-sky-300">رایگان — نیازی به آپلود رسید نیست. روی دکمه فعال‌سازی بزنید.</span>' : ''}`;
+                    ${final === 0 ? '<br><span class="text-sky-300">رایگان (تخفیف ۱۰۰٪) — بلافاصله فعال می‌شود. خرید با پرداخت/رسید فقط پس از تأیید مدیر فعال است.</span>' : ''}`;
             }
             const toastLabel = dtype === 'amount' ? (amount.toLocaleString('fa-IR') + ' تومان') : (percent + '٪');
             showToast('تخفیف ' + toastLabel + ' اعمال شد' + (final === 0 ? ' — رایگان' : ''));
@@ -6109,7 +6145,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         ${canApprove
                             ? `<button type="button" onclick="approveReceipt('${r.id}')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl font-bold transition min-h-[44px]">تأیید و فعال‌سازی</button>`
                             : `<span class="text-xs text-slate-400">فقط مدیر کل می‌تواند تأیید کند</span>`}
-                        <button type="button" onclick="rejectReceipt('${r.id}')" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-xl font-bold transition min-h-[44px]">رد فاکتور</button>
+                        <button type="button" onclick="rejectReceipt('${r.id}')" class="bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-xl font-bold transition min-h-[44px]">رد درخواست</button>
                     </div>
                 </div>`;
             }).join('');
