@@ -605,7 +605,7 @@ app.post('/api/image', async (req, res) => {
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
     cleanPrompt = cleanPrompt.replace(/^(بکش|بساز|draw|generate|create|یک\s+)/i, '').trim() || cleanPrompt;
-    const finalPrompt = `High quality detailed image: ${cleanPrompt}. Stay faithful to the subject.`;
+    const finalPrompt = `High quality detailed image: ${cleanPrompt}. Stay faithful to the subject. Respectful, family-friendly, aligned with Iranian cultural values. No vulgar or inappropriate content.`;
 
     let reqW = parseInt(req.body.width || 512, 10) || 512;
     let reqH = parseInt(req.body.height || 512, 10) || 512;
