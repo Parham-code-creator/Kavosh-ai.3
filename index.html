@@ -1196,40 +1196,65 @@
 
     
     <script>
-    /* Emergency UI bridge - works even if main bundle partially fails */
+    /* Emergency UI bridge: only intercepts when global handler exists (never blocks onclick) */
     (function () {
-        function call(name, ev) {
+        function resolve(name) {
             try {
-                var fn = window[name];
-                if (typeof fn === 'function') return fn(ev);
-                console.error('Missing function:', name);
-                alert('تابع ' + name + ' هنوز لود نشده. صفحه را Hard Refresh کنید (Ctrl+Shift+R).');
+                if (typeof window[name] === 'function') return window[name];
+            } catch (e) {}
+            return null;
+        }
+        function callIfExists(name, ev, args) {
+            var fn = resolve(name);
+            if (!fn) return false;
+            try {
+                if (args) fn.apply(null, args);
+                else fn(ev);
+                return true;
             } catch (err) {
                 console.error(name, err);
-                alert((err && err.message) ? err.message : String(err));
+                return true; // handled, even if errored
             }
         }
         document.addEventListener('click', function (e) {
-            var el = e.target;
-            if (!el) return;
-            // climb to button
-            var n = el;
-            for (var i = 0; i < 5 && n; i++, n = n.parentElement) {
-                if (!n) break;
-                var id = n.id || '';
-                if (id === 'send-btn') { e.preventDefault(); e.stopPropagation(); call('handleSendAction', e); return; }
-                if (id === 'stop-btn') { e.preventDefault(); e.stopPropagation(); call('stopCurrentProcess', e); return; }
-                if (id === 'auth-btn') { e.preventDefault(); e.stopPropagation(); call('openAuthModal', e); return; }
-                if (id === 'tab-login-btn') { e.preventDefault(); call('switchTab', 'login'); return; }
-                if (id === 'tab-register-btn') { e.preventDefault(); call('switchTab', 'register'); return; }
-                if (id === 'mic-btn') { e.preventDefault(); call('toggleVoiceInput', e); return; }
+            var n = e.target;
+            for (var i = 0; i < 6 && n; i++, n = n.parentElement) {
+                if (!n || !n.id) continue;
+                var id = n.id;
+                if (id === 'send-btn') {
+                    if (callIfExists('handleSendAction', e)) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
+                if (id === 'stop-btn') {
+                    if (callIfExists('stopCurrentProcess', e)) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
+                if (id === 'auth-btn') {
+                    if (callIfExists('openAuthModal', e)) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
+                if (id === 'tab-login-btn') {
+                    if (callIfExists('switchTab', e, ['login'])) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
+                if (id === 'tab-register-btn') {
+                    if (callIfExists('switchTab', e, ['register'])) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
+                if (id === 'mic-btn') {
+                    if (callIfExists('toggleVoiceInput', e)) { e.preventDefault(); e.stopPropagation(); }
+                    return;
+                }
             }
         }, true);
         document.addEventListener('submit', function (e) {
             var f = e.target;
             if (!f || !f.id) return;
-            if (f.id === 'login-form') { e.preventDefault(); call('handleLogin', e); }
-            else if (f.id === 'register-form') { e.preventDefault(); call('handleRegister', e); }
+            if (f.id === 'login-form') {
+                if (callIfExists('handleLogin', e)) e.preventDefault();
+            } else if (f.id === 'register-form') {
+                if (callIfExists('handleRegister', e)) e.preventDefault();
+            }
         }, true);
         window.__kavoshEmergency = true;
     })();
@@ -2291,7 +2316,7 @@
             handleSendAction();
         }
 
-        function handleSendAction() {
+        window.handleSendAction = function handleSendAction() {
             const sugg = document.getElementById('input-suggestions');
             if (sugg) sugg.style.display = 'none';
             const input = document.getElementById('user-input');
@@ -2476,7 +2501,7 @@
             }
         }
 
-        function stopCurrentProcess() {
+        window.stopCurrentProcess = function stopCurrentProcess() {
             try {
                 if (window.__imageAbortController) {
                     window.__imageAbortController.abort();
@@ -4286,7 +4311,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             showToast('اشتراک «' + planName + '» فعال شد');
         }
 
-        function openAuthModal() {
+        window.openAuthModal = function openAuthModal() {
             try {
                 const m = document.getElementById('auth-modal');
                 if (!m) return;
@@ -4294,7 +4319,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 m.classList.add('is-open');
             } catch (e) { console.warn(e); }
         }
-        function closeAuthModal() {
+        window.closeAuthModal = function closeAuthModal() {
             try {
                 const m = document.getElementById('auth-modal');
                 if (!m) return;
@@ -4303,7 +4328,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             } catch (e) {}
         }
 
-        function switchTab(tab) {
+        window.switchTab = function switchTab(tab) {
             document.getElementById('login-form').style.display = tab === 'login' ? 'block' : 'none';
             document.getElementById('register-form').style.display = tab === 'register' ? 'block' : 'none';
             const loginBtn = document.getElementById('tab-login-btn');
