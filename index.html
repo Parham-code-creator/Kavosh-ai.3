@@ -4,6 +4,9 @@
     <meta name="enamad" content="9035260" />
     <link rel="manifest" href="manifest.json">
     <meta charset="UTF-8">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title id="page-title">کاوش AI3</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
@@ -493,6 +496,25 @@
 
     </style>
 </head>
+
+<script>
+window.kavoshBuild = '2026-12-14-v9';
+console.log('Kavosh build', window.kavoshBuild);
+try {
+  // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
+  if (navigator.serviceWorker) {
+    navigator.serviceWorker.getRegistrations().then(function (regs) {
+      regs.forEach(function (r) { r.unregister(); });
+    }).catch(function(){});
+  }
+  if (window.caches && caches.keys) {
+    caches.keys().then(function (keys) {
+      keys.forEach(function (k) { caches.delete(k); });
+    }).catch(function(){});
+  }
+} catch (e) {}
+</script>
+
 <body class="bg-slate-950 text-slate-100 h-screen flex overflow-hidden relative">
 
     <!-- Background Orbs -->
@@ -748,6 +770,7 @@
                     <button onclick="fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-14-v9</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
