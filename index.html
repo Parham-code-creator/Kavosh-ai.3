@@ -1195,70 +1195,7 @@
     </div>
 
     
-    <script>
-    /* Emergency UI bridge: only intercepts when global handler exists (never blocks onclick) */
-    (function () {
-        function resolve(name) {
-            try {
-                if (typeof window[name] === 'function') return window[name];
-            } catch (e) {}
-            return null;
-        }
-        function callIfExists(name, ev, args) {
-            var fn = resolve(name);
-            if (!fn) return false;
-            try {
-                if (args) fn.apply(null, args);
-                else fn(ev);
-                return true;
-            } catch (err) {
-                console.error(name, err);
-                return true; // handled, even if errored
-            }
-        }
-        document.addEventListener('click', function (e) {
-            var n = e.target;
-            for (var i = 0; i < 6 && n; i++, n = n.parentElement) {
-                if (!n || !n.id) continue;
-                var id = n.id;
-                if (id === 'send-btn') {
-                    if (callIfExists('handleSendAction', e)) { e.preventDefault(); e.stopPropagation(); }
-                    return;
-                }
-                if (id === 'stop-btn') {
-                    if (callIfExists('stopCurrentProcess', e)) { e.preventDefault(); e.stopPropagation(); }
-                    return;
-                }
-                if (id === 'auth-btn') {
-                    if (callIfExists('openAuthModal', e)) { e.preventDefault(); e.stopPropagation(); }
-                    return;
-                }
-                if (id === 'tab-login-btn') {
-                    if (callIfExists('switchTab', e, ['login'])) { e.preventDefault(); e.stopPropagation(); }
-                    return;
-                }
-                if (id === 'tab-register-btn') {
-                    if (callIfExists('switchTab', e, ['register'])) { e.preventDefault(); e.stopPropagation(); }
-                    return;
-                }
-                if (id === 'mic-btn') {
-                    if (callIfExists('toggleVoiceInput', e)) { e.preventDefault(); e.stopPropagation(); }
-                    return;
-                }
-            }
-        }, true);
-        document.addEventListener('submit', function (e) {
-            var f = e.target;
-            if (!f || !f.id) return;
-            if (f.id === 'login-form') {
-                if (callIfExists('handleLogin', e)) e.preventDefault();
-            } else if (f.id === 'register-form') {
-                if (callIfExists('handleRegister', e)) e.preventDefault();
-            }
-        }, true);
-        window.__kavoshEmergency = true;
-    })();
-    </script>
+    
 
 <script>
         let usersDB = [];
@@ -2197,7 +2134,7 @@
             } catch (e) { recognition = null; }
         }
 
-        function toggleVoiceInput() {
+        window.toggleVoiceInput = function toggleVoiceInput() {
             if (!recognition) initSpeechRecognition();
             if (!recognition) {
                 showToast('تشخیص گفتار در این محیط کار نمی‌کند. در کروم مرورگر امتحان کنید.', 'error');
@@ -2260,7 +2197,7 @@
         }
 
 
-        function newChat() {
+        window.newChat = function newChat() {
             currentChatId = 'chat_' + Date.now();
             conversationMemory = [];
             // آخرین گفتگوی واقعی را با چت خالی جدید بازنویسی نکن
@@ -4698,7 +4635,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             showWelcomeModal(uname);
         }
 
-        async function handleRegister(e) {
+        window.handleRegister = async function handleRegister(e) {
             e.preventDefault();
             try {
                 if (!Array.isArray(usersDB)) usersDB = [];
@@ -5332,7 +5269,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }, 1200);
         }
 
-        async function handleLogin(e) {
+        window.handleLogin = async function handleLogin(e) {
             e.preventDefault();
             const username = document.getElementById('login-username').value.trim();
             const password = document.getElementById('login-password').value;
@@ -6561,15 +6498,54 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
     </script>
 
+
+
 <script>
-window.addEventListener('load', function () {
-  setTimeout(function () {
-    var need = ['handleSendAction','openAuthModal','handleLogin','handleRegister','switchTab'];
-    var missing = need.filter(function (n) { return typeof window[n] !== 'function'; });
-    if (missing.length) console.error('Kavosh missing functions:', missing);
-    else console.log('Kavosh UI functions OK');
-  }, 300);
-});
+/* Final boot: direct button binds */
+(function () {
+  function bind() {
+    try {
+      var send = document.getElementById('send-btn');
+      if (send) send.onclick = function (e) {
+        if (e) e.preventDefault();
+        if (typeof window.handleSendAction === 'function') window.handleSendAction();
+      };
+      var stop = document.getElementById('stop-btn');
+      if (stop) stop.onclick = function (e) {
+        if (e) e.preventDefault();
+        if (typeof window.stopCurrentProcess === 'function') window.stopCurrentProcess();
+      };
+      var auth = document.getElementById('auth-btn');
+      if (auth) auth.onclick = function (e) {
+        if (e) e.preventDefault();
+        if (typeof window.openAuthModal === 'function') window.openAuthModal();
+        else {
+          var m = document.getElementById('auth-modal');
+          if (m) m.style.display = 'flex';
+        }
+      };
+      var loginForm = document.getElementById('login-form');
+      if (loginForm) loginForm.onsubmit = function (e) {
+        if (typeof window.handleLogin === 'function') window.handleLogin(e);
+      };
+      var regForm = document.getElementById('register-form');
+      if (regForm) regForm.onsubmit = function (e) {
+        if (typeof window.handleRegister === 'function') window.handleRegister(e);
+      };
+      var tabL = document.getElementById('tab-login-btn');
+      if (tabL) tabL.onclick = function () {
+        if (typeof window.switchTab === 'function') window.switchTab('login');
+      };
+      var tabR = document.getElementById('tab-register-btn');
+      if (tabR) tabR.onclick = function () {
+        if (typeof window.switchTab === 'function') window.switchTab('register');
+      };
+    } catch (err) { console.error('bind boot', err); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+  window.addEventListener('load', bind);
+})();
 </script>
 </body>
 </html>
