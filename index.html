@@ -1459,6 +1459,8 @@
                 var el = document.getElementById(id);
                 if (el) el.style.display = 'none';
             });
+            try { setProcessingState(false); } catch (e) {}
+            try { bindUiButtons(); } catch (e) {}
             applyLanguage(currentLang);
             initTheme();
             // بازیابی نشست فقط اگر کاربر اجازه ذخیره داده باشد (یا نشست ایتا)
@@ -1600,6 +1602,7 @@
             if (!isInsideEitaa()) return;
 
             eitaaAuthInFlight = true;
+            setTimeout(function () { eitaaAuthInFlight = false; }, 8000);
 
             // فوری از کلاینت (حتی اگر قبلاً حساب دیگری در localStorage بوده)
             tryEitaaClientFallback(wa, true);
@@ -4244,9 +4247,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function openAuthModal() {
-            if (currentUser && currentUser.fromEitaa) return;
- document.getElementById('auth-modal').style.display = 'flex'; }
-        function closeAuthModal() { document.getElementById('auth-modal').style.display = 'none'; }
+            try {
+                const m = document.getElementById('auth-modal');
+                if (m) m.style.display = 'flex';
+            } catch (e) { console.warn(e); }
+        }
+        function closeAuthModal() {
+            try {
+                const m = document.getElementById('auth-modal');
+                if (m) m.style.display = 'none';
+            } catch (e) {}
+        }
 
         function switchTab(tab) {
             document.getElementById('login-form').style.display = tab === 'login' ? 'block' : 'none';
@@ -6422,11 +6433,51 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
     });
 
-        // اطمینان از دسترسی全局 دکمه‌ها در WebView ایتا
+
+        function bindUiButtons() {
+            try {
+                var sendBtn = document.getElementById('send-btn');
+                if (sendBtn) {
+                    sendBtn.onclick = function (e) { try { if (e) e.preventDefault(); handleSendAction(); } catch (err) { console.error(err); alert('خطا در ارسال: ' + (err.message || err)); } };
+                }
+                var stopBtn = document.getElementById('stop-btn');
+                if (stopBtn) {
+                    stopBtn.onclick = function (e) { try { if (e) e.preventDefault(); stopCurrentProcess(); } catch (err) { console.error(err); } };
+                }
+                var authBtn = document.getElementById('auth-btn');
+                if (authBtn) {
+                    authBtn.onclick = function (e) { try { if (e) e.preventDefault(); openAuthModal(); } catch (err) { console.error(err); } };
+                }
+                var loginForm = document.getElementById('login-form');
+                if (loginForm) {
+                    loginForm.onsubmit = function (e) { try { handleLogin(e); } catch (err) { console.error(err); alert(err.message || err); } };
+                }
+                var regForm = document.getElementById('register-form');
+                if (regForm) {
+                    regForm.onsubmit = function (e) { try { handleRegister(e); } catch (err) { console.error(err); alert(err.message || err); } };
+                }
+                var tabLogin = document.getElementById('tab-login-btn');
+                if (tabLogin) tabLogin.onclick = function () { switchTab('login'); };
+                var tabReg = document.getElementById('tab-register-btn');
+                if (tabReg) tabReg.onclick = function () { switchTab('register'); };
+                var input = document.getElementById('user-input');
+                if (input) {
+                    input.onkeydown = function (e) { try { handleKeyPress(e); } catch (err) { console.error(err); } };
+                }
+            } catch (e) { console.error('bindUiButtons', e); }
+        }
+        try { bindUiButtons(); } catch (e) {}
+        document.addEventListener('DOMContentLoaded', function () { try { bindUiButtons(); } catch (e) {} });
+        window.addEventListener('load', function () { try { bindUiButtons(); } catch (e) {} });
+
+        // اطمینان از دسترسی global دکمه‌ها در WebView ایتا
         try {
             window.handleSendAction = handleSendAction;
             window.openAuthModal = openAuthModal;
             window.closeAuthModal = closeAuthModal;
+            window.handleLogin = handleLogin;
+            window.handleRegister = handleRegister;
+            window.switchTab = switchTab;
             window.handleReceiptSubmit = handleReceiptSubmit;
             window.handleKeyPress = handleKeyPress;
             window.toggleVoiceInput = toggleVoiceInput;
