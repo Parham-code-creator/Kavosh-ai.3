@@ -498,7 +498,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-14-v10';
+window.kavoshBuild = '2026-12-14-v12';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -544,7 +544,7 @@ try {
             </div>
             <!-- New Chat Button -->
             <div class="p-4 pb-2">
-                <button onclick="newChat()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
+                <button onclick="window.newChat&&window.newChat()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
                     <span class="flex items-center gap-2.5"><i class="fa-solid fa-plus text-sky-200"></i> <span id="ui-new-chat">گفتگوی جدید</span></span>
                     <i class="fa-regular fa-pen-to-square text-sky-200/80"></i>
                 </button>
@@ -646,7 +646,7 @@ try {
                     <i id="theme-icon" class="fa-solid fa-sun"></i>
                 </button>
                 <button onclick="openProfileModal()" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
-                <button onclick="openAuthModal()" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
+                <button onclick="window.openAuthModal&&window.openAuthModal()" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
                     <i class="fa-solid fa-user"></i> <span id="ui-auth-btn-text">ورود / ثبت‌نام</span>
                 </button>
                 <button onclick="clearChat()" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
@@ -749,16 +749,16 @@ try {
                     </button>
                     <input type="file" id="file-attach-input" class="hidden" multiple accept="image/*,.txt,.md,.json,.csv,.js,.ts,.py,.html,.css,.pdf" onchange="handleFileAttach(event)" />
 
-                    <textarea id="user-input" rows="1" placeholder="پیام خود را بنویسید یا بپرسید..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base p-3 focus:outline-none resize-none max-h-32 leading-relaxed" onkeydown="handleKeyPress(event)"></textarea>
+                    <textarea id="user-input" rows="1" placeholder="پیام خود را بنویسید یا بپرسید..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base p-3 focus:outline-none resize-none max-h-32 leading-relaxed" onkeydown="window.handleKeyPress&&window.handleKeyPress(event)"></textarea>
 
                     <div class="flex items-center gap-1">
-                        <button id="mic-btn" onclick="toggleVoiceInput()" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
+                        <button id="mic-btn" onclick="window.toggleVoiceInput&&window.toggleVoiceInput()" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
                             <i class="fa-solid fa-microphone text-sm" id="mic-icon"></i>
                         </button>
-                        <button onclick="handleSendAction()" id="send-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
+                        <button onclick="window.handleSendAction&&window.handleSendAction()" id="send-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
                             <i class="fa-solid fa-arrow-up text-sm"></i>
                         </button>
-                        <button onclick="stopCurrentProcess()" id="stop-btn" style="display: none;" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-red-500/25" title="توقف">
+                        <button onclick="window.stopCurrentProcess&&window.stopCurrentProcess()" id="stop-btn" style="display: none;" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-red-500/25" title="توقف">
                             <i class="fa-solid fa-stop text-sm"></i>
                         </button>
                     </div>
@@ -770,7 +770,7 @@ try {
                     <button onclick="fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-14-v10</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-14-v12</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -1056,12 +1056,12 @@ try {
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-5 modal-enter">
             <div class="flex items-center justify-between">
                 <div class="flex gap-5 border-b border-slate-700/50 w-full pb-2.5">
-                    <button id="tab-login-btn" onclick="switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
-                    <button id="tab-register-btn" onclick="switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
+                    <button id="tab-login-btn" onclick="window.switchTab&&window.switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
+                    <button id="tab-register-btn" onclick="window.switchTab&&window.switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
                 </div>
-                <button onclick="closeAuthModal()" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button onclick="window.closeAuthModal&&window.closeAuthModal()" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
-            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+            <form id="login-form" onsubmit="window.handleLogin&&window.handleLogin(event)" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="text" id="login-uid" required placeholder="شناسه حساب" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="off">
@@ -1083,7 +1083,7 @@ try {
                     </div>
                 </div>
             </form>
-            <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4" style="display: none;">
+            <form id="register-form" onsubmit="window.handleRegister&&window.handleRegister(event)" class="space-y-4" style="display: none;">
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="space-y-1">
                     <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
@@ -1221,6 +1221,47 @@ try {
 
 <script>
         let usersDB = [];
+
+        // Stubs فوری — تا قبل از لود کامل هم ReferenceError ندهد
+        window.handleSendAction = window.handleSendAction || function () {
+            try {
+                var input = document.getElementById('user-input');
+                if (input) input.focus();
+                console.warn('handleSendAction stub — main not ready');
+            } catch (e) {}
+        };
+        window.openAuthModal = window.openAuthModal || function () {
+            try {
+                var m = document.getElementById('auth-modal');
+                if (m) { m.style.display = 'flex'; m.style.zIndex = '9999'; }
+            } catch (e) {}
+        };
+        window.closeAuthModal = window.closeAuthModal || function () {
+            try {
+                var m = document.getElementById('auth-modal');
+                if (m) m.style.display = 'none';
+            } catch (e) {}
+        };
+        window.handleKeyPress = window.handleKeyPress || function (e) {
+            if (e && e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                if (typeof window.handleSendAction === 'function') window.handleSendAction();
+            }
+        };
+        window.handleLogin = window.handleLogin || function (e) { if (e) e.preventDefault(); };
+        window.handleRegister = window.handleRegister || function (e) { if (e) e.preventDefault(); };
+        window.switchTab = window.switchTab || function () {};
+        window.stopCurrentProcess = window.stopCurrentProcess || function () {};
+        window.toggleVoiceInput = window.toggleVoiceInput || function () {};
+        window.newChat = window.newChat || function () {};
+        // global aliases for attribute handlers
+        try {
+            handleSendAction = window.handleSendAction;
+            openAuthModal = window.openAuthModal;
+            closeAuthModal = window.closeAuthModal;
+            handleKeyPress = window.handleKeyPress;
+        } catch (e) {}
+
         let currentUser = null;
         let currentChatId = null;
         let chatsDB = [];
@@ -3632,7 +3673,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">
                     <i class="fa-solid fa-lock text-3xl mb-3 text-slate-600"></i>
                     <div>برای دیدن کتابخانه وارد شوید</div>
-                    <button onclick="openAuthModal()" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ورود / ثبت‌نام</button>
+                    <button onclick="window.openAuthModal&&window.openAuthModal()" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ورود / ثبت‌نام</button>
                 </div>`;
                 return;
             }
@@ -6440,7 +6481,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             adminReplyTicket(id);
         }
 
-        function handleKeyPress(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendAction(); } }
+        window.handleKeyPress = function handleKeyPress(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendAction(); } }
         function escapeHtml(text) { return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
         function toggleSidebar() {
@@ -6611,6 +6652,38 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   s.onload = function () { bootEitaa(); setTimeout(bootEitaa, 300); setTimeout(bootEitaa, 1200); };
   s.onerror = function () { console.warn('Eitaa SDK load failed'); };
   document.head.appendChild(s);
+})();
+</script>
+
+<script>
+/* Alias globals so HTML onclick never hits ReferenceError */
+(function () {
+  var names = [
+    'handleSendAction','openAuthModal','closeAuthModal','handleLogin','handleRegister',
+    'switchTab','stopCurrentProcess','toggleVoiceInput','handleKeyPress','newChat',
+    'openPlansModal','openTicketModal','openProfileModal','openAdminModal','openLibrary',
+    'generateImage','fillAndSend','setModeAndFocus','toggleTheme','toggleSidebar',
+    'goBack','confirmLogout','confirmClearAllChats','handleReceiptSubmit','applyDiscountCode',
+    'changeDuration','setPayMode','closePlansModal','closeTicketModal','closeProfileModal',
+    'closeAdminModal','closeSidebarMobile','copyPayCardNumber','copyAccountUid','finishUidModal'
+  ];
+  function sync() {
+    names.forEach(function (n) {
+      try {
+        if (typeof window[n] === 'function') {
+          // force global binding for attribute handlers
+          try { globalThis[n] = window[n]; } catch (e1) {}
+          try { self[n] = window[n]; } catch (e2) {}
+          try { eval('var ' + n + ' = window.' + n); } catch (e3) {}
+        }
+      } catch (e) {}
+    });
+  }
+  sync();
+  window.addEventListener('load', sync);
+  setTimeout(sync, 0);
+  setTimeout(sync, 500);
+  setTimeout(sync, 1500);
 })();
 </script>
 </body>
