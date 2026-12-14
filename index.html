@@ -498,7 +498,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-14-v9';
+window.kavoshBuild = '2026-12-14-v10';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -770,7 +770,7 @@ try {
                     <button onclick="fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-14-v9</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-14-v10</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -3935,7 +3935,24 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function checkUserQuota(type = 'msg') {
-            if (!currentUser) return { allowed: false, message: currentLang === 'en' ? 'Please login first.' : 'ابتدا وارد حساب کاربری خود شوید.', isQuota: false };
+            // مهمان: چند پیام محدود بدون ورود (تا دکمه‌ها حس خراب بودن ندهند)
+            if (!currentUser) {
+                try {
+                    const key = 'kavosh_guest_quota_' + new Date().toISOString().slice(0, 10);
+                    const raw = JSON.parse(localStorage.getItem(key) || '{"count":0,"imgCount":0}');
+                    const count = Number(raw.count || 0);
+                    const imgCount = Number(raw.imgCount || 0);
+                    if (type === 'msg' && count >= 8) {
+                        return { allowed: false, isQuota: true, needLogin: true, message: currentLang === 'en' ? 'Please login for more messages.' : 'برای پیام‌های بیشتر وارد حساب شوید.' };
+                    }
+                    if (type === 'img' && imgCount >= 1) {
+                        return { allowed: false, isQuota: true, needLogin: true, message: currentLang === 'en' ? 'Please login for more images.' : 'برای تصویر بیشتر وارد حساب شوید.' };
+                    }
+                    return { allowed: true, guest: true };
+                } catch (e) {
+                    return { allowed: true, guest: true };
+                }
+            }
             if (currentUser.isAdmin || currentUser.isVice) return { allowed: true };
             const limits = getMaxQuotas();
             const { data } = getUserQuotaData();
@@ -3994,7 +4011,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function incrementQuota(type = 'msg') {
-            if (!currentUser || currentUser.isAdmin || currentUser.isVice) return;
+            if (currentUser && (currentUser.isAdmin || currentUser.isVice)) return;
+            if (!currentUser) {
+                try {
+                    const key = 'kavosh_guest_quota_' + new Date().toISOString().slice(0, 10);
+                    const raw = JSON.parse(localStorage.getItem(key) || '{"count":0,"imgCount":0}');
+                    if (type === 'msg') raw.count = Number(raw.count || 0) + 1;
+                    if (type === 'img') raw.imgCount = Number(raw.imgCount || 0) + 1;
+                    localStorage.setItem(key, JSON.stringify(raw));
+                } catch (e) {}
+                return;
+            }
             const { data, quotaKey } = getUserQuotaData();
             if (type === 'msg') data.count++;
             if (type === 'img') data.imgCount++;
@@ -4274,7 +4301,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try {
                 const m = document.getElementById('auth-modal');
                 if (!m) return;
-                m.style.display = 'flex';
+                m.style.cssText = 'display:flex !important; position:fixed; inset:0; z-index:9999; align-items:center; justify-content:center;';
                 m.classList.add('is-open');
             } catch (e) { console.warn(e); }
         }
@@ -4282,7 +4309,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try {
                 const m = document.getElementById('auth-modal');
                 if (!m) return;
-                m.style.display = 'none';
+                m.style.cssText = 'display:none !important;';
                 m.classList.remove('is-open');
             } catch (e) {}
         }
