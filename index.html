@@ -490,6 +490,8 @@
                 display: none !important;
             }
         }
+    
+
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen flex overflow-hidden relative">
@@ -1192,7 +1194,48 @@
         </div>
     </div>
 
+    
     <script>
+    /* Emergency UI bridge - works even if main bundle partially fails */
+    (function () {
+        function call(name, ev) {
+            try {
+                var fn = window[name];
+                if (typeof fn === 'function') return fn(ev);
+                console.error('Missing function:', name);
+                alert('تابع ' + name + ' هنوز لود نشده. صفحه را Hard Refresh کنید (Ctrl+Shift+R).');
+            } catch (err) {
+                console.error(name, err);
+                alert((err && err.message) ? err.message : String(err));
+            }
+        }
+        document.addEventListener('click', function (e) {
+            var el = e.target;
+            if (!el) return;
+            // climb to button
+            var n = el;
+            for (var i = 0; i < 5 && n; i++, n = n.parentElement) {
+                if (!n) break;
+                var id = n.id || '';
+                if (id === 'send-btn') { e.preventDefault(); e.stopPropagation(); call('handleSendAction', e); return; }
+                if (id === 'stop-btn') { e.preventDefault(); e.stopPropagation(); call('stopCurrentProcess', e); return; }
+                if (id === 'auth-btn') { e.preventDefault(); e.stopPropagation(); call('openAuthModal', e); return; }
+                if (id === 'tab-login-btn') { e.preventDefault(); call('switchTab', 'login'); return; }
+                if (id === 'tab-register-btn') { e.preventDefault(); call('switchTab', 'register'); return; }
+                if (id === 'mic-btn') { e.preventDefault(); call('toggleVoiceInput', e); return; }
+            }
+        }, true);
+        document.addEventListener('submit', function (e) {
+            var f = e.target;
+            if (!f || !f.id) return;
+            if (f.id === 'login-form') { e.preventDefault(); call('handleLogin', e); }
+            else if (f.id === 'register-form') { e.preventDefault(); call('handleRegister', e); }
+        }, true);
+        window.__kavoshEmergency = true;
+    })();
+    </script>
+
+<script>
         let usersDB = [];
         let currentUser = null;
         let currentChatId = null;
@@ -1457,7 +1500,7 @@
           try {
             ['auth-modal','profile-modal','plans-modal','ticket-modal','admin-modal','confirm-modal','input-modal','welcome-modal','feedback-modal','uid-modal','admin-chats-modal'].forEach(function(id){
                 var el = document.getElementById(id);
-                if (el) el.style.display = 'none';
+                if (el) { el.style.display = 'none'; el.classList.remove('is-open'); }
             });
             try { setProcessingState(false); } catch (e) {}
             try { bindUiButtons(); } catch (e) {}
@@ -3289,21 +3332,18 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 .replace(/&/g, '&amp;')
                 .replace(/</g, '&lt;')
                 .replace(/>/g, '&gt;');
-            w.document.write(`<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>کاوش AI3</title>
-                <style>
-                    body{font-family:Tahoma,Arial,sans-serif;padding:32px;line-height:1.9;color:#111}
-                    h1{font-size:18px;margin:0 0 16px}
-                    pre{white-space:pre-wrap;word-wrap:break-word;font-family:Tahoma,Arial,sans-serif;font-size:14px}
-                    .meta{color:#666;font-size:12px;margin-bottom:20px}
-                </style></head><body>
-                <h1>کاوش AI3</h1>
-                <div class="meta">${new Date().toLocaleString('fa-IR')}</div>
-                <pre>${safe}</pre>
-                <scr` + `ipt>window.onload=function(){window.print();}</scr` + `ipt>
-            </body></html>`);
+            const printBoot = '<' + 'script>window.onload=function(){window.print();}</' + 'script>';
+            const closeBody = '</' + 'body></' + 'html>';
+            w.document.write('<!DOCTYPE html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><title>کاوش AI3</title>'
+                + '<style>body{font-family:Tahoma,Arial,sans-serif;padding:32px;line-height:1.9;color:#111}'
+                + 'h1{font-size:18px;margin:0 0 16px}pre{white-space:pre-wrap;word-wrap:break-word;font-family:Tahoma,Arial,sans-serif;font-size:14px}'
+                + '.meta{color:#666;font-size:12px;margin-bottom:20px}</style></head><body>'
+                + '<h1>کاوش AI3</h1><div class="meta">' + new Date().toLocaleString('fa-IR') + '</div>'
+                + '<pre>' + safe + '</pre>' + printBoot + closeBody);
             w.document.close();
         }
 
+        
         function buildMsgActionBar(encodedAiText, opts) {
             opts = opts || {};
             const showVoice = !!opts.showVoice;
@@ -4249,13 +4289,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function openAuthModal() {
             try {
                 const m = document.getElementById('auth-modal');
-                if (m) m.style.display = 'flex';
+                if (!m) return;
+                m.style.display = 'flex';
+                m.classList.add('is-open');
             } catch (e) { console.warn(e); }
         }
         function closeAuthModal() {
             try {
                 const m = document.getElementById('auth-modal');
-                if (m) m.style.display = 'none';
+                if (!m) return;
+                m.style.display = 'none';
+                m.classList.remove('is-open');
             } catch (e) {}
         }
 
@@ -6491,5 +6535,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         } catch (e) { console.warn('expose', e); }
 
     </script>
+
+<script>
+window.addEventListener('load', function () {
+  setTimeout(function () {
+    var need = ['handleSendAction','openAuthModal','handleLogin','handleRegister','switchTab'];
+    var missing = need.filter(function (n) { return typeof window[n] !== 'function'; });
+    if (missing.length) console.error('Kavosh missing functions:', missing);
+    else console.log('Kavosh UI functions OK');
+  }, 300);
+});
+</script>
 </body>
 </html>
