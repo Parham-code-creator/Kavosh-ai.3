@@ -13,8 +13,7 @@
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
     <link rel="dns-prefetch" href="https://developer.eitaa.com">
-    <!-- کیت توسعه ایتا (Eitaa WebApp SDK) -->
-    <script src="https://developer.eitaa.com/eitaa-web-app.js"></script>
+    <!-- کیت ایتا به صورت غیرمسدود در انتهای body لود می‌شود -->
     <!-- فونت وزیرمتن (غیرمسدودکننده) -->
     <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" media="print" onload="this.media='all'" />
     <noscript><link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" /></noscript>
@@ -6545,6 +6544,23 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
   window.addEventListener('load', bind);
+})();
+</script>
+
+<script>
+/* لود غیرمسدود SDK ایتا — نباید صفحه را قفل کند */
+(function () {
+  function bootEitaa() {
+    try {
+      if (typeof window.initEitaaWebApp === 'function') window.initEitaaWebApp();
+    } catch (e) { console.warn('eitaa init', e); }
+  }
+  var s = document.createElement('script');
+  s.src = 'https://developer.eitaa.com/eitaa-web-app.js';
+  s.async = true;
+  s.onload = function () { bootEitaa(); setTimeout(bootEitaa, 300); setTimeout(bootEitaa, 1200); };
+  s.onerror = function () { console.warn('Eitaa SDK load failed'); };
+  document.head.appendChild(s);
 })();
 </script>
 </body>
