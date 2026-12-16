@@ -533,7 +533,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-16-v22';
+window.kavoshBuild = '2026-12-16-v23';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -701,7 +701,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <i id="theme-icon" class="fa-solid fa-sun"></i>
                 </button>
                 <button onclick="window.openProfileModal&&window.openProfileModal()" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
-                <button type="button" id="auth-btn" onclick="window.openAuthModal&&window.openAuthModal()" style="position:relative;z-index:20;pointer-events:auto;" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2">
+                <button type="button" id="auth-btn" onclick="event.preventDefault();event.stopPropagation();if(window.openAuthModal)window.openAuthModal();return false;" style="position:relative;z-index:20;pointer-events:auto;" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2">
                     <i class="fa-solid fa-user"></i> <span id="ui-auth-btn-text">ورود / ثبت‌نام</span>
                 </button>
                 <button onclick="window.clearChat&&window.clearChat()" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
@@ -825,7 +825,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-v22</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-v23</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -899,7 +899,7 @@ window.handleSendAction = window.handleSendAction || function () {
                 </div>
             </div>
             <div id="profile-modal-scroll" class="overflow-y-auto flex-1 px-7 pb-7 pt-4 space-y-6 overscroll-contain">
-            <form onsubmit="window.handleProfileUpdate&&window.handleProfileUpdate(event)" class="space-y-4">
+            <form onsubmit="event.preventDefault();try{window.handleProfileUpdate&&window.handleProfileUpdate(event)}catch(e){console.error(e)};return false;" class="space-y-4">
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5" id="ui-label-lang">زبان برنامه (Language)</label>
                     <select id="language-select" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -997,7 +997,7 @@ window.handleSendAction = window.handleSendAction || function () {
                 </h3>
                 <button onclick="window.closeTicketModal&&window.closeTicketModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
-            <form onsubmit="window.handleTicketSubmit&&window.handleTicketSubmit(event)" class="space-y-4 bg-slate-900/50 p-5 rounded-2xl border border-slate-700/40">
+            <form onsubmit="event.preventDefault();try{window.handleTicketSubmit&&window.handleTicketSubmit(event)}catch(e){console.error(e)};return false;" class="space-y-4 bg-slate-900/50 p-5 rounded-2xl border border-slate-700/40">
                 <div>
                     <label class="block text-xs font-medium text-slate-400 mb-1.5" id="ui-ticket-subj-label">موضوع تیکت</label>
                     <input type="text" id="ticket-subject" required placeholder="مثلاً: مشکل در فعال‌سازی اشتراک" class="w-full bg-slate-900 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -1048,7 +1048,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button type="button" id="pay-mode-receipt" style="display:none !important" onclick="window.setPayMode&&window.setPayMode('sep')" class="hidden">ارسال رسید</button>
                 </div>
                 <p class="text-[11px] text-slate-400 leading-relaxed">خرید اشتراک فقط از طریق درگاه پرداخت آنلاین انجام می‌شود.</p>
-                <form onsubmit="window.handleReceiptSubmit&&window.handleReceiptSubmit(event)" class="space-y-3">
+                <form onsubmit="event.preventDefault();try{window.handleReceiptSubmit&&window.handleReceiptSubmit(event)}catch(e){console.error(e)};return false;" class="space-y-3">
                     <p id="free-plan-hint" class="text-[11px] text-sky-300 hidden">کد تخفیف ۱۰۰٪ اعمال شده — بدون پرداخت فعال می‌شود.</p>
                     <div id="pay-sep-box" class="space-y-2">
                         <div class="bg-slate-950/80 p-3 rounded-xl text-xs text-slate-300 border border-slate-700/40">پرداخت امن از طریق <span class="text-amber-300 font-bold">درگاه سپ (سامان)</span></div>
@@ -1112,12 +1112,12 @@ window.handleSendAction = window.handleSendAction || function () {
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-5 modal-enter">
             <div class="flex items-center justify-between">
                 <div class="flex gap-5 border-b border-slate-700/50 w-full pb-2.5">
-                    <button id="tab-login-btn" onclick="window.switchTab&&window.switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
-                    <button id="tab-register-btn" onclick="window.switchTab&&window.switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
+                    <button type="button" id="tab-login-btn" onclick="event.preventDefault();window.switchTab&&window.switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
+                    <button type="button" id="tab-register-btn" onclick="event.preventDefault();window.switchTab&&window.switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
                 </div>
                 <button onclick="window.closeAuthModal&&window.closeAuthModal()" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
-            <form id="login-form" onsubmit="window.handleLogin&&window.handleLogin(event)" class="space-y-4">
+            <form id="login-form" onsubmit="event.preventDefault();try{window.handleLogin&&window.handleLogin(event)}catch(e){console.error(e)};return false;" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="text" id="login-uid" required placeholder="شناسه حساب" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="off">
@@ -1139,7 +1139,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     </div>
                 </div>
             </form>
-            <form id="register-form" onsubmit="window.handleRegister&&window.handleRegister(event)" class="space-y-4" style="display: none;">
+            <form id="register-form" onsubmit="event.preventDefault();try{window.handleRegister&&window.handleRegister(event)}catch(e){console.error(e)};return false;" class="space-y-4" style="display: none;">
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="space-y-1">
                     <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
