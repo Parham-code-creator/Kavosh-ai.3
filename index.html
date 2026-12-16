@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl" id="html-root">
 <head>
-    <meta name="enamad" content="9313465" />
+    <meta name="enamad" content="10736151" />
 <meta charset="UTF-8">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
@@ -533,36 +533,32 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-16-buttons';
+window.kavoshBuild = '2026-12-16-fullfix';
 console.log('Kavosh build', window.kavoshBuild);
-// Stub فوری — قبل از هر چیز تا onsubmit و onclick خطا ندهند
 window.__kavoshSubmitChat = function (e) {
   try { if (e && e.preventDefault) e.preventDefault(); } catch (err) {}
-  try {
-    if (typeof window.handleSendAction === 'function') window.handleSendAction();
-  } catch (err) { console.error(err); }
+  try { if (typeof window.handleSendAction === 'function') window.handleSendAction(); } catch (err) { console.error(err); }
   return false;
 };
 window.handleSendAction = window.handleSendAction || function () {
-  try {
-    var input = document.getElementById('user-input');
-    if (input) input.focus();
-  } catch (e) {}
+  try { var i=document.getElementById('user-input'); if(i) i.focus(); } catch(e) {}
 };
 window.openAuthModal = window.openAuthModal || function () {
-  try {
-    var m = document.getElementById('auth-modal');
-    if (m) { m.style.display = 'flex'; m.style.zIndex = '9999'; }
-  } catch (e) {}
+  try { var m=document.getElementById('auth-modal'); if(m){ m.style.display='flex'; m.style.zIndex='9999'; } } catch(e) {}
 };
 window.fillAndSend = window.fillAndSend || function (text) {
-  try {
-    var input = document.getElementById('user-input');
-    if (input) input.value = text || '';
-    if (typeof window.handleSendAction === 'function') window.handleSendAction();
-  } catch (e) {}
+  try { var i=document.getElementById('user-input'); if(i) i.value=text||''; if(window.handleSendAction) window.handleSendAction(); } catch(e) {}
 };
-window.setModeAndFocus = window.setModeAndFocus || function () {};
+window.openLibrary = window.openLibrary || function () {
+  try {
+    var c=document.getElementById('chat-container');
+    var a=document.getElementById('chat-input-area');
+    var l=document.getElementById('library-view');
+    if(c) c.style.display='none';
+    if(a) a.style.display='none';
+    if(l) l.style.display='flex';
+  } catch(e) {}
+};
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
   if (navigator.serviceWorker) {
@@ -752,8 +748,8 @@ try {
             </div>
         
             <div id="enamad-badge-wrap" class="flex flex-col items-center gap-2 pt-12 pb-8 mt-6 border-t border-slate-800/40 shrink-0">
-                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
-                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
+                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
                 </a>
             </div>
         </div>
@@ -800,7 +796,7 @@ try {
 
         <!-- Input Box (Grok-style large centered) -->
         <div id="chat-input-area" class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
-            <form id="chat-send-form" class="max-w-3xl mx-auto space-y-3" action="javascript:void(0)" onsubmit="try{if(typeof window.__kavoshSubmitChat==='function')return window.__kavoshSubmitChat(event);if(typeof window.handleSendAction==='function'){window.handleSendAction();return false;}return false;}catch(err){console.error(err);return false;}">
+            <form id="chat-send-form" class="max-w-3xl mx-auto space-y-3" action="javascript:void(0)" onsubmit="try{if(window.__kavoshSubmitChat)return window.__kavoshSubmitChat(event);if(window.handleSendAction){window.handleSendAction();return false;}return false;}catch(e){console.error(e);return false;}">
                 <div class="flex items-center justify-end gap-2 px-1">
                     <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[80%]"></div>
                 </div>
@@ -833,7 +829,7 @@ try {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-buttons</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-fullfix</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -2353,8 +2349,8 @@ try {
 
         function getEnamadFooterHTML() {
             return `<div id="enamad-badge-wrap" class="flex flex-col items-center gap-2 pt-12 pb-8 mt-6 border-t border-slate-800/40 shrink-0">
-                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
-                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
+                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
                 </a>
             </div>`;
         }
@@ -2412,22 +2408,20 @@ try {
         window.clearChat = function clearChat() { newChat(); }
 
         window.setModeAndFocus = function setModeAndFocus(mode) {
-            try {
-                if (mode === 'image' && inputMode !== 'image' && typeof toggleMode === 'function') toggleMode();
-                if (mode === 'text' && inputMode !== 'text' && typeof toggleMode === 'function') toggleMode();
-                const input = document.getElementById('user-input');
-                if (input) {
-                    input.focus();
-                    if (mode === 'image') input.placeholder = (translations[currentLang] && translations[currentLang].imagePlaceholder) || 'توصیف تصویر...';
-                }
-            } catch (e) { console.error('setModeAndFocus', e); }
+            if (mode === 'image' && inputMode !== 'image') toggleMode();
+            if (mode === 'text' && inputMode !== 'text') toggleMode();
+            const input = document.getElementById('user-input');
+            if (input) {
+                input.focus();
+                if (mode === 'image') input.placeholder = translations[currentLang].imagePlaceholder;
+            }
         }
 
         window.fillAndSend = function fillAndSend(text) {
             try {
                 const input = document.getElementById('user-input');
                 if (!input) return;
-                input.value = text;
+                input.value = text || '';
                 if (typeof window.handleSendAction === 'function') window.handleSendAction();
             } catch (e) { console.error('fillAndSend', e); }
         }
@@ -2438,14 +2432,16 @@ try {
                 if (sugg) sugg.style.display = 'none';
                 const input = document.getElementById('user-input');
                 const text = (input && input.value || '').trim();
-                // اگر حالت تصویر است یا پیام فقط درخواست عکس است → مستقیم تصویرساز
-                if ((typeof inputMode !== 'undefined' && inputMode === 'image') || (text && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text) && text.length < 80 && !(typeof attachedFiles !== 'undefined' && attachedFiles.length))) {
-                    if (typeof generateImage === 'function') generateImage();
-                    else if (typeof window.generateImage === 'function') window.generateImage();
+                const hasFiles = (typeof attachedFiles !== 'undefined' && attachedFiles && attachedFiles.length);
+                if ((typeof inputMode !== 'undefined' && inputMode === 'image') || (text && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text) && text.length < 80 && !hasFiles)) {
+                    if (typeof window.generateImage === 'function') return window.generateImage();
+                    if (typeof generateImage === 'function') return generateImage();
+                    try { showToast('تولید تصویر آماده نیست', 'error'); } catch (e) {}
                     return;
                 }
-                if (typeof sendMessage === 'function') sendMessage();
-                else if (typeof window.sendMessage === 'function') window.sendMessage();
+                if (typeof window.sendMessage === 'function') return window.sendMessage();
+                if (typeof sendMessage === 'function') return sendMessage();
+                try { showToast('ارسال آماده نیست — صفحه را رفرش کنید', 'error'); } catch (e) { alert('ارسال آماده نیست'); }
             } catch (e) {
                 console.error('handleSendAction', e);
                 try { showToast('خطا در ارسال: ' + (e.message || e), 'error'); } catch (e2) { alert('خطا در ارسال'); }
@@ -2956,19 +2952,23 @@ try {
 
         async function sendMessage() {
             const input = document.getElementById('user-input');
-            let text = input.value.trim();
-            if (!text && !attachedFiles.length) return;
-            if (!text && attachedFiles.length) text = 'لطفاً فایل/تصویر پیوست را بررسی کن.';
+            if (!input) return;
+            let text = (input.value || '').trim();
+            if (!text && !(attachedFiles && attachedFiles.length)) {
+                try { showToast(currentLang === 'en' ? 'Type a message first' : 'اول پیام را بنویسید', 'error'); } catch (e) {}
+                return;
+            }
+            if (!text && attachedFiles && attachedFiles.length) text = 'لطفاً فایل/تصویر پیوست را بررسی کن.';
 
             const quota = checkUserQuota('msg');
             if (!quota.allowed) {
                 if (!currentUser) {
-                    showToast(quota.message, 'error');
-                    openAuthModal();
+                    try { showToast(quota.message, 'error'); } catch (e) {}
+                    try { if (window.openAuthModal) window.openAuthModal(); } catch (e) {}
                 } else if (quota.isQuota) {
-                    showQuotaExceededMessage('msg');
+                    try { showQuotaExceededMessage('msg'); } catch (e) {}
                 } else {
-                    showToast(quota.message, 'error');
+                    try { showToast(quota.message, 'error'); } catch (e) {}
                 }
                 return;
             }
@@ -3714,17 +3714,34 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             if (libView) libView.style.display = 'flex';
             // بستن سایدبار موبایل
             if (typeof closeSidebarMobile === 'function') closeSidebarMobile();
-            renderLibraryFull();
+            if (typeof renderLibraryFull === 'function') renderLibraryFull();
         }
+        window.openLibrary = openLibrary;
 
         function closeLibraryView() {
             const chatContainer = document.getElementById('chat-container');
             const inputArea = document.getElementById('chat-input-area');
             const libView = document.getElementById('library-view');
             if (libView) libView.style.display = 'none';
-            if (chatContainer) chatContainer.style.display = 'block';
-            if (inputArea) inputArea.style.display = 'block';
+            if (chatContainer) chatContainer.style.display = '';
+            if (inputArea) inputArea.style.display = '';
         }
+        window.closeLibraryView = closeLibraryView;
+        window.closeLibrary = closeLibraryView;
+
+        // ==== Force-export critical handlers to window (fixes dead buttons) ====
+        try { if (typeof sendMessage === 'function') window.sendMessage = sendMessage; } catch (e) {}
+        try { if (typeof generateImage === 'function') window.generateImage = generateImage; } catch (e) {}
+        try { if (typeof toggleMode === 'function') window.toggleMode = toggleMode; } catch (e) {}
+        try { if (typeof checkUserQuota === 'function') window.checkUserQuota = checkUserQuota; } catch (e) {}
+        try { if (typeof showToast === 'function') window.showToast = showToast; } catch (e) {}
+        try { if (typeof setProcessingState === 'function') window.setProcessingState = setProcessingState; } catch (e) {}
+        try { if (typeof renderLibraryFull === 'function') window.renderLibraryFull = renderLibraryFull; } catch (e) {}
+        try { if (typeof closeSidebarMobile === 'function') window.closeSidebarMobile = closeSidebarMobile; } catch (e) {}
+        try { if (typeof wantsImageInMessage === 'function') window.wantsImageInMessage = wantsImageInMessage; } catch (e) {}
+        try { if (typeof ensureEnamadFooter === 'function') window.ensureEnamadFooter = ensureEnamadFooter; } catch (e) {}
+        try { if (typeof saveCurrentChatToStorage === 'function') window.saveCurrentChatToStorage = saveCurrentChatToStorage; } catch (e) {}
+
 
         function switchLibraryFullTab(tab) {
             libraryFullTab = tab;
@@ -6655,7 +6672,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             adminReplyTicket(id);
         }
 
-        window.handleKeyPress = function handleKeyPress(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (typeof window.handleSendAction === 'function') window.handleSendAction(); } }
+        window.handleKeyPress = function handleKeyPress(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleSendAction(); } }
         function escapeHtml(text) { return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
         window.toggleSidebar = function toggleSidebar() {
@@ -6704,27 +6721,39 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
     });
 
 
+        // Re-export right before bind (functions fully defined by now)
+        try {
+          ['sendMessage','generateImage','openLibrary','closeLibraryView','toggleMode','showToast','setProcessingState','newChat','fillAndSend','handleSendAction','setModeAndFocus','openAuthModal','closeAuthModal','openPlansModal','openTicketModal','openProfileModal','toggleSidebar','toggleTheme','goBack','stopCurrentProcess','handleKeyPress'].forEach(function(n){
+            try {
+              var fn = null;
+              try { fn = eval(n); } catch(e) {}
+              if (typeof fn === 'function') window[n] = fn;
+              if (typeof window[n] === 'function') { try { globalThis[n] = window[n]; } catch(e){} }
+            } catch(e) {}
+          });
+        } catch(e) { console.warn('re-export', e); }
+
         function bindUiButtons() {
             try {
                 var sendBtn = document.getElementById('send-btn');
                 if (sendBtn) {
-                    sendBtn.onclick = function (e) { try { if (e) e.preventDefault(); if (window.handleSendAction) window.handleSendAction(); } catch (err) { console.error(err); alert('خطا در ارسال: ' + (err.message || err)); } };
+                    sendBtn.onclick = function (e) { try { if (e) e.preventDefault(); handleSendAction(); } catch (err) { console.error(err); alert('خطا در ارسال: ' + (err.message || err)); } };
                 }
                 var stopBtn = document.getElementById('stop-btn');
                 if (stopBtn) {
-                    stopBtn.onclick = function (e) { try { if (e) e.preventDefault(); if (window.stopCurrentProcess) window.stopCurrentProcess(); } catch (err) { console.error(err); } };
+                    stopBtn.onclick = function (e) { try { if (e) e.preventDefault(); stopCurrentProcess(); } catch (err) { console.error(err); } };
                 }
                 var authBtn = document.getElementById('auth-btn');
                 if (authBtn) {
-                    authBtn.onclick = function (e) { try { if (e) e.preventDefault(); if (window.openAuthModal) window.openAuthModal(); } catch (err) { console.error(err); } };
+                    authBtn.onclick = function (e) { try { if (e) e.preventDefault(); openAuthModal(); } catch (err) { console.error(err); } };
                 }
                 var loginForm = document.getElementById('login-form');
                 if (loginForm) {
-                    loginForm.onsubmit = function (e) { try { if (window.handleLogin) window.handleLogin(e); } catch (err) { console.error(err); alert(err.message || err); } };
+                    loginForm.onsubmit = function (e) { try { handleLogin(e); } catch (err) { console.error(err); alert(err.message || err); } };
                 }
                 var regForm = document.getElementById('register-form');
                 if (regForm) {
-                    regForm.onsubmit = function (e) { try { if (window.handleRegister) window.handleRegister(e); } catch (err) { console.error(err); alert(err.message || err); } };
+                    regForm.onsubmit = function (e) { try { handleRegister(e); } catch (err) { console.error(err); alert(err.message || err); } };
                 }
                 var tabLogin = document.getElementById('tab-login-btn');
                 if (tabLogin) tabLogin.onclick = function () { switchTab('login'); };
@@ -6742,28 +6771,22 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         // اطمینان از دسترسی global دکمه‌ها در WebView ایتا
         try {
-            // فقط اگر به‌صورت function declaration در اسکوپ هستند، روی window بگذار
-            var _exportPairs = [
-                ['handleSendAction', typeof handleSendAction !== 'undefined' ? handleSendAction : null],
-                ['openAuthModal', typeof openAuthModal !== 'undefined' ? openAuthModal : null],
-                ['closeAuthModal', typeof closeAuthModal !== 'undefined' ? closeAuthModal : null],
-                ['handleLogin', typeof handleLogin !== 'undefined' ? handleLogin : null],
-                ['handleRegister', typeof handleRegister !== 'undefined' ? handleRegister : null],
-                ['switchTab', typeof switchTab !== 'undefined' ? switchTab : null],
-                ['handleReceiptSubmit', typeof handleReceiptSubmit !== 'undefined' ? handleReceiptSubmit : null],
-                ['handleKeyPress', typeof handleKeyPress !== 'undefined' ? handleKeyPress : null],
-                ['toggleVoiceInput', typeof toggleVoiceInput !== 'undefined' ? toggleVoiceInput : null],
-                ['openProfileModal', typeof openProfileModal !== 'undefined' ? openProfileModal : null],
-                ['openPlansModal', typeof openPlansModal !== 'undefined' ? openPlansModal : null],
-                ['initEitaaWebApp', typeof initEitaaWebApp !== 'undefined' ? initEitaaWebApp : null],
-                ['authenticateWithEitaa', typeof authenticateWithEitaa !== 'undefined' ? authenticateWithEitaa : null],
-                ['stopCurrentProcess', typeof stopCurrentProcess !== 'undefined' ? stopCurrentProcess : null],
-                ['newChat', typeof newChat !== 'undefined' ? newChat : null],
-                ['generateImage', typeof generateImage !== 'undefined' ? generateImage : null]
-            ];
-            _exportPairs.forEach(function (p) {
-                try { if (typeof p[1] === 'function') window[p[0]] = p[1]; } catch (e) {}
-            });
+            window.handleSendAction = handleSendAction;
+            window.openAuthModal = openAuthModal;
+            window.closeAuthModal = closeAuthModal;
+            window.handleLogin = handleLogin;
+            window.handleRegister = handleRegister;
+            window.switchTab = switchTab;
+            window.handleReceiptSubmit = handleReceiptSubmit;
+            window.handleKeyPress = handleKeyPress;
+            window.toggleVoiceInput = toggleVoiceInput;
+            window.openProfileModal = openProfileModal;
+            window.openPlansModal = openPlansModal;
+            window.initEitaaWebApp = initEitaaWebApp;
+            window.authenticateWithEitaa = authenticateWithEitaa;
+            window.stopCurrentProcess = stopCurrentProcess;
+            window.newChat = newChat;
+            window.generateImage = generateImage;
 
         // Export ALL UI handlers to window (critical for attribute handlers)
         (function exportAllHandlers() {
@@ -6865,11 +6888,28 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 <script>
 /* Nuclear UI binds — last script, always wins */
 (function () {
-  function safeCall(name, args) {
+  function resolveFn(name) {
     try {
-      var fn = window[name];
-      if (typeof fn === 'function') return fn.apply(window, args || []);
-    } catch (err) {
+      if (typeof window[name] === 'function') return window[name];
+    } catch (e) {}
+    try {
+      var fn = eval(name);
+      if (typeof fn === 'function') {
+        window[name] = fn;
+        return fn;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function safeCall(name, args) {
+    var fn = resolveFn(name);
+    if (!fn) {
+      console.warn('missing handler', name);
+      try { if (window.showToast) window.showToast('دکمه آماده نیست: ' + name, 'error'); } catch (e) {}
+      return;
+    }
+    try { return fn.apply(window, args || []); }
+    catch (err) {
       console.error(name, err);
       try { alert(name + ': ' + (err.message || err)); } catch (e2) {}
     }
@@ -6882,45 +6922,42 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   };
 
   function wire() {
+    // Pull latest implementations onto window
+    ['handleSendAction','sendMessage','generateImage','openAuthModal','closeAuthModal','handleLogin','handleRegister',
+     'handleKeyPress','fillAndSend','setModeAndFocus','openLibrary','closeLibraryView','closeLibrary','newChat',
+     'openPlansModal','openTicketModal','openProfileModal','toggleSidebar','toggleTheme','goBack','stopCurrentProcess',
+     'toggleMode','showToast','toggleVoiceInput'].forEach(function (n) { resolveFn(n); });
+
     var form = document.getElementById('chat-send-form');
-    if (form) {
-      form.onsubmit = function (e) { return window.__kavoshSubmitChat(e); };
-    }
+    if (form) form.onsubmit = function (e) { return window.__kavoshSubmitChat(e); };
 
     var send = document.getElementById('send-btn');
-    if (send) {
-      send.onclick = function (e) {
-        try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
-        window.__kavoshSubmitChat(e);
-        return false;
-      };
-    }
+    if (send) send.onclick = function (e) {
+      try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
+      window.__kavoshSubmitChat(e);
+      return false;
+    };
 
     var auth = document.getElementById('auth-btn');
-    if (auth) {
-      auth.onclick = function (e) {
-        try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
-        safeCall('openAuthModal');
-        return false;
-      };
-    }
+    if (auth) auth.onclick = function (e) {
+      try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
+      safeCall('openAuthModal');
+      return false;
+    };
 
     var input = document.getElementById('user-input');
-    if (input) {
-      input.onkeydown = function (e) {
-        if (e.key === 'Enter' && !e.shiftKey) {
-          e.preventDefault();
-          window.__kavoshSubmitChat(e);
-        }
-      };
-    }
+    if (input) input.onkeydown = function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        window.__kavoshSubmitChat(e);
+      }
+    };
 
     var lf = document.getElementById('login-form');
     if (lf) lf.onsubmit = function (e) { e.preventDefault(); safeCall('handleLogin', [e]); };
     var rf = document.getElementById('register-form');
     if (rf) rf.onsubmit = function (e) { e.preventDefault(); safeCall('handleRegister', [e]); };
 
-    // Capture-phase: هر کلیک روی دکمه‌های اصلی را بگیر
     if (!document.__kavoshCapture) {
       document.__kavoshCapture = true;
       document.addEventListener('click', function (e) {
@@ -6929,72 +6966,31 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         var id = el.id || '';
         var oc = (el.getAttribute && el.getAttribute('onclick')) || '';
 
-        // ورود
-        if (id === 'auth-btn' || /openAuthModal/.test(oc)) {
+        function run(name, args) {
           e.preventDefault();
           e.stopPropagation();
-          safeCall('openAuthModal');
-          return;
+          safeCall(name, args);
         }
-        // ارسال
-        if (id === 'send-btn') {
-          e.preventDefault();
-          e.stopPropagation();
-          window.__kavoshSubmitChat(e);
-          return;
-        }
-        // کتابخانه
-        if (/openLibrary/.test(oc) || id === 'ui-library') {
-          e.preventDefault();
-          e.stopPropagation();
-          safeCall('openLibrary');
-          return;
-        }
-        // میانبرهای پایین
+
+        if (id === 'auth-btn' || /openAuthModal/.test(oc)) return run('openAuthModal');
+        if (id === 'send-btn') { e.preventDefault(); e.stopPropagation(); window.__kavoshSubmitChat(e); return; }
+        if (/openLibrary/.test(oc)) return run('openLibrary');
+        if (/closeLibraryView|closeLibrary\(/.test(oc)) return run('closeLibraryView');
+        if (/setModeAndFocus\(\s*['"]text['"]\s*\)/.test(oc)) return run('setModeAndFocus', ['text']);
+        if (/setModeAndFocus\(\s*['"]image['"]\s*\)/.test(oc)) return run('setModeAndFocus', ['image']);
+        if (/openPlansModal/.test(oc)) return run('openPlansModal');
+        if (/openTicketModal/.test(oc)) return run('openTicketModal');
+        if (/openProfileModal/.test(oc)) return run('openProfileModal');
+        if (/newChat/.test(oc)) return run('newChat');
+        if (/toggleSidebar/.test(oc)) return run('toggleSidebar');
+        if (/goBack/.test(oc)) return run('goBack');
+        if (/toggleTheme/.test(oc)) return run('toggleTheme');
+        if (/stopCurrentProcess/.test(oc)) return run('stopCurrentProcess');
+        if (/toggleVoiceInput/.test(oc)) return run('toggleVoiceInput');
         if (/fillAndSend/.test(oc)) {
-          // اجازه بده onclick اصلی هم اجرا شود؛ اگر خطا داد، خودمان متن را می‌گیریم
-          return;
-        }
-        // quick actions
-        if (/setModeAndFocus\('text'\)/.test(oc)) {
-          e.preventDefault();
-          safeCall('setModeAndFocus', ['text']);
-          return;
-        }
-        if (/setModeAndFocus\('image'\)/.test(oc)) {
-          e.preventDefault();
-          safeCall('setModeAndFocus', ['image']);
-          return;
-        }
-        if (/openPlansModal/.test(oc)) {
-          e.preventDefault();
-          safeCall('openPlansModal');
-          return;
-        }
-        if (/openTicketModal/.test(oc)) {
-          e.preventDefault();
-          safeCall('openTicketModal');
-          return;
-        }
-        if (/newChat/.test(oc)) {
-          e.preventDefault();
-          safeCall('newChat');
-          return;
-        }
-        if (/toggleSidebar/.test(oc)) {
-          e.preventDefault();
-          safeCall('toggleSidebar');
-          return;
-        }
-        if (/goBack/.test(oc)) {
-          e.preventDefault();
-          safeCall('goBack');
-          return;
-        }
-        if (/toggleTheme/.test(oc)) {
-          e.preventDefault();
-          safeCall('toggleTheme');
-          return;
+          // extract string arg if possible
+          var m = oc.match(/fillAndSend\(\s*['"]([\s\S]*?)['"]\s*\)/);
+          if (m) return run('fillAndSend', [m[1]]);
         }
       }, true);
     }
