@@ -756,7 +756,7 @@ window.__kavoshSubmitChat = function (e) {
     <div id="toast-container" class="fixed top-6 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2.5 pointer-events-none"></div>
 
     <!-- Mobile Overlay -->
-    <div id="mobile-overlay" onclick="window.closeSidebarMobile&&window.closeSidebarMobile()"></div>
+    <div id="mobile-overlay" type="button" data-action="closeSidebarMobile"></div>
 
     <!-- Sidebar -->
     <aside id="sidebar" class="w-72 glass-strong border-l border-slate-700/40 flex flex-col justify-between transition-all duration-300 z-20 relative hidden md:flex">
@@ -774,7 +774,7 @@ window.__kavoshSubmitChat = function (e) {
             </div>
             <!-- New Chat Button -->
             <div class="p-4 pb-2">
-                <button onclick="window.newChat&&window.newChat()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
+                <button type="button" data-action="newChat" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
                     <span class="flex items-center gap-2.5"><i class="fa-solid fa-plus text-sky-200"></i> <span id="ui-new-chat">گفتگوی جدید</span></span>
                     <i class="fa-regular fa-pen-to-square text-sky-200/80"></i>
                 </button>
@@ -782,7 +782,7 @@ window.__kavoshSubmitChat = function (e) {
 
             <!-- دکمه کتابخانه (صفحه کامل) -->
             <div class="px-4 pb-2">
-                <button onclick="window.openLibrary&&window.openLibrary()" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl text-slate-300 hover:bg-slate-800/60 hover:text-sky-300 transition text-sm font-medium border border-transparent hover:border-slate-700/50">
+                <button type="button" data-action="openLibrary" class="w-full flex items-center gap-3 px-4 py-2.5 rounded-2xl text-slate-300 hover:bg-slate-800/60 hover:text-sky-300 transition text-sm font-medium border border-transparent hover:border-slate-700/50">
                     <i class="fa-solid fa-book-open text-sky-400/90"></i>
                     <span id="ui-library">کتابخانه</span>
                 </button>
@@ -814,10 +814,10 @@ window.__kavoshSubmitChat = function (e) {
                 </div>
                 
                 <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button onclick="window.openPlansModal&&window.openPlansModal()" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs py-2.5 rounded-xl transition shadow-md shadow-amber-500/20 flex items-center justify-center gap-1.5 btn-lift">
+                    <button type="button" data-action="openPlansModal" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs py-2.5 rounded-xl transition shadow-md shadow-amber-500/20 flex items-center justify-center gap-1.5 btn-lift">
                         <i class="fa-solid fa-gem"></i> <span id="ui-upgrade">ارتقای اشتراک</span>
                     </button>
-                    <button onclick="window.openTicketModal&&window.openTicketModal()" class="w-full bg-slate-800/80 hover:bg-slate-700/80 text-sky-300 font-bold text-xs py-2.5 rounded-xl transition border border-slate-600/50 flex items-center justify-center gap-1.5">
+                    <button type="button" data-action="openTicketModal" class="w-full bg-slate-800/80 hover:bg-slate-700/80 text-sky-300 font-bold text-xs py-2.5 rounded-xl transition border border-slate-600/50 flex items-center justify-center gap-1.5">
                         <i class="fa-solid fa-headset"></i> <span id="ui-support">پشتیبانی</span>
                     </button>
                 </div>
@@ -827,7 +827,7 @@ window.__kavoshSubmitChat = function (e) {
             <!-- Recent Chats -->
             <div class="px-4 py-3 flex items-center justify-between text-xs font-semibold text-slate-500 tracking-wider">
                 <span id="ui-recent-chats">گفتگوهای اخیر</span>
-                <button onclick="window.confirmClearAllChats&&window.confirmClearAllChats()" class="text-slate-500 hover:text-red-400 transition flex items-center gap-1 normal-case text-xs" title="پاک کردن تمام گفتگوها">
+                <button type="button" data-action="confirmClearAllChats" class="text-slate-500 hover:text-red-400 transition flex items-center gap-1 normal-case text-xs" title="پاک کردن تمام گفتگوها">
                     <i class="fa-regular fa-trash-can"></i> <span id="ui-clear-all">پاکسازی همه</span>
                 </button>
             </div>
@@ -839,7 +839,7 @@ window.__kavoshSubmitChat = function (e) {
 
         <!-- User Profile Footer -->
         <div class="p-4 border-t border-slate-700/40 flex items-center justify-between shrink-0 bg-slate-900/40">
-            <div class="flex items-center gap-3 cursor-pointer group" onclick="window.openProfileModal&&window.openProfileModal()" title="تنظیمات">
+            <div class="flex items-center gap-3 cursor-pointer group" type="button" data-action="openProfileModal" title="تنظیمات">
                 <div class="avatar-ring rounded-full">
                     <div class="w-9 h-9 rounded-full avatar-inner flex items-center justify-center font-bold text-white text-sm" id="user-avatar">ک</div>
                 </div>
@@ -849,8 +849,8 @@ window.__kavoshSubmitChat = function (e) {
                 </div>
             </div>
             <div class="flex items-center gap-1">
-                <button id="admin-panel-btn" onclick="window.openAdminModal&&window.openAdminModal()" style="display: none;" class="text-amber-400 hover:text-amber-300 p-2 rounded-xl hover:bg-amber-500/10 transition" title="پنل مدیریت"><i class="fa-solid fa-user-shield"></i></button>
-                <button id="logout-btn" onclick="window.confirmLogout&&window.confirmLogout()" style="display: none;" class="text-red-400 hover:text-red-300 p-2 rounded-xl hover:bg-red-500/10 transition" title="خروج از حساب"><i class="fa-solid fa-right-from-bracket"></i></button>
+                <button id="admin-panel-btn" type="button" data-action="openAdminModal" style="display: none;" class="text-amber-400 hover:text-amber-300 p-2 rounded-xl hover:bg-amber-500/10 transition" title="پنل مدیریت"><i class="fa-solid fa-user-shield"></i></button>
+                <button id="logout-btn" type="button" data-action="confirmLogout" style="display: none;" class="text-red-400 hover:text-red-300 p-2 rounded-xl hover:bg-red-500/10 transition" title="خروج از حساب"><i class="fa-solid fa-right-from-bracket"></i></button>
             </div>
         </div>
     </aside>
@@ -860,10 +860,10 @@ window.__kavoshSubmitChat = function (e) {
         <!-- Header -->
         <header class="h-14 glass border-b border-slate-700/40 flex items-center justify-between px-3 sm:px-5 z-10">
             <div class="flex items-center gap-2 sm:gap-3">
-                <button onclick="window.goBack&&window.goBack()" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition" title="بازگشت">
+                <button type="button" data-action="goBack" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition" title="بازگشت">
                     <i class="fa-solid fa-arrow-right text-lg"></i>
                 </button>
-                <button onclick="window.toggleSidebar&&window.toggleSidebar()" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition"><i class="fa-solid fa-bars text-lg"></i></button>
+                <button type="button" data-action="toggleSidebar" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition"><i class="fa-solid fa-bars text-lg"></i></button>
                 <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center shadow-lg shadow-sky-500/30">
                         <i class="fa-solid fa-compass text-white text-sm"></i>
@@ -872,14 +872,14 @@ window.__kavoshSubmitChat = function (e) {
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <button onclick="window.toggleTheme&&window.toggleTheme()" class="text-slate-400 hover:text-amber-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تغییر حالت شب/روز">
+                <button type="button" data-action="toggleTheme" class="text-slate-400 hover:text-amber-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تغییر حالت شب/روز">
                     <i id="theme-icon" class="fa-solid fa-sun"></i>
                 </button>
-                <button onclick="window.openProfileModal&&window.openProfileModal()" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
-                <button onclick="window.openAuthModal&&window.openAuthModal()" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
+                <button type="button" data-action="openProfileModal" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
+                <button type="button" data-action="openAuthModal" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
                     <i class="fa-solid fa-user"></i> <span id="ui-auth-btn-text">ورود / ثبت‌نام</span>
                 </button>
-                <button onclick="window.clearChat&&window.clearChat()" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
+                <button type="button" data-action="clearChat" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
             </div>
         </header>
 
@@ -903,16 +903,16 @@ window.__kavoshSubmitChat = function (e) {
 
                 <!-- Quick Actions (Grok-style) -->
                 <div class="flex flex-wrap gap-2.5 justify-center pt-1" id="quick-actions">
-                    <button onclick="window.setModeAndFocus&&window.setModeAndFocus('text')" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                    <button type="button" data-action="modeText" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                         <i class="fa-solid fa-message text-sky-400"></i> چت هوشمند
                     </button>
-                    <button onclick="window.setModeAndFocus&&window.setModeAndFocus('image')" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                    <button type="button" data-action="modeImage" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                         <i class="fa-solid fa-image text-violet-400"></i> تولید تصویر
                     </button>
-                    <button onclick="window.openTicketModal&&window.openTicketModal()" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                    <button type="button" data-action="openTicketModal" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                         <i class="fa-solid fa-headset text-emerald-400"></i> پشتیبانی
                     </button>
-                    <button onclick="window.openPlansModal&&window.openPlansModal()" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                    <button type="button" data-action="openPlansModal" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                         <i class="fa-solid fa-gem text-amber-400"></i> ارتقای اشتراک
                     </button>
                 </div>
@@ -930,7 +930,7 @@ window.__kavoshSubmitChat = function (e) {
             <!-- هدر کتابخانه -->
             <div class="shrink-0 px-4 py-3 border-b border-slate-700/40 flex items-center justify-between gap-3 bg-slate-900/40">
                 <div class="flex items-center gap-3 min-w-0">
-                    <button onclick="window.closeLibraryView&&window.closeLibraryView()" class="flex items-center gap-2 bg-slate-800/80 hover:bg-slate-700 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-sm font-medium transition border border-slate-600/50 shrink-0">
+                    <button type="button" data-action="closeLibraryView" class="flex items-center gap-2 bg-slate-800/80 hover:bg-slate-700 text-slate-200 hover:text-white px-3.5 py-2 rounded-xl text-sm font-medium transition border border-slate-600/50 shrink-0">
                         <i class="fa-solid fa-arrow-right"></i>
                         <span>بازگشت به چت</span>
                     </button>
@@ -939,7 +939,7 @@ window.__kavoshSubmitChat = function (e) {
                         <h2 class="text-base font-bold text-slate-100 truncate">کتابخانه</h2>
                     </div>
                 </div>
-                <button onclick="window.createFolderPrompt&&window.createFolderPrompt()" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition shrink-0" title="پوشه جدید">
+                <button type="button" data-action="createFolderPrompt" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition shrink-0" title="پوشه جدید">
                     <i class="fa-solid fa-folder-plus text-lg"></i>
                 </button>
             </div>
@@ -954,9 +954,9 @@ window.__kavoshSubmitChat = function (e) {
 
             <!-- تب‌ها -->
             <div class="shrink-0 px-4 pb-3 flex gap-2">
-                <button id="lib-full-tab-chats" onclick="window.switchLibraryFullTab&&window.switchLibraryFullTab('chats')" class="px-4 py-2 rounded-xl text-sm font-medium bg-sky-600/20 text-sky-300 border border-sky-500/30">گفتگوها</button>
-                <button id="lib-full-tab-images" onclick="window.switchLibraryFullTab&&window.switchLibraryFullTab('images')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-slate-200 border border-transparent hover:border-slate-700/50">تصاویر</button>
-                <button id="lib-full-tab-folders" onclick="window.switchLibraryFullTab&&window.switchLibraryFullTab('folders')" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-slate-200 border border-transparent hover:border-slate-700/50">پوشه‌ها</button>
+                <button id="lib-full-tab-chats" type="button" data-action="switchLibraryFullTab" data-arg="chats" class="px-4 py-2 rounded-xl text-sm font-medium bg-sky-600/20 text-sky-300 border border-sky-500/30">گفتگوها</button>
+                <button id="lib-full-tab-images" type="button" data-action="switchLibraryFullTab" data-arg="images" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-slate-200 border border-transparent hover:border-slate-700/50">تصاویر</button>
+                <button id="lib-full-tab-folders" type="button" data-action="switchLibraryFullTab" data-arg="folders" class="px-4 py-2 rounded-xl text-sm font-medium text-slate-400 hover:text-slate-200 border border-transparent hover:border-slate-700/50">پوشه‌ها</button>
             </div>
 
             <!-- محتوای کتابخانه -->
@@ -982,13 +982,13 @@ window.__kavoshSubmitChat = function (e) {
                     <textarea id="user-input" rows="1" placeholder="پیام خود را بنویسید یا بپرسید..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base p-3 focus:outline-none resize-none max-h-32 leading-relaxed" onkeydown="window.handleKeyPress&&window.handleKeyPress(event)"></textarea>
 
                     <div class="flex items-center gap-1">
-                        <button id="mic-btn" onclick="window.toggleVoiceInput&&window.toggleVoiceInput()" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
+                        <button id="mic-btn" type="button" data-action="toggleVoiceInput" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
                             <i class="fa-solid fa-microphone text-sm" id="mic-icon"></i>
                         </button>
                         <button type="submit" form="chat-send-form" id="send-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
                             <i class="fa-solid fa-arrow-up text-sm"></i>
                         </button>
-                        <button onclick="window.stopCurrentProcess&&window.stopCurrentProcess()" id="stop-btn" style="display: none;" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-red-500/25" title="توقف">
+                        <button type="button" data-action="stopCurrentProcess" id="stop-btn" style="display: none;" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-red-500/25" title="توقف">
                             <i class="fa-solid fa-stop text-sm"></i>
                         </button>
                     </div>
@@ -996,9 +996,9 @@ window.__kavoshSubmitChat = function (e) {
 
                 <!-- Quick suggestion chips under input (visible mainly on welcome) -->
                 <div id="input-suggestions" class="flex flex-wrap gap-2 justify-center text-xs">
-                    <button onclick="window.fillAndSend&&window.fillAndSend('یک داستان کوتاه بنویس')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">داستان کوتاه بنویس</button>
-                    <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
-                    <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
+                    <button type="button" data-action="fillAndSend" data-text="یک داستان کوتاه بنویس" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">داستان کوتاه بنویس</button>
+                    <button type="button" data-action="fillAndSend" data-text="یک تصویر از غروب خورشید در کوهستان بساز" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
+                    <button type="button" data-action="fillAndSend" data-text="به انگلیسی توضیح بده هوش مصنوعی چیست" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
                 <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-final</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
@@ -1020,7 +1020,7 @@ window.__kavoshSubmitChat = function (e) {
             <p class="text-sm text-slate-300 leading-relaxed" id="welcome-modal-desc">
                 حساب شما با موفقیت ساخته شد. می‌توانید چت کنید، تصویر بسازید و در صورت نیاز اشتراک خود را ارتقا دهید.
             </p>
-            <button onclick="window.closeWelcomeModal&&window.closeWelcomeModal()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg">
+            <button type="button" data-action="closeWelcomeModal" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg">
                 شروع کنیم
             </button>
         </div>
@@ -1035,8 +1035,8 @@ window.__kavoshSubmitChat = function (e) {
             <h3 id="confirm-title" class="text-base font-bold text-slate-100">آیا مطمئن هستید؟</h3>
             <p id="confirm-desc" class="text-xs text-slate-400 leading-relaxed">این عملیات قابل بازگشت نیست.</p>
             <div class="flex gap-3 pt-2">
-                <button id="confirm-yes-btn" onclick="window.executeConfirmAction&&window.executeConfirmAction()" class="flex-1 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white py-2.5 rounded-xl text-xs font-bold transition shadow-lg shadow-red-500/20">بله</button>
-                <button id="confirm-no-btn" onclick="window.closeConfirmModal&&window.closeConfirmModal()" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl transition border border-slate-700">خیر</button>
+                <button id="confirm-yes-btn" type="button" data-action="executeConfirmAction" class="flex-1 bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white py-2.5 rounded-xl text-xs font-bold transition shadow-lg shadow-red-500/20">بله</button>
+                <button id="confirm-no-btn" type="button" data-action="closeConfirmModal" class="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 py-2.5 rounded-xl transition border border-slate-700">خیر</button>
             </div>
         </div>
     </div>
@@ -1049,7 +1049,7 @@ window.__kavoshSubmitChat = function (e) {
                     <i id="feedback-icon" class="fa-solid fa-thumbs-up text-emerald-400"></i>
                     <span id="feedback-title">بازخورد شما</span>
                 </h3>
-                <button onclick="window.closeFeedbackModal&&window.closeFeedbackModal()" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark"></i></button>
+                <button type="button" data-action="closeFeedbackModal" class="text-slate-400 hover:text-slate-100 p-1.5 rounded-lg hover:bg-slate-800 transition"><i class="fa-solid fa-xmark"></i></button>
             </div>
             <p class="text-xs text-slate-400 leading-relaxed" id="feedback-desc">اگر مایلید توضیح کوتاهی بنویسید تا به بهبود پاسخ‌ها کمک کند.</p>
             <textarea id="feedback-text" rows="3" placeholder="توضیح اختیاری..." class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition resize-none"></textarea>
@@ -1070,7 +1070,7 @@ window.__kavoshSubmitChat = function (e) {
                 <div class="flex items-center gap-1">
                     <button type="button" onclick="window.scrollProfileModal&&window.scrollProfileModal(-1)" class="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بالا"><i class="fa-solid fa-chevron-up text-lg"></i></button>
                     <button type="button" onclick="window.scrollProfileModal&&window.scrollProfileModal(1)" class="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="پایین"><i class="fa-solid fa-chevron-down text-lg"></i></button>
-                    <button onclick="window.closeProfileModal&&window.closeProfileModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                    <button type="button" data-action="closeProfileModal" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
                 </div>
             </div>
             <div id="profile-modal-scroll" class="overflow-y-auto flex-1 px-7 pb-7 pt-4 space-y-6 overscroll-contain">
@@ -1112,9 +1112,9 @@ window.__kavoshSubmitChat = function (e) {
                     <h4 class="text-xs font-bold text-sky-400">شناسه حساب</h4>
                     <div class="flex gap-2 items-center">
                         <input type="text" id="profile-uid" readonly class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-sky-300 font-mono" dir="ltr" placeholder="شناسه‌ای ثبت نشده">
-                        <button type="button" onclick="window.copyProfileUid&&window.copyProfileUid()" class="shrink-0 bg-slate-700 hover:bg-slate-600 text-white px-3 py-2.5 rounded-xl text-xs font-bold">کپی</button>
+                        <button type="button" data-action="copyProfileUid" class="shrink-0 bg-slate-700 hover:bg-slate-600 text-white px-3 py-2.5 rounded-xl text-xs font-bold">کپی</button>
                     </div>
-                    <button type="button" onclick="window.regenerateAccountUid&&window.regenerateAccountUid()" class="w-full bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-medium py-2.5 rounded-xl text-xs transition">
+                    <button type="button" data-action="regenerateAccountUid" class="w-full bg-violet-600/20 hover:bg-violet-600/30 text-violet-300 border border-violet-500/30 font-medium py-2.5 rounded-xl text-xs transition">
                         <i class="fa-solid fa-key ml-1"></i> ساخت شناسه جدید
                     </button>
                     <p class="text-[10px] text-slate-500">با ساخت شناسه جدید، شناسه قبلی باطل می‌شود و برای ورود باید شناسه تازه را داشته باشید.</p>
@@ -1154,7 +1154,7 @@ window.__kavoshSubmitChat = function (e) {
                 <p class="text-[10px] text-slate-500">برای AI Horde حداکثر عملی معمولاً 512 است؛ سایز بزرگ‌تر بیشتر با Hugging Face ساخته می‌شود.</p>
             </div>
             <div class="border-t border-slate-700/50 pt-4">
-                <button type="button" onclick="window.confirmDeleteMyAccount&&window.confirmDeleteMyAccount()" class="w-full bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 font-medium py-3 rounded-xl text-xs transition">
+                <button type="button" data-action="confirmDeleteMyAccount" class="w-full bg-red-600/15 hover:bg-red-600/25 text-red-400 border border-red-500/30 font-medium py-3 rounded-xl text-xs transition">
                     <i class="fa-solid fa-user-slash ml-1"></i> حذف حساب کاربری
                 </button>
                 <p class="text-[10px] text-slate-500 mt-2 text-center">با حذف حساب، تاریخچه و اطلاعات این حساب از این مرورگر پاک می‌شود.</p>
@@ -1170,7 +1170,7 @@ window.__kavoshSubmitChat = function (e) {
                 <h3 class="text-lg font-bold text-sky-400 flex items-center gap-2.5">
                     <i class="fa-solid fa-headset"></i> <span id="ui-ticket-title">پشتیبانی و تیکت‌ها</span>
                 </h3>
-                <button onclick="window.closeTicketModal&&window.closeTicketModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button type="button" data-action="closeTicketModal" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <form onsubmit="window.handleTicketSubmit&&window.handleTicketSubmit(event)" class="space-y-4 bg-slate-900/50 p-5 rounded-2xl border border-slate-700/40">
                 <div>
@@ -1192,13 +1192,13 @@ window.__kavoshSubmitChat = function (e) {
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-5xl w-full p-7 shadow-2xl relative space-y-6 max-h-[90vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 class="text-lg font-bold text-amber-400 flex items-center gap-2.5"><i class="fa-solid fa-crown"></i> <span id="ui-plans-title">خرید اشتراک ویژه</span></h3>
-                <button onclick="window.closePlansModal&&window.closePlansModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button type="button" data-action="closePlansModal" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <div class="flex items-center justify-center gap-2 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-700/50 max-w-md mx-auto">
-                <button onclick="window.changeDuration&&window.changeDuration('1')" id="dur-1" class="flex-1 py-2 rounded-xl text-xs font-bold transition bg-gradient-to-r from-sky-600 to-violet-600 text-white shadow-md">۱ ماهه</button>
-                <button onclick="window.changeDuration&&window.changeDuration('3')" id="dur-3" class="flex-1 py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white">۳ ماهه</button>
-                <button onclick="window.changeDuration&&window.changeDuration('6')" id="dur-6" class="flex-1 py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white">۶ ماهه</button>
-                <button onclick="window.changeDuration&&window.changeDuration('12')" id="dur-12" class="flex-1 py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white">یک‌ساله</button>
+                <button type="button" data-action="changeDuration" data-arg="1" id="dur-1" class="flex-1 py-2 rounded-xl text-xs font-bold transition bg-gradient-to-r from-sky-600 to-violet-600 text-white shadow-md">۱ ماهه</button>
+                <button type="button" data-action="changeDuration" data-arg="3" id="dur-3" class="flex-1 py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white">۳ ماهه</button>
+                <button type="button" data-action="changeDuration" data-arg="6" id="dur-6" class="flex-1 py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white">۶ ماهه</button>
+                <button type="button" data-action="changeDuration" data-arg="12" id="dur-12" class="flex-1 py-2 rounded-xl text-xs font-bold transition text-slate-400 hover:text-white">یک‌ساله</button>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="plans-container"></div>
             <div id="payment-box" style="display: none;" class="bg-slate-900/60 border border-slate-700/50 p-5 rounded-2xl space-y-4">
@@ -1214,13 +1214,13 @@ window.__kavoshSubmitChat = function (e) {
                     </div>
                     <div class="flex gap-2 pt-1">
                         <input type="text" id="user-discount-code" placeholder="کد تخفیف را وارد کنید" class="flex-1 bg-slate-900 border border-slate-700/60 rounded-xl px-3 py-2 text-xs text-slate-100" dir="ltr">
-                        <button type="button" onclick="window.applyDiscountCode&&window.applyDiscountCode()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl text-xs font-bold shrink-0">اعمال</button>
+                        <button type="button" data-action="applyDiscountCode" class="bg-emerald-600 hover:bg-emerald-500 text-white px-3 py-2 rounded-xl text-xs font-bold shrink-0">اعمال</button>
                     </div>
                     <div id="discount-applied-msg" class="text-xs text-emerald-400 hidden"></div>
                 </div>
                 <div class="flex gap-2">
-                    <button type="button" id="pay-mode-sep" onclick="window.setPayMode&&window.setPayMode('sep')" class="flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950">پرداخت آنلاین از درگاه مجاز</button>
-                    <button type="button" id="pay-mode-receipt" style="display:none !important" onclick="window.setPayMode&&window.setPayMode('sep')" class="hidden">ارسال رسید</button>
+                    <button type="button" id="pay-mode-sep" type="button" data-action="setPayMode" data-arg="sep" class="flex-1 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950">پرداخت آنلاین از درگاه مجاز</button>
+                    <button type="button" id="pay-mode-receipt" style="display:none !important" type="button" data-action="setPayMode" data-arg="sep" class="hidden">ارسال رسید</button>
                 </div>
                 <p class="text-[11px] text-slate-400 leading-relaxed">خرید اشتراک فقط از طریق درگاه پرداخت آنلاین انجام می‌شود.</p>
                 <form onsubmit="window.handleReceiptSubmit&&window.handleReceiptSubmit(event)" class="space-y-3">
@@ -1234,7 +1234,7 @@ window.__kavoshSubmitChat = function (e) {
                             <div class="text-xs font-bold text-amber-300">کارت به کارت / واریز</div>
                             <div class="flex items-center justify-between gap-2">
                                 <span class="text-sm font-mono text-slate-100 tracking-wider" dir="ltr" id="pay-card-number">6219-8619-5040-0118</span>
-                                <button type="button" onclick="window.copyPayCardNumber&&window.copyPayCardNumber()" class="shrink-0 text-[11px] bg-slate-800 hover:bg-slate-700 text-sky-300 px-2.5 py-1 rounded-lg border border-slate-600/50">کپی</button>
+                                <button type="button" data-action="copyPayCardNumber" class="shrink-0 text-[11px] bg-slate-800 hover:bg-slate-700 text-sky-300 px-2.5 py-1 rounded-lg border border-slate-600/50">کپی</button>
                             </div>
                             <div class="text-xs text-slate-300">به نام: <span class="text-white font-medium">پرهام خان احمدی</span></div>
                         </div>
@@ -1260,13 +1260,13 @@ window.__kavoshSubmitChat = function (e) {
             <p class="text-xs text-slate-400 leading-relaxed">این شناسه را ذخیره کنید. برای ورود بعدی به آن نیاز دارید.</p>
             <div class="flex gap-2 items-center">
                 <input type="text" id="uid-display" readonly class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-sky-300 font-mono" dir="ltr">
-                <button type="button" onclick="window.copyAccountUid&&window.copyAccountUid()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-4 py-3 rounded-xl text-xs font-bold">کپی شناسه</button>
+                <button type="button" data-action="copyAccountUid" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-4 py-3 rounded-xl text-xs font-bold">کپی شناسه</button>
             </div>
             <label class="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
                 <input type="checkbox" id="uid-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500">
                 <span>در این مرورگر به‌خاطر بسپار</span>
             </label>
-            <button type="button" onclick="window.finishUidModal&&window.finishUidModal()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl text-sm">ادامه</button>
+            <button type="button" data-action="finishUidModal" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl text-sm">ادامه</button>
         </div>
     </div>
 
@@ -1287,10 +1287,10 @@ window.__kavoshSubmitChat = function (e) {
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-5 modal-enter">
             <div class="flex items-center justify-between">
                 <div class="flex gap-5 border-b border-slate-700/50 w-full pb-2.5">
-                    <button id="tab-login-btn" onclick="window.switchTab&&window.switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
-                    <button id="tab-register-btn" onclick="window.switchTab&&window.switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
+                    <button id="tab-login-btn" type="button" data-action="switchTab" data-arg="login" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
+                    <button id="tab-register-btn" type="button" data-action="switchTab" data-arg="register" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
                 </div>
-                <button onclick="window.closeAuthModal&&window.closeAuthModal()" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button type="button" data-action="closeAuthModal" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <form id="login-form" onsubmit="window.handleLogin&&window.handleLogin(event)" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -1302,14 +1302,14 @@ window.__kavoshSubmitChat = function (e) {
                 </label>
                 <button type="submit" id="ui-login-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ورود به حساب</button>
                 <div class="pt-2 border-t border-slate-700/40 space-y-3">
-                    <button type="button" onclick="window.toggleRecoverBox&&window.toggleRecoverBox()" class="text-xs text-sky-400 hover:text-sky-300">بازیابی حساب با شماره تلفن</button>
+                    <button type="button" data-action="toggleRecoverBox" class="text-xs text-sky-400 hover:text-sky-300">بازیابی حساب با شماره تلفن</button>
                     <div id="recover-box" style="display:none;" class="space-y-2">
                         <input type="tel" id="recover-phone" placeholder="شماره تلفن ثبت‌شده" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                         <div class="flex gap-2">
                             <input type="text" id="recover-otp" maxlength="6" placeholder="کد تأیید" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
-                            <button type="button" id="btn-recover-otp" onclick="window.sendRecoverOtp&&window.sendRecoverOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
+                            <button type="button" id="btn-recover-otp" type="button" data-action="sendRecoverOtp" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                         </div>
-                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
+                        <button type="button" data-action="submitRecoverAccount" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
                         <div id="recover-result" style="display:none;" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-slate-200 space-y-1"></div>
                     </div>
                 </div>
@@ -1345,7 +1345,7 @@ window.__kavoshSubmitChat = function (e) {
         <div class="glass-strong border border-amber-500/20 rounded-3xl max-w-4xl w-full p-7 shadow-2xl relative space-y-6 max-h-[90vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 class="text-lg font-bold text-amber-400 flex items-center gap-2.5"><i class="fa-solid fa-crown"></i> <span id="ui-admin-title">پنل مدیریت</span></h3>
-                <button onclick="window.closeAdminModal&&window.closeAdminModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button type="button" data-action="closeAdminModal" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             
             <div class="space-y-3">
@@ -1387,28 +1387,28 @@ window.__kavoshSubmitChat = function (e) {
                         <label class="flex items-center gap-1.5 bg-slate-900/80 px-2 py-1 rounded-lg border border-slate-700/50 cursor-pointer"><input type="checkbox" class="discount-plan-cb" value="اولترا"> اولترا</label>
                     </div>
                 </div>
-                <button onclick="window.createDiscountCode&&window.createDiscountCode()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-bold">ایجاد کد تخفیف</button>
+                <button type="button" data-action="createDiscountCode" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-xl text-xs font-bold">ایجاد کد تخفیف</button>
                 <div id="discount-codes-list" class="space-y-2 max-h-48 overflow-y-auto text-xs"></div>
-                <button onclick="window.notifyUsersAboutDiscount&&window.notifyUsersAboutDiscount()" class="w-full bg-sky-600/80 hover:bg-sky-500 text-white py-2 rounded-xl text-xs">اطلاع‌رسانی به کاربران درباره آخرین کد</button>
+                <button type="button" data-action="notifyUsersAboutDiscount" class="w-full bg-sky-600/80 hover:bg-sky-500 text-white py-2 rounded-xl text-xs">اطلاع‌رسانی به کاربران درباره آخرین کد</button>
             </div>
 
             <!-- قیمت اشتراک‌ها -->
             <div class="space-y-3 border-t border-slate-700/50 pt-5">
                 <h4 class="text-xs font-bold text-amber-400 uppercase tracking-wider">ویرایش قیمت اشتراک‌ها (تومان / ماه)</h4>
                 <div id="admin-price-fields" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs"></div>
-                <button onclick="window.saveAdminPlanPrices&&window.saveAdminPlanPrices()" class="w-full bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-xl text-xs font-bold">ذخیره قیمت‌ها</button>
+                <button type="button" data-action="saveAdminPlanPrices" class="w-full bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-xl text-xs font-bold">ذخیره قیمت‌ها</button>
             </div>
 
             <!-- تم برنامه -->
             <div class="space-y-3 border-t border-slate-700/50 pt-5">
                 <h4 class="text-xs font-bold text-fuchsia-400 uppercase tracking-wider">تم برنامه</h4>
                 <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
-                    <button type="button" onclick="window.setAppTheme&&window.setAppTheme('default')" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-200">پیش‌فرض تیره</button>
-                    <button type="button" onclick="window.setAppTheme&&window.setAppTheme('ocean')" class="px-3 py-2 rounded-xl bg-sky-900 border border-sky-600 text-sky-100">اقیانوسی</button>
-                    <button type="button" onclick="window.setAppTheme&&window.setAppTheme('emerald')" class="px-3 py-2 rounded-xl bg-emerald-900 border border-emerald-600 text-emerald-100">زمردی</button>
-                    <button type="button" onclick="window.setAppTheme&&window.setAppTheme('rose')" class="px-3 py-2 rounded-xl bg-rose-900 border border-rose-600 text-rose-100">صورتی</button>
-                    <button type="button" onclick="window.setAppTheme&&window.setAppTheme('purple')" class="px-3 py-2 rounded-xl bg-violet-900 border border-violet-600 text-violet-100">بنفش</button>
-                    <button type="button" onclick="window.setAppTheme&&window.setAppTheme('day')" class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-800">روشن</button>
+                    <button type="button" data-action="setAppTheme" data-arg="default" class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-600 text-slate-200">پیش‌فرض تیره</button>
+                    <button type="button" data-action="setAppTheme" data-arg="ocean" class="px-3 py-2 rounded-xl bg-sky-900 border border-sky-600 text-sky-100">اقیانوسی</button>
+                    <button type="button" data-action="setAppTheme" data-arg="emerald" class="px-3 py-2 rounded-xl bg-emerald-900 border border-emerald-600 text-emerald-100">زمردی</button>
+                    <button type="button" data-action="setAppTheme" data-arg="rose" class="px-3 py-2 rounded-xl bg-rose-900 border border-rose-600 text-rose-100">صورتی</button>
+                    <button type="button" data-action="setAppTheme" data-arg="purple" class="px-3 py-2 rounded-xl bg-violet-900 border border-violet-600 text-violet-100">بنفش</button>
+                    <button type="button" data-action="setAppTheme" data-arg="day" class="px-3 py-2 rounded-xl bg-slate-100 border border-slate-300 text-slate-800">روشن</button>
                 </div>
                 <p class="text-[10px] text-slate-500">تم انتخابی برای همه کاربران این مرورگر ذخیره می‌شود (localStorage).</p>
             </div>
@@ -1418,7 +1418,7 @@ window.__kavoshSubmitChat = function (e) {
                 <h4 class="text-xs font-bold text-violet-400 uppercase tracking-wider">کیت توسعه ایتا (Eitaa Bot)</h4>
                 <input type="text" id="eitaa-token-input" placeholder="توکن ربات ایتا" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-3 py-2 text-xs text-slate-100" dir="ltr">
                 <input type="text" id="eitaa-chat-input" placeholder="شناسه چت / کانال ایتا" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-3 py-2 text-xs text-slate-100" dir="ltr">
-                <button onclick="window.saveEitaaConfig&&window.saveEitaaConfig()" class="bg-violet-600 hover:bg-violet-500 text-white px-4 py-2 rounded-xl text-xs font-bold">ذخیره تنظیمات ایتا</button>
+                <button type="button" data-action="saveEitaaConfig" class="bg-violet-600 hover:bg-violet-500 text-white px-4 py-2 rounded-xl text-xs font-bold">ذخیره تنظیمات ایتا</button>
                 <p class="text-[10px] text-slate-500">برای ارسال پیام واقعی، مسیر <code>/api/eitaa</code> را در بک‌اند پیاده‌سازی کنید.</p>
             </div>
 
@@ -1430,8 +1430,8 @@ window.__kavoshSubmitChat = function (e) {
             </div>
 
             <div class="flex justify-between border-t border-slate-700/50 pt-5">
-                <button onclick="window.confirmLogout&&window.confirmLogout()" class="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-5 py-2.5 rounded-xl text-xs transition border border-red-500/20" id="ui-admin-logout">خروج از حساب</button>
-                <button onclick="window.closeAdminModal&&window.closeAdminModal()" class="bg-slate-800 text-slate-300 hover:bg-slate-700 px-5 py-2.5 rounded-xl text-xs transition border border-slate-700" id="ui-admin-close">بستن پنل</button>
+                <button type="button" data-action="confirmLogout" class="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-5 py-2.5 rounded-xl text-xs transition border border-red-500/20" id="ui-admin-logout">خروج از حساب</button>
+                <button type="button" data-action="closeAdminModal" class="bg-slate-800 text-slate-300 hover:bg-slate-700 px-5 py-2.5 rounded-xl text-xs transition border border-slate-700" id="ui-admin-close">بستن پنل</button>
             </div>
         </div>
     </div>
@@ -1441,7 +1441,7 @@ window.__kavoshSubmitChat = function (e) {
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-2xl w-full p-7 shadow-2xl relative space-y-4 max-h-[85vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 id="admin-chats-title" class="text-sm font-bold text-sky-400">مکالمات کاربر</h3>
-                <button onclick="window.closeAdminChatsModal&&window.closeAdminChatsModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button type="button" data-action="closeAdminChatsModal" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <div id="admin-chats-content" class="space-y-3 text-xs text-slate-200"></div>
         </div>
@@ -2619,16 +2619,16 @@ window.__kavoshSubmitChat = function (e) {
                         </p>
                     </div>
                     <div class="flex flex-wrap gap-2.5 justify-center pt-1" id="quick-actions">
-                        <button onclick="window.setModeAndFocus&&window.setModeAndFocus('text')" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                        <button type="button" data-action="modeText" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                             <i class="fa-solid fa-message text-sky-400"></i> ${isFa ? 'چت هوشمند' : 'Smart Chat'}
                         </button>
-                        <button onclick="window.setModeAndFocus&&window.setModeAndFocus('image')" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                        <button type="button" data-action="modeImage" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                             <i class="fa-solid fa-image text-violet-400"></i> ${isFa ? 'تولید تصویر' : 'Create Image'}
                         </button>
-                        <button onclick="window.openTicketModal&&window.openTicketModal()" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                        <button type="button" data-action="openTicketModal" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                             <i class="fa-solid fa-headset text-emerald-400"></i> ${isFa ? 'پشتیبانی' : 'Support'}
                         </button>
-                        <button onclick="window.openPlansModal&&window.openPlansModal()" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
+                        <button type="button" data-action="openPlansModal" class="quick-action-btn px-4 py-2.5 rounded-full bg-slate-800/70 hover:bg-slate-700/80 border border-slate-700/50 text-sm text-slate-200 transition flex items-center gap-2">
                             <i class="fa-solid fa-gem text-amber-400"></i> ${isFa ? 'ارتقای اشتراک' : 'Upgrade'}
                         </button>
                     </div>
@@ -4053,7 +4053,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">
                     <i class="fa-solid fa-lock text-3xl mb-3 text-slate-600"></i>
                     <div>برای دیدن کتابخانه وارد شوید</div>
-                    <button onclick="window.openAuthModal&&window.openAuthModal()" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ورود / ثبت‌نام</button>
+                    <button type="button" data-action="openAuthModal" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ورود / ثبت‌نام</button>
                 </div>`;
                 return;
             }
@@ -4083,7 +4083,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">
                         <i class="fa-solid fa-folder-open text-3xl mb-3 text-slate-600"></i>
                         <div>هنوز پوشه‌ای نساخته‌اید</div>
-                        <button onclick="window.createFolderPrompt&&window.createFolderPrompt()" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ساخت پوشه جدید</button>
+                        <button type="button" data-action="createFolderPrompt" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ساخت پوشه جدید</button>
                     </div>`;
                     return;
                 }
@@ -4380,7 +4380,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     banner.className = 'max-w-3xl mx-auto mb-4 p-4 rounded-2xl border border-rose-500/40 bg-gradient-to-br from-rose-500/15 to-orange-500/10';
                     banner.innerHTML = '<div class="text-rose-200 font-bold text-sm mb-1">پایان اشتراک</div>'
                         + '<div class="text-slate-300 text-xs leading-relaxed mb-3">' + msg + '</div>'
-                        + '<button type="button" class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold text-xs px-4 py-2 rounded-xl" onclick="window.openPlansModal&&window.openPlansModal()">تمدید / خرید اشتراک</button>';
+                        + '<button type="button" class="bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold text-xs px-4 py-2 rounded-xl" type="button" data-action="openPlansModal">تمدید / خرید اشتراک</button>';
                     if (container.firstChild) container.insertBefore(banner, container.firstChild);
                     else container.appendChild(banner);
                 }
@@ -4461,7 +4461,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     <div class="msg-ai p-5 rounded-2xl rounded-tl-md text-sm space-y-3 max-w-[85%] border border-amber-500/30 bg-gradient-to-br from-amber-500/10 to-orange-500/5">
                         <div class="text-amber-200 font-bold text-[15px] leading-relaxed">${title}</div>
                         <div class="text-slate-400 text-xs leading-relaxed">${subtitle}</div>
-                        <button onclick="window.openPlansModal&&window.openPlansModal()" class="mt-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl transition shadow-md shadow-amber-500/25 flex items-center gap-2">
+                        <button type="button" data-action="openPlansModal" class="mt-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs px-5 py-2.5 rounded-xl transition shadow-md shadow-amber-500/25 flex items-center gap-2">
                             <i class="fa-solid fa-gem"></i> ${btnText}
                         </button>
                     </div>
@@ -7162,5 +7162,146 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   } catch (e) { console.warn('wire', e); }
 })();
 </script>
+
+
+<script>
+/* ===== Grok-style binder: type=button + data-action + addEventListener only ===== */
+(function () {
+  function run(action, el) {
+    try {
+      var arg = el && el.getAttribute ? (el.getAttribute('data-arg') || el.getAttribute('data-text') || '') : '';
+      switch (action) {
+        case 'newChat': return window.newChat && window.newChat();
+        case 'openLibrary': return window.openLibrary && window.openLibrary();
+        case 'closeLibraryView': return window.closeLibraryView && window.closeLibraryView();
+        case 'openPlansModal': return window.openPlansModal && window.openPlansModal();
+        case 'closePlansModal': return window.closePlansModal && window.closePlansModal();
+        case 'openTicketModal': return window.openTicketModal && window.openTicketModal();
+        case 'closeTicketModal': return window.closeTicketModal && window.closeTicketModal();
+        case 'openAuthModal': return window.openAuthModal && window.openAuthModal();
+        case 'closeAuthModal': return window.closeAuthModal && window.closeAuthModal();
+        case 'openProfileModal': return window.openProfileModal && window.openProfileModal();
+        case 'closeProfileModal': return window.closeProfileModal && window.closeProfileModal();
+        case 'toggleTheme': return window.toggleTheme && window.toggleTheme();
+        case 'toggleSidebar': return window.toggleSidebar && window.toggleSidebar();
+        case 'closeSidebarMobile': return window.closeSidebarMobile && window.closeSidebarMobile();
+        case 'goBack': return window.goBack && window.goBack();
+        case 'toggleVoiceInput': return window.toggleVoiceInput && window.toggleVoiceInput();
+        case 'stopCurrentProcess': return window.stopCurrentProcess && window.stopCurrentProcess();
+        case 'clearChat': return window.clearChat && window.clearChat();
+        case 'handleSendAction':
+        case 'send':
+          if (window.__kavoshSubmitChat) return window.__kavoshSubmitChat();
+          if (window.handleSendAction) return window.handleSendAction();
+          return;
+        case 'modeText': return window.setModeAndFocus && window.setModeAndFocus('text');
+        case 'modeImage': return window.setModeAndFocus && window.setModeAndFocus('image');
+        case 'fillAndSend':
+          if (window.fillAndSend) return window.fillAndSend(arg);
+          var input = document.getElementById('user-input');
+          if (input) input.value = arg;
+          if (window.handleSendAction) return window.handleSendAction();
+          return;
+        case 'switchTab': return window.switchTab && window.switchTab(arg || 'login');
+        case 'copyPayCardNumber': return window.copyPayCardNumber && window.copyPayCardNumber();
+        case 'copyProfileUid': return window.copyProfileUid && window.copyProfileUid();
+        case 'regenerateAccountUid': return window.regenerateAccountUid && window.regenerateAccountUid();
+        case 'requestEitaaContact': return window.requestEitaaContact && window.requestEitaaContact(true);
+        case 'confirmDeleteMyAccount': return window.confirmDeleteMyAccount && window.confirmDeleteMyAccount();
+        case 'setAppTheme': return window.setAppTheme && window.setAppTheme(arg);
+        case 'changeDuration': return window.changeDuration && window.changeDuration(arg);
+        case 'setPayMode': return window.setPayMode && window.setPayMode(arg);
+        case 'switchLibraryFullTab': return window.switchLibraryFullTab && window.switchLibraryFullTab(arg);
+
+        default:
+          if (typeof window[action] === 'function') return window[action](arg);
+          console.warn('[grok-binder] unknown action', action);
+      }
+    } catch (err) {
+      console.error('[grok-binder]', action, err);
+    }
+  }
+
+  function fromEvent(ev) {
+    var t = ev.target;
+    if (!t) return;
+    for (var i = 0; i < 10 && t && t !== document; i++, t = t.parentNode) {
+      if (!t.getAttribute) continue;
+      var action = t.getAttribute('data-action');
+      if (action) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        run(action, t);
+        return;
+      }
+      if (t.id === 'send-btn') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        run('send', t);
+        return;
+      }
+      if (t.id === 'auth-btn') {
+        ev.preventDefault();
+        ev.stopPropagation();
+        run('openAuthModal', t);
+        return;
+      }
+    }
+  }
+
+  function bindDirect() {
+    document.querySelectorAll('[data-action]').forEach(function (btn) {
+      if (btn.__grokBound) return;
+      btn.__grokBound = true;
+      if (!btn.getAttribute('type')) btn.setAttribute('type', 'button');
+      btn.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        run(btn.getAttribute('data-action'), btn);
+      });
+    });
+    var send = document.getElementById('send-btn');
+    if (send && !send.__grokBound) {
+      send.__grokBound = true;
+      send.setAttribute('type', 'button');
+      send.addEventListener('click', function (ev) {
+        ev.preventDefault();
+        run('send', send);
+      });
+    }
+    var form = document.getElementById('chat-send-form');
+    if (form && !form.__grokBound) {
+      form.__grokBound = true;
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        run('send', form);
+      });
+    }
+    var input = document.getElementById('user-input');
+    if (input && !input.__grokBound) {
+      input.__grokBound = true;
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && !ev.shiftKey) {
+          ev.preventDefault();
+          run('send', input);
+        }
+      });
+    }
+    console.log('[grok-binder] bound', document.querySelectorAll('[data-action]').length, 'actions');
+  }
+
+  document.addEventListener('click', fromEvent, true);
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bindDirect);
+  } else {
+    bindDirect();
+  }
+  window.addEventListener('load', bindDirect);
+  setTimeout(bindDirect, 400);
+  setTimeout(bindDirect, 1200);
+})();
+</script>
+
+
 </body>
 </html>
