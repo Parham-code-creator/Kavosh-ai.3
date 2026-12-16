@@ -1,0 +1,10 @@
+{
+  "name": "کاوش AI3",
+  "short_name": "کاوش",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020617",
+  "theme_color": "#0ea5e9",
+  "lang": "fa",
+  "dir": "rtl"
+}
