@@ -533,43 +533,122 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-16-fullfix';
+window.kavoshBuild = '2026-12-16-works';
 console.log('Kavosh build', window.kavoshBuild);
+
 window.__kavoshSubmitChat = function (e) {
   try { if (e && e.preventDefault) e.preventDefault(); } catch (err) {}
-  try { if (typeof window.handleSendAction === 'function') window.handleSendAction(); } catch (err) { console.error(err); }
+  try {
+    if (typeof window.handleSendAction === 'function') window.handleSendAction();
+    else {
+      var input = document.getElementById('user-input');
+      if (input) input.focus();
+      console.warn('handleSendAction missing at submit');
+    }
+  } catch (err) {
+    console.error('submit', err);
+    try { alert('خطای ارسال: ' + (err.message || err)); } catch (e2) {}
+  }
   return false;
 };
-window.handleSendAction = window.handleSendAction || function () {
-  try { var i=document.getElementById('user-input'); if(i) i.focus(); } catch(e) {}
-};
-window.openAuthModal = window.openAuthModal || function () {
-  try { var m=document.getElementById('auth-modal'); if(m){ m.style.display='flex'; m.style.zIndex='9999'; } } catch(e) {}
-};
-window.fillAndSend = window.fillAndSend || function (text) {
-  try { var i=document.getElementById('user-input'); if(i) i.value=text||''; if(window.handleSendAction) window.handleSendAction(); } catch(e) {}
-};
-window.openLibrary = window.openLibrary || function () {
-  try {
-    var c=document.getElementById('chat-container');
-    var a=document.getElementById('chat-input-area');
-    var l=document.getElementById('library-view');
-    if(c) c.style.display='none';
-    if(a) a.style.display='none';
-    if(l) l.style.display='flex';
-  } catch(e) {}
-};
+
+// Always-on click router (capture). Independent of later scripts.
+(function () {
+  function call(name, args) {
+    try {
+      var fn = window[name];
+      if (typeof fn === 'function') return fn.apply(window, args || []);
+      console.warn('missing handler', name);
+    } catch (err) {
+      console.error(name, err);
+      try { alert(name + ': ' + (err.message || err)); } catch (e2) {}
+    }
+  }
+
+  document.addEventListener('click', function (e) {
+    var el = e.target;
+    if (!el) return;
+    for (var i = 0; i < 6 && el && el !== document; i++, el = el.parentNode) {
+      if (!el || el.nodeType !== 1) continue;
+      var tag = (el.tagName || '').toLowerCase();
+      if (tag !== 'button' && tag !== 'a') continue;
+      var id = el.id || '';
+      var oc = '';
+      try { oc = el.getAttribute('onclick') || ''; } catch (err) {}
+
+      if (id === 'send-btn') {
+        e.preventDefault(); e.stopPropagation();
+        window.__kavoshSubmitChat(e);
+        return;
+      }
+      if (id === 'auth-btn' || oc.indexOf('openAuthModal') !== -1) {
+        e.preventDefault(); e.stopPropagation();
+        call('openAuthModal');
+        return;
+      }
+      if (oc.indexOf('openLibrary') !== -1) { e.preventDefault(); e.stopPropagation(); call('openLibrary'); return; }
+      if (oc.indexOf('closeLibraryView') !== -1 || (oc.indexOf('closeLibrary') !== -1 && oc.indexOf('closeLibraryView') === -1)) {
+        e.preventDefault(); e.stopPropagation(); call('closeLibraryView'); return;
+      }
+      if (oc.indexOf('newChat') !== -1) { e.preventDefault(); e.stopPropagation(); call('newChat'); return; }
+      if (oc.indexOf("setModeAndFocus('text')") !== -1 || oc.indexOf('setModeAndFocus("text")') !== -1) {
+        e.preventDefault(); e.stopPropagation(); call('setModeAndFocus', ['text']); return;
+      }
+      if (oc.indexOf("setModeAndFocus('image')") !== -1 || oc.indexOf('setModeAndFocus("image")') !== -1) {
+        e.preventDefault(); e.stopPropagation(); call('setModeAndFocus', ['image']); return;
+      }
+      if (oc.indexOf('openPlansModal') !== -1) { e.preventDefault(); e.stopPropagation(); call('openPlansModal'); return; }
+      if (oc.indexOf('openTicketModal') !== -1) { e.preventDefault(); e.stopPropagation(); call('openTicketModal'); return; }
+      if (oc.indexOf('openProfileModal') !== -1) { e.preventDefault(); e.stopPropagation(); call('openProfileModal'); return; }
+      if (oc.indexOf('toggleTheme') !== -1) { e.preventDefault(); e.stopPropagation(); call('toggleTheme'); return; }
+      if (oc.indexOf('toggleSidebar') !== -1) { e.preventDefault(); e.stopPropagation(); call('toggleSidebar'); return; }
+      if (oc.indexOf('goBack') !== -1) { e.preventDefault(); e.stopPropagation(); call('goBack'); return; }
+      if (oc.indexOf('stopCurrentProcess') !== -1) { e.preventDefault(); e.stopPropagation(); call('stopCurrentProcess'); return; }
+      if (oc.indexOf('toggleVoiceInput') !== -1) { e.preventDefault(); e.stopPropagation(); call('toggleVoiceInput'); return; }
+      if (oc.indexOf('fillAndSend') !== -1) {
+        var m = oc.match(/fillAndSend\(\s*['"]([\s\S]*?)['"]\s*\)/);
+        if (m) { e.preventDefault(); e.stopPropagation(); call('fillAndSend', [m[1]]); return; }
+      }
+      break;
+    }
+  }, true);
+
+  function wireForm() {
+    try {
+      var form = document.getElementById('chat-send-form');
+      if (form) {
+        form.addEventListener('submit', function (e) {
+          e.preventDefault();
+          window.__kavoshSubmitChat(e);
+        });
+      }
+      var input = document.getElementById('user-input');
+      if (input) {
+        input.addEventListener('keydown', function (e) {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            window.__kavoshSubmitChat(e);
+          }
+        });
+      }
+    } catch (err) { console.warn(err); }
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireForm);
+  else wireForm();
+  window.addEventListener('load', wireForm);
+  console.log('Kavosh early router ready');
+})();
+
 try {
-  // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
   if (navigator.serviceWorker) {
     navigator.serviceWorker.getRegistrations().then(function (regs) {
       regs.forEach(function (r) { r.unregister(); });
-    }).catch(function(){});
+    }).catch(function () {});
   }
   if (window.caches && caches.keys) {
     caches.keys().then(function (keys) {
       keys.forEach(function (k) { caches.delete(k); });
-    }).catch(function(){});
+    }).catch(function () {});
   }
 } catch (e) {}
 </script>
@@ -829,7 +908,7 @@ try {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-fullfix</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-works</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -2428,23 +2507,27 @@ try {
 
         window.handleSendAction = function handleSendAction() {
             try {
-                const sugg = document.getElementById('input-suggestions');
+                var sugg = document.getElementById('input-suggestions');
                 if (sugg) sugg.style.display = 'none';
-                const input = document.getElementById('user-input');
-                const text = (input && input.value || '').trim();
-                const hasFiles = (typeof attachedFiles !== 'undefined' && attachedFiles && attachedFiles.length);
+                var input = document.getElementById('user-input');
+                var text = (input && input.value || '').trim();
+                var hasFiles = (typeof attachedFiles !== 'undefined' && attachedFiles && attachedFiles.length);
+                if (!text && !hasFiles) {
+                    try { if (typeof showToast === 'function') showToast('اول پیام را بنویسید', 'error'); } catch (e) {}
+                    if (input) input.focus();
+                    return;
+                }
                 if ((typeof inputMode !== 'undefined' && inputMode === 'image') || (text && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text) && text.length < 80 && !hasFiles)) {
                     if (typeof window.generateImage === 'function') return window.generateImage();
                     if (typeof generateImage === 'function') return generateImage();
-                    try { showToast('تولید تصویر آماده نیست', 'error'); } catch (e) {}
                     return;
                 }
                 if (typeof window.sendMessage === 'function') return window.sendMessage();
                 if (typeof sendMessage === 'function') return sendMessage();
-                try { showToast('ارسال آماده نیست — صفحه را رفرش کنید', 'error'); } catch (e) { alert('ارسال آماده نیست'); }
+                try { if (typeof showToast === 'function') showToast('ارسال آماده نیست', 'error'); } catch (e) {}
             } catch (e) {
                 console.error('handleSendAction', e);
-                try { showToast('خطا در ارسال: ' + (e.message || e), 'error'); } catch (e2) { alert('خطا در ارسال'); }
+                try { alert('خطا در ارسال: ' + (e.message || e)); } catch (e2) {}
             }
         }
 
@@ -6886,123 +6969,29 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
 <script>
-/* Nuclear UI binds — last script, always wins */
+/* Nuclear UI binds — last script */
 (function () {
-  function resolveFn(name) {
-    try {
-      if (typeof window[name] === 'function') return window[name];
-    } catch (e) {}
-    try {
-      var fn = eval(name);
-      if (typeof fn === 'function') {
-        window[name] = fn;
-        return fn;
-      }
-    } catch (e) {}
-    return null;
-  }
-  function safeCall(name, args) {
-    var fn = resolveFn(name);
-    if (!fn) {
-      console.warn('missing handler', name);
-      try { if (window.showToast) window.showToast('دکمه آماده نیست: ' + name, 'error'); } catch (e) {}
-      return;
-    }
-    try { return fn.apply(window, args || []); }
-    catch (err) {
-      console.error(name, err);
-      try { alert(name + ': ' + (err.message || err)); } catch (e2) {}
-    }
-  }
-
-  window.__kavoshSubmitChat = function (e) {
-    try { if (e && e.preventDefault) e.preventDefault(); } catch (err) {}
-    safeCall('handleSendAction');
-    return false;
-  };
-
-  function wire() {
-    // Pull latest implementations onto window
-    ['handleSendAction','sendMessage','generateImage','openAuthModal','closeAuthModal','handleLogin','handleRegister',
-     'handleKeyPress','fillAndSend','setModeAndFocus','openLibrary','closeLibraryView','closeLibrary','newChat',
-     'openPlansModal','openTicketModal','openProfileModal','toggleSidebar','toggleTheme','goBack','stopCurrentProcess',
-     'toggleMode','showToast','toggleVoiceInput'].forEach(function (n) { resolveFn(n); });
-
+  console.log('Kavosh nuclear binds ready', window.kavoshBuild);
+  try {
+    ['sendMessage','generateImage','openLibrary','closeLibraryView','closeLibrary','newChat',
+     'handleSendAction','fillAndSend','setModeAndFocus','openAuthModal','closeAuthModal',
+     'openPlansModal','openTicketModal','openProfileModal','toggleSidebar','toggleTheme',
+     'goBack','stopCurrentProcess','toggleMode','showToast','toggleVoiceInput','handleLogin','handleRegister'
+    ].forEach(function (n) {
+      try {
+        if (typeof window[n] === 'function') return;
+        var fn = null;
+        try { fn = eval(n); } catch (e) {}
+        if (typeof fn === 'function') window[n] = fn;
+      } catch (e) {}
+    });
+  } catch (e) { console.warn(e); }
+  try {
     var form = document.getElementById('chat-send-form');
     if (form) form.onsubmit = function (e) { return window.__kavoshSubmitChat(e); };
-
     var send = document.getElementById('send-btn');
-    if (send) send.onclick = function (e) {
-      try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
-      window.__kavoshSubmitChat(e);
-      return false;
-    };
-
-    var auth = document.getElementById('auth-btn');
-    if (auth) auth.onclick = function (e) {
-      try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
-      safeCall('openAuthModal');
-      return false;
-    };
-
-    var input = document.getElementById('user-input');
-    if (input) input.onkeydown = function (e) {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        window.__kavoshSubmitChat(e);
-      }
-    };
-
-    var lf = document.getElementById('login-form');
-    if (lf) lf.onsubmit = function (e) { e.preventDefault(); safeCall('handleLogin', [e]); };
-    var rf = document.getElementById('register-form');
-    if (rf) rf.onsubmit = function (e) { e.preventDefault(); safeCall('handleRegister', [e]); };
-
-    if (!document.__kavoshCapture) {
-      document.__kavoshCapture = true;
-      document.addEventListener('click', function (e) {
-        var el = e.target && e.target.closest ? e.target.closest('button, a, [role="button"]') : null;
-        if (!el) return;
-        var id = el.id || '';
-        var oc = (el.getAttribute && el.getAttribute('onclick')) || '';
-
-        function run(name, args) {
-          e.preventDefault();
-          e.stopPropagation();
-          safeCall(name, args);
-        }
-
-        if (id === 'auth-btn' || /openAuthModal/.test(oc)) return run('openAuthModal');
-        if (id === 'send-btn') { e.preventDefault(); e.stopPropagation(); window.__kavoshSubmitChat(e); return; }
-        if (/openLibrary/.test(oc)) return run('openLibrary');
-        if (/closeLibraryView|closeLibrary\(/.test(oc)) return run('closeLibraryView');
-        if (/setModeAndFocus\(\s*['"]text['"]\s*\)/.test(oc)) return run('setModeAndFocus', ['text']);
-        if (/setModeAndFocus\(\s*['"]image['"]\s*\)/.test(oc)) return run('setModeAndFocus', ['image']);
-        if (/openPlansModal/.test(oc)) return run('openPlansModal');
-        if (/openTicketModal/.test(oc)) return run('openTicketModal');
-        if (/openProfileModal/.test(oc)) return run('openProfileModal');
-        if (/newChat/.test(oc)) return run('newChat');
-        if (/toggleSidebar/.test(oc)) return run('toggleSidebar');
-        if (/goBack/.test(oc)) return run('goBack');
-        if (/toggleTheme/.test(oc)) return run('toggleTheme');
-        if (/stopCurrentProcess/.test(oc)) return run('stopCurrentProcess');
-        if (/toggleVoiceInput/.test(oc)) return run('toggleVoiceInput');
-        if (/fillAndSend/.test(oc)) {
-          // extract string arg if possible
-          var m = oc.match(/fillAndSend\(\s*['"]([\s\S]*?)['"]\s*\)/);
-          if (m) return run('fillAndSend', [m[1]]);
-        }
-      }, true);
-    }
-  }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
-  else wire();
-  window.addEventListener('load', wire);
-  setTimeout(wire, 0);
-  setTimeout(wire, 300);
-  setTimeout(wire, 1000);
-  console.log('Kavosh nuclear binds ready', window.kavoshBuild);
+    if (send) send.onclick = function (e) { e.preventDefault(); window.__kavoshSubmitChat(e); return false; };
+  } catch (e) { console.warn('wire', e); }
 })();
 </script>
 </body>
