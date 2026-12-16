@@ -580,7 +580,7 @@ window.handleSendAction = function () {
  box.insertAdjacentHTML('beforeend',
  '<div class="flex justify-end max-w-3xl mx-auto my-2"><div class="msg-user text-white px-4 py-3 rounded-2xl text-sm">' +
  text.replace(/</g,'&lt;') + '</div></div>' +
- '<div class="flex max-w-3xl mx-auto my-2"><div class="msg-ai px-4 py-3 rounded-2xl text-sm text-amber-300">سیستم چت هنوز کامل بارگذاری نشده. صفحه را یک‌بار رفرش سخت کنید (Ctrl+Shift+R).</div></div>'
+ '<div class="flex max-w-3xl mx-auto my-2"><div class="msg-ai px-4 py-3 rounded-2xl text-sm text-amber-300">در حال اتصال به موتور چت... اگر چند ثانیه طول کشید Ctrl+Shift+R بزنید.</div></div>'
  );
  if (input) input.value = '';
  box.scrollTop = box.scrollHeight;
@@ -1023,7 +1023,7 @@ window.openAdminModal = window.openAdminModal || function(){};
 
  <!-- Input Box (Grok-style large centered) -->
  <div id="chat-input-area" class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
- <form id="chat-send-form" class="max-w-3xl mx-auto space-y-3" action="javascript:void(0)" onsubmit="try{if(window.__kavoshSubmitChat)return window.__kavoshSubmitChat(event);if(window.handleSendAction){window.handleSendAction();return false;}return false;}catch(e){console.error(e);return false;}">
+ <form id="chat-send-form" class="max-w-3xl mx-auto space-y-3" action="javascript:void(0)" onsubmit="event.preventDefault(); try{ if(window.handleSendAction) window.handleSendAction(); else if(window.__kavoshSubmitChat) window.__kavoshSubmitChat(event);}catch(err){console.error(err);} return false;">
  <div class="flex items-center justify-end gap-2 px-1">
  <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[80%]"></div>
  </div>
@@ -1130,7 +1130,7 @@ window.openAdminModal = window.openAdminModal || function(){};
  </div>
  </div>
  <div id="profile-modal-scroll" class="overflow-y-auto flex-1 px-7 pb-7 pt-4 space-y-6 overscroll-contain">
- <form onsubmit="window.handleProfileUpdate&&window.handleProfileUpdate(event)" class="space-y-4">
+ <form onsubmit="event.preventDefault(); try{ if(window.handleProfileUpdate) window.handleProfileUpdate(event); }catch(err){ console.error(err); alert(err.message||err); } return false;" class="space-y-4">
  <div>
  <label class="block text-xs font-medium text-slate-400 mb-1.5" id="ui-label-lang">زبان برنامه (Language)</label>
  <select id="language-select" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -1228,7 +1228,7 @@ window.openAdminModal = window.openAdminModal || function(){};
  </h3>
  <button type="button" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن" onclick="closeTicketModal()"><i class="fa-solid fa-xmark text-xl"></i></button>
  </div>
- <form onsubmit="window.handleTicketSubmit&&window.handleTicketSubmit(event)" class="space-y-4 bg-slate-900/50 p-5 rounded-2xl border border-slate-700/40">
+ <form onsubmit="event.preventDefault(); try{ if(window.handleTicketSubmit) window.handleTicketSubmit(event); }catch(err){ console.error(err); alert(err.message||err); } return false;" class="space-y-4 bg-slate-900/50 p-5 rounded-2xl border border-slate-700/40">
  <div>
  <label class="block text-xs font-medium text-slate-400 mb-1.5" id="ui-ticket-subj-label">موضوع تیکت</label>
  <input type="text" id="ticket-subject" required placeholder="مثلاً: مشکل در فعال‌سازی اشتراک" class="w-full bg-slate-900 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -1279,7 +1279,7 @@ window.openAdminModal = window.openAdminModal || function(){};
  <button type="button" id="pay-mode-receipt" style="display:none !important" type="button" class="hidden" onclick="setPayMode('sep')">ارسال رسید</button>
  </div>
  <p class="text-[11px] text-slate-400 leading-relaxed">خرید اشتراک فقط از طریق درگاه پرداخت آنلاین انجام می‌شود.</p>
- <form onsubmit="window.handleReceiptSubmit&&window.handleReceiptSubmit(event)" class="space-y-3">
+ <form onsubmit="event.preventDefault(); try{ if(window.handleReceiptSubmit) window.handleReceiptSubmit(event); }catch(err){ console.error(err); alert(err.message||err); } return false;" class="space-y-3">
  <p id="free-plan-hint" class="text-[11px] text-sky-300 hidden">کد تخفیف ۱۰۰٪ اعمال شده — بدون پرداخت فعال می‌شود.</p>
  <div id="pay-sep-box" class="space-y-2">
  <div class="bg-slate-950/80 p-3 rounded-xl text-xs text-slate-300 border border-slate-700/40">پرداخت امن از طریق <span class="text-amber-300 font-bold">درگاه سپ (سامان)</span></div>
@@ -1348,7 +1348,7 @@ window.openAdminModal = window.openAdminModal || function(){};
  </div>
  <button type="button" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن" onclick="closeAuthModal()"><i class="fa-solid fa-xmark text-xl"></i></button>
  </div>
- <form id="login-form" onsubmit="window.handleLogin&&window.handleLogin(event)" class="space-y-4">
+ <form id="login-form" onsubmit="event.preventDefault(); try{ if(window.handleLogin) window.handleLogin(event); else alert(\'سیستم ورود هنوز آماده نیست\'); }catch(err){ console.error(err); alert(err.message||err);} return false;" class="space-y-4">
  <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
  <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
  <input type="text" id="login-uid" required placeholder="شناسه حساب" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="off">
@@ -1356,7 +1356,7 @@ window.openAdminModal = window.openAdminModal || function(){};
  <input type="checkbox" id="login-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
  <span>مرا در این مرورگر به‌خاطر بسپار</span>
  </label>
- <button type="submit" id="ui-login-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ورود به حساب</button>
+ <button type="button" id="ui-login-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ورود به حساب</button>
  <div class="pt-2 border-t border-slate-700/40 space-y-3">
  <button type="button" class="text-xs text-sky-400 hover:text-sky-300" onclick="toggleRecoverBox()">بازیابی حساب با شماره تلفن</button>
  <div id="recover-box" style="display:none;" class="space-y-2">
@@ -1370,7 +1370,7 @@ window.openAdminModal = window.openAdminModal || function(){};
  </div>
  </div>
  </form>
- <form id="register-form" onsubmit="window.handleRegister&&window.handleRegister(event)" class="space-y-4" style="display: none;">
+ <form id="register-form" onsubmit="event.preventDefault(); try{ if(window.handleRegister) window.handleRegister(event); else alert(\'سیستم ثبت‌نام هنوز آماده نیست\'); }catch(err){ console.error(err); alert(err.message||err);} return false;" class="space-y-4" style="display: none;">
  <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
  <div class="space-y-1">
  <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
@@ -1391,7 +1391,7 @@ window.openAdminModal = window.openAdminModal || function(){};
  <input type="checkbox" id="reg-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
  <span>حساب را در این مرورگر ذخیره کن (با تأیید خودم)</span>
  </label>
- <button type="submit" id="ui-reg-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ایجاد حساب</button>
+ <button type="button" id="ui-reg-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ایجاد حساب</button>
  </form>
  </div>
  </div>
@@ -7406,6 +7406,117 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 window.modeText = function(){ if(window.setModeAndFocus) window.setModeAndFocus('text'); };
 window.modeImage = function(){ if(window.setModeAndFocus) window.setModeAndFocus('image'); };
 window.send = function(){ if(window.handleSendAction) window.handleSendAction(); };
+</script>
+
+
+<script>
+/* Final fix: prevent form navigation + ensure login/chat handlers */
+(function () {
+  function bindForms() {
+    var login = document.getElementById('login-form');
+    if (login) {
+      login.setAttribute('action', 'javascript:void(0)');
+      login.setAttribute('method', 'post');
+      login.onsubmit = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.handleLogin === 'function') window.handleLogin(e || event);
+          else alert('سیستم ورود هنوز بارگذاری نشده — یک‌بار رفرش سخت کنید');
+        } catch (err) {
+          console.error(err);
+          alert(err.message || err);
+        }
+        return false;
+      };
+    }
+    var reg = document.getElementById('register-form');
+    if (reg) {
+      reg.setAttribute('action', 'javascript:void(0)');
+      reg.onsubmit = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.handleRegister === 'function') window.handleRegister(e || event);
+          else alert('سیستم ثبت‌نام هنوز بارگذاری نشده');
+        } catch (err) {
+          console.error(err);
+          alert(err.message || err);
+        }
+        return false;
+      };
+    }
+    var chat = document.getElementById('chat-send-form');
+    if (chat) {
+      chat.setAttribute('action', 'javascript:void(0)');
+      chat.onsubmit = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.handleSendAction === 'function') window.handleSendAction();
+        } catch (err) { console.error(err); }
+        return false;
+      };
+    }
+    // auth open button
+    var auth = document.getElementById('auth-btn');
+    if (auth) {
+      auth.setAttribute('type', 'button');
+      auth.onclick = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.openAuthModal === 'function') window.openAuthModal();
+          else {
+            var m = document.getElementById('auth-modal');
+            if (m) {
+              m.style.cssText = 'display:flex !important;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;';
+            }
+          }
+        } catch (err) { console.error(err); }
+        return false;
+      };
+    }
+    // login submit button also as backup
+    var loginBtn = document.getElementById('ui-login-submit');
+    if (loginBtn) {
+      loginBtn.setAttribute('type', 'button'); // prevent native submit
+      loginBtn.onclick = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.handleLogin === 'function') {
+            // synthesize event-like
+            window.handleLogin({ preventDefault: function(){}, target: login });
+          } else alert('ورود هنوز آماده نیست');
+        } catch (err) {
+          console.error(err);
+          alert(err.message || err);
+        }
+        return false;
+      };
+    }
+    var regBtn = document.getElementById('ui-reg-submit');
+    if (regBtn) {
+      regBtn.setAttribute('type', 'button');
+      regBtn.onclick = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.handleRegister === 'function') {
+            window.handleRegister({ preventDefault: function(){}, target: reg });
+          }
+        } catch (err) { console.error(err); alert(err.message||err); }
+        return false;
+      };
+    }
+    // Prefer real send if exposed
+    if (window.__kavoshRealSend && typeof window.__kavoshRealSend === 'function') {
+      window.handleSendAction = window.__kavoshRealSend;
+    }
+    console.log('[final-fix] login', typeof window.handleLogin, 'send', typeof window.handleSendAction, 'auth', typeof window.openAuthModal);
+  }
+  bindForms();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindForms);
+  window.addEventListener('load', bindForms);
+  setTimeout(bindForms, 300);
+  setTimeout(bindForms, 1000);
+  setTimeout(bindForms, 2500);
+})();
 </script>
 
 </body>
