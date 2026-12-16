@@ -533,7 +533,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-16-enamad2';
+window.kavoshBuild = '2026-12-16-v21';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -701,7 +701,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <i id="theme-icon" class="fa-solid fa-sun"></i>
                 </button>
                 <button onclick="window.openProfileModal&&window.openProfileModal()" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
-                <button onclick="(function(){try{if(typeof window.openAuthModal==='function'){window.openAuthModal();}else{var m=document.getElementById('auth-modal');if(m){m.style.cssText='display:flex;position:fixed;inset:0;z-index:99999;align-items:center;justify-content:center;';}}}catch(e){alert(e);}})()" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
+                <button type="button" id="auth-btn" onclick="window.openAuthModal()" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2">
                     <i class="fa-solid fa-user"></i> <span id="ui-auth-btn-text">ورود / ثبت‌نام</span>
                 </button>
                 <button onclick="window.clearChat&&window.clearChat()" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
@@ -792,7 +792,7 @@ window.handleSendAction = window.handleSendAction || function () {
 
         <!-- Input Box (Grok-style large centered) -->
         <div id="chat-input-area" class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
-            <form id="chat-send-form" class="max-w-3xl mx-auto space-y-3" action="javascript:void(0)" onsubmit="event.preventDefault();try{if(typeof window.handleSendAction==='function'){window.handleSendAction();}else{alert('ارسال لود نشده');}}catch(err){alert(err);}return false;">
+            <div id="chat-send-form" class="max-w-3xl mx-auto space-y-3">
                 <div class="flex items-center justify-end gap-2 px-1">
                     <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[80%]"></div>
                 </div>
@@ -810,7 +810,7 @@ window.handleSendAction = window.handleSendAction || function () {
                         <button id="mic-btn" onclick="window.toggleVoiceInput&&window.toggleVoiceInput()" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
                             <i class="fa-solid fa-microphone text-sm" id="mic-icon"></i>
                         </button>
-                        <button type="submit" form="chat-send-form" id="send-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
+                        <button type="button" id="send-btn" onclick="window.handleSendAction()" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
                             <i class="fa-solid fa-arrow-up text-sm"></i>
                         </button>
                         <button onclick="window.stopCurrentProcess&&window.stopCurrentProcess()" id="stop-btn" style="display: none;" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-red-500/25" title="توقف">
@@ -825,13 +825,13 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-enamad2</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-v21</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
 
 
-            </form>
+            </div>
         </div>
     </main>
 
@@ -6723,22 +6723,22 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         // اطمینان از دسترسی global دکمه‌ها در WebView ایتا
         try {
-            if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction;
-            if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal;
-            if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal;
-            if (typeof handleLogin === 'function') window.handleLogin = handleLogin;
-            if (typeof handleRegister === 'function') window.handleRegister = handleRegister;
-            window.switchTab = switchTab;
+            if (typeof handleSendAction === 'function') /* keep window.handleSendAction */
+            if (typeof openAuthModal === 'function') /* keep window.openAuthModal */
+            if (typeof closeAuthModal === 'function') if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal;
+            if (typeof handleLogin === 'function') if (typeof handleLogin === 'function') window.handleLogin = handleLogin;
+            if (typeof handleRegister === 'function') if (typeof handleRegister === 'function') window.handleRegister = handleRegister;
+            if (typeof switchTab === 'function') window.switchTab = switchTab;
             window.handleReceiptSubmit = handleReceiptSubmit;
-            if (typeof handleKeyPress === 'function') window.handleKeyPress = handleKeyPress;
-            window.toggleVoiceInput = toggleVoiceInput;
-            window.openProfileModal = openProfileModal;
-            window.openPlansModal = openPlansModal;
+            if (typeof handleKeyPress === 'function') if (typeof handleKeyPress === 'function') window.handleKeyPress = handleKeyPress;
+            if (typeof toggleVoiceInput === 'function') window.toggleVoiceInput = toggleVoiceInput;
+            if (typeof openProfileModal === 'function') window.openProfileModal = openProfileModal;
+            if (typeof openPlansModal === 'function') window.openPlansModal = openPlansModal;
             window.initEitaaWebApp = initEitaaWebApp;
             window.authenticateWithEitaa = authenticateWithEitaa;
-            if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess;
-            if (typeof newChat === 'function') window.newChat = newChat;
-            if (typeof generateImage === 'function') window.generateImage = generateImage;
+            if (typeof stopCurrentProcess === 'function') if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess;
+            if (typeof newChat === 'function') if (typeof newChat === 'function') window.newChat = newChat;
+            if (typeof generateImage === 'function') if (typeof generateImage === 'function') window.generateImage = generateImage;
 
         // Export ALL UI handlers to window (critical for attribute handlers)
         (function exportAllHandlers() {
@@ -6798,37 +6798,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 })();
 </script>
 
-<script>
-/* Alias globals so HTML onclick never hits ReferenceError */
-(function () {
-  var names = [
-    'handleSendAction','openAuthModal','closeAuthModal','handleLogin','handleRegister',
-    'switchTab','stopCurrentProcess','toggleVoiceInput','handleKeyPress','newChat',
-    'openPlansModal','openTicketModal','openProfileModal','openAdminModal','openLibrary',
-    'generateImage','fillAndSend','setModeAndFocus','toggleTheme','toggleSidebar',
-    'goBack','confirmLogout','confirmClearAllChats','handleReceiptSubmit','applyDiscountCode',
-    'changeDuration','setPayMode','closePlansModal','closeTicketModal','closeProfileModal',
-    'closeAdminModal','closeSidebarMobile','copyPayCardNumber','copyAccountUid','finishUidModal'
-  ];
-  function sync() {
-    names.forEach(function (n) {
-      try {
-        if (typeof window[n] === 'function') {
-          // force global binding for attribute handlers
-          try { globalThis[n] = window[n]; } catch (e1) {}
-          try { self[n] = window[n]; } catch (e2) {}
-          try { eval('var ' + n + ' = window.' + n); } catch (e3) {}
-        }
-      } catch (e) {}
-    });
-  }
-  sync();
-  window.addEventListener('load', sync);
-  setTimeout(sync, 0);
-  setTimeout(sync, 500);
-  setTimeout(sync, 1500);
-})();
-</script>
+
+
+
+
+
+
+
 
 
 
@@ -6838,138 +6814,40 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
 <script>
-/* Nuclear UI binds — last script, always wins */
+/* v21 minimal bind — only attaches listeners, never overwrites handlers */
 (function () {
-  window.__kavoshSubmitChat = function (e) {
-    try { if (e && e.preventDefault) e.preventDefault(); } catch (err) {}
-    try {
-      if (typeof window.handleSendAction === 'function') window.handleSendAction();
-      else alert('ارسال آماده نیست — صفحه را یک‌بار رفرش کنید');
-    } catch (err) {
-      console.error(err);
-      alert('خطای ارسال: ' + (err.message || err));
-    }
-    return false;
-  };
-
-  function wire() {
-    // Re-assign real handlers from globals if they exist as function declarations
-    try {
-      if (typeof handleSendAction === 'function') if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction;
-      if (typeof openAuthModal === 'function') if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal;
-      if (typeof handleLogin === 'function') if (typeof handleLogin === 'function') window.handleLogin = handleLogin;
-      if (typeof handleRegister === 'function') if (typeof handleRegister === 'function') window.handleRegister = handleRegister;
-      if (typeof handleKeyPress === 'function') if (typeof handleKeyPress === 'function') window.handleKeyPress = handleKeyPress;
-    } catch (e) {}
-
-    var form = document.getElementById('chat-send-form');
-    if (form && !form.__wired) {
-      form.__wired = true;
-      form.addEventListener('submit', window.__kavoshSubmitChat);
-    }
-
+  function bind() {
     var send = document.getElementById('send-btn');
-    if (send && !send.__wired) {
-      send.__wired = true;
-      send.addEventListener('click', function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-        window.__kavoshSubmitChat(e);
-      });
-    }
-
-    var auth = document.getElementById('auth-btn');
-    if (auth && !auth.__wired) {
-      auth.__wired = true;
-      var openAuth = function (e) {
-        if (e) { e.preventDefault(); e.stopPropagation(); }
-        try {
-          if (typeof window.openAuthModal === 'function') window.openAuthModal();
-          else {
-            var m = document.getElementById('auth-modal');
-            if (m) m.style.display = 'flex';
-          }
-        } catch (err) { alert('ورود: ' + err.message); }
+    if (send) {
+      send.onclick = function () {
+        if (typeof window.handleSendAction === 'function') window.handleSendAction();
+        else alert('handleSendAction missing');
       };
-      auth.addEventListener('click', openAuth);
-      auth.addEventListener('touchend', function (e) {
-        e.preventDefault();
-        openAuth(e);
-      }, { passive: false });
     }
-
+    var auth = document.getElementById('auth-btn');
+    if (auth) {
+      auth.onclick = function () {
+        if (typeof window.openAuthModal === 'function') window.openAuthModal();
+        else {
+          var m = document.getElementById('auth-modal');
+          if (m) m.style.display = 'flex';
+        }
+      };
+    }
     var input = document.getElementById('user-input');
-    if (input && !input.__wired) {
-      input.__wired = true;
-      input.addEventListener('keydown', function (e) {
+    if (input) {
+      input.onkeydown = function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
-          window.__kavoshSubmitChat(e);
+          if (typeof window.handleSendAction === 'function') window.handleSendAction();
         }
-      });
+      };
     }
-
-    var lf = document.getElementById('login-form');
-    if (lf && !lf.__wired) {
-      lf.__wired = true;
-      lf.addEventListener('submit', function (e) {
-        e.preventDefault();
-        if (window.handleLogin) window.handleLogin(e);
-      });
-    }
-    var rf = document.getElementById('register-form');
-    if (rf && !rf.__wired) {
-      rf.__wired = true;
-      rf.addEventListener('submit', function (e) {
-        e.preventDefault();
-        if (window.handleRegister) window.handleRegister(e);
-      });
-    }
-
-    // Document-level delegation for data-heavy buttons
-    if (!document.__kavoshDelegate) {
-      document.__kavoshDelegate = true;
-      document.addEventListener('click', function (e) {
-        var t = e.target;
-        if (!t) return;
-        var el = t.closest ? t.closest('button, [onclick]') : t;
-        if (!el) return;
-        // auth
-        if (el.id === 'auth-btn') return; // already wired
-        if (el.id === 'send-btn') return;
-        var oc = el.getAttribute && el.getAttribute('onclick');
-        if (!oc) return;
-        // if onclick already works, leave it
-      }, true);
-    }
+    console.log('v21 bind', typeof window.handleSendAction, typeof window.openAuthModal);
   }
-
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
-  else wire();
-  window.addEventListener('load', wire);
-  setTimeout(wire, 0);
-  setTimeout(wire, 300);
-  setTimeout(wire, 1000);
-})();
-</script>
-
-<script>
-/* Final guard: never leave handlers undefined */
-(function () {
-  var names = ['handleSendAction','openAuthModal','closeAuthModal','handleLogin','handleRegister','handleKeyPress','stopCurrentProcess','newChat'];
-  // nothing to restore from bare if undefined - just log
-  setTimeout(function () {
-    names.forEach(function (n) {
-      if (typeof window[n] !== 'function') {
-        console.warn('MISSING HANDLER', n);
-      }
-    });
-    console.log('Kavosh handlers OK', {
-      send: typeof window.handleSendAction,
-      auth: typeof window.openAuthModal,
-      build: window.kavoshBuild
-    });
-  }, 200);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+  window.addEventListener('load', bind);
 })();
 </script>
 </body>
