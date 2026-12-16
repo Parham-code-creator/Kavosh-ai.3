@@ -533,7 +533,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-16-eitaa-review';
+window.kavoshBuild = '2026-12-16-btns';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -805,7 +805,7 @@ try {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-eitaa-review</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-btns</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -1664,9 +1664,9 @@ try {
             try {
                 const wa = getEitaaWebApp();
                 if (!wa) return false;
+                // فقط وقتی واقعاً داخل مینی‌اپ ایتا هستیم (initData واقعی)
                 if (wa.initData && String(wa.initData).length > 10) return true;
                 if (wa.initDataUnsafe && wa.initDataUnsafe.user && wa.initDataUnsafe.user.id) return true;
-                if (document.referrer && /eitaa/i.test(document.referrer)) return true;
                 return false;
             } catch (e) { return false; }
         }
@@ -4465,11 +4465,14 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         window.openAuthModal = function openAuthModal() {
             try {
-                // در ایتا لاگین یکپارچه است — فرم ورود/ثبت‌نام/تلفن نشان داده نمی‌شود
-                if (typeof isInsideEitaa === 'function' && isInsideEitaa()) {
-                    try { showToast('ورود از طریق ایتا به‌صورت خودکار انجام می‌شود', 'success'); } catch (e) {}
-                    try { if (typeof initEitaaWebApp === 'function') initEitaaWebApp(); } catch (e) {}
+                // فقط اگر داخل ایتا هستیم و کاربر از ایتا لاگین شده
+                if (typeof isInsideEitaa === 'function' && isInsideEitaa() && currentUser && currentUser.fromEitaa) {
+                    try { showToast('شما از طریق ایتا وارد شده‌اید', 'success'); } catch (e) {}
                     return;
+                }
+                if (typeof isInsideEitaa === 'function' && isInsideEitaa() && !currentUser) {
+                    try { if (typeof initEitaaWebApp === 'function') { window.__eitaaInited = false; initEitaaWebApp(); } } catch (e) {}
+                    // اگر SSO هنوز کاربر نساخت، فرم را نشان بده تا گیر نکند
                 }
                 const m = document.getElementById('auth-modal');
                 if (!m) return;
@@ -6809,97 +6812,89 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
 
+
+
 <script>
-/* Robust UI binds (Havosh-style: addEventListener only) */
+/* Simple stable button binds — no capture wars */
 (function () {
-  function call(name, arg) {
-    try {
-      var fn = window[name];
-      if (typeof fn === 'function') return fn(arg);
-      console.warn('missing handler', name);
-    } catch (e) { console.error(name, e); }
+  function bindOne(id, fnName, withEvent) {
+    var el = document.getElementById(id);
+    if (!el || el.__simpleBound) return;
+    el.__simpleBound = true;
+    el.addEventListener('click', function (ev) {
+      try {
+        if (ev && ev.preventDefault) ev.preventDefault();
+        var fn = window[fnName];
+        if (typeof fn === 'function') {
+          if (withEvent) fn(ev);
+          else fn();
+        } else {
+          console.error('Handler missing:', fnName);
+        }
+      } catch (err) {
+        console.error(fnName, err);
+        alert('خطا: ' + (err && err.message ? err.message : err));
+      }
+    });
   }
   function bind() {
-    var send = document.getElementById('send-btn');
-    if (send && !send.__kavoshBound) {
-      send.__kavoshBound = true;
-      send.type = 'button';
-      send.addEventListener('click', function (e) {
+    bindOne('send-btn', 'handleSendAction', false);
+    bindOne('stop-btn', 'stopCurrentProcess', false);
+    bindOne('auth-btn', 'openAuthModal', false);
+    bindOne('mic-btn', 'toggleVoiceInput', false);
+    bindOne('tab-login-btn', 'switchTab', false);
+    // tab needs arg - special
+    var tabL = document.getElementById('tab-login-btn');
+    if (tabL && !tabL.__tabBound) {
+      tabL.__tabBound = true;
+      tabL.__simpleBound = true;
+      tabL.addEventListener('click', function (e) {
         e.preventDefault();
-        call('handleSendAction');
+        if (window.switchTab) window.switchTab('login');
       });
     }
-    var stop = document.getElementById('stop-btn');
-    if (stop && !stop.__kavoshBound) {
-      stop.__kavoshBound = true;
-      stop.addEventListener('click', function (e) {
+    var tabR = document.getElementById('tab-register-btn');
+    if (tabR && !tabR.__tabBound) {
+      tabR.__tabBound = true;
+      tabR.addEventListener('click', function (e) {
         e.preventDefault();
-        call('stopCurrentProcess');
-      });
-    }
-    var auth = document.getElementById('auth-btn');
-    if (auth && !auth.__kavoshBound) {
-      auth.__kavoshBound = true;
-      auth.addEventListener('click', function (e) {
-        e.preventDefault();
-        call('openAuthModal');
+        if (window.switchTab) window.switchTab('register');
       });
     }
     var input = document.getElementById('user-input');
-    if (input && !input.__kavoshBound) {
-      input.__kavoshBound = true;
+    if (input && !input.__simpleBound) {
+      input.__simpleBound = true;
       input.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' && !e.shiftKey) {
           e.preventDefault();
-          call('handleSendAction');
+          if (window.handleSendAction) window.handleSendAction();
         }
       });
     }
-    var loginForm = document.getElementById('login-form');
-    if (loginForm && !loginForm.__kavoshBound) {
-      loginForm.__kavoshBound = true;
-      loginForm.addEventListener('submit', function (e) {
+    var lf = document.getElementById('login-form');
+    if (lf && !lf.__simpleBound) {
+      lf.__simpleBound = true;
+      lf.addEventListener('submit', function (e) {
         e.preventDefault();
-        call('handleLogin', e);
+        if (window.handleLogin) window.handleLogin(e);
       });
     }
-    var regForm = document.getElementById('register-form');
-    if (regForm && !regForm.__kavoshBound) {
-      regForm.__kavoshBound = true;
-      regForm.addEventListener('submit', function (e) {
+    var rf = document.getElementById('register-form');
+    if (rf && !rf.__simpleBound) {
+      rf.__simpleBound = true;
+      rf.addEventListener('submit', function (e) {
         e.preventDefault();
-        call('handleRegister', e);
+        if (window.handleRegister) window.handleRegister(e);
       });
     }
-    // suggestion chips & mode buttons via data or common ids
-    document.querySelectorAll('[onclick]').forEach(function (el) {
-      if (el.__kavoshBound) return;
-      var oc = el.getAttribute('onclick') || '';
-      // extract window.fn&&window.fn( or fn(
-      var m = oc.match(/window\.([a-zA-Z_$][\w$]*)/) || oc.match(/^([a-zA-Z_$][\w$]*)\s*\(/);
-      if (!m) return;
-      var name = m[1];
-      // parse simple string arg: ('x') or ("x")
-      var argMatch = oc.match(/\(\s*['"]([^'"]*)['"]\s*\)/);
-      var arg = argMatch ? argMatch[1] : undefined;
-      el.__kavoshBound = true;
-      el.addEventListener('click', function (e) {
-        // let window. handlers in attribute also run unless we stop — avoid double by removing attr
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (arg !== undefined) call(name, arg);
-        else call(name, e);
-      }, true);
-      try { el.removeAttribute('onclick'); } catch (e2) {}
-    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
   else bind();
   window.addEventListener('load', bind);
-  setTimeout(bind, 50);
-  setTimeout(bind, 500);
-  setTimeout(bind, 1500);
+  setTimeout(bind, 100);
+  setTimeout(bind, 800);
 })();
 </script>
+
 </body>
 </html>
