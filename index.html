@@ -7128,7 +7128,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
  
-}
 </script>
 
 
@@ -7611,6 +7610,120 @@ window.send = function(){ if(window.handleSendAction) window.handleSendAction();
   window.addEventListener('load', bindAll);
   setTimeout(bindAll, 500);
   setTimeout(bindAll, 2000);
+})();
+</script>
+
+
+<script>
+/* AUTH+SEND HARD FIX — must be last */
+(function () {
+  function showAuth() {
+    var m = document.getElementById('auth-modal');
+    if (!m) { alert('فرم ورود پیدا نشد'); return; }
+    m.style.cssText = 'display:flex !important;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;background:rgba(0,0,0,0.7);';
+    m.classList.add('is-open');
+  }
+  // Wrap openAuthModal so it always shows modal
+  var prevOpen = window.openAuthModal;
+  window.openAuthModal = function () {
+    try {
+      if (typeof prevOpen === 'function') {
+        try { prevOpen(); } catch (e) { console.warn(e); }
+      }
+      // Always force visible
+      showAuth();
+    } catch (e) {
+      console.error(e);
+      showAuth();
+    }
+  };
+  // Prefer real send
+  if (typeof window.__kavoshRealSend === 'function') {
+    window.handleSendAction = window.__kavoshRealSend;
+  }
+  function wire() {
+    var auth = document.getElementById('auth-btn');
+    if (auth) {
+      auth.type = 'button';
+      auth.onclick = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        window.openAuthModal();
+        return false;
+      };
+    }
+    var login = document.getElementById('login-form');
+    if (login) {
+      login.action = 'javascript:void(0)';
+      login.onsubmit = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.handleLogin === 'function') window.handleLogin(e);
+          else alert('handleLogin موجود نیست');
+        } catch (err) { console.error(err); alert(err.message || err); }
+        return false;
+      };
+    }
+    var reg = document.getElementById('register-form');
+    if (reg) {
+      reg.action = 'javascript:void(0)';
+      reg.onsubmit = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (typeof window.handleRegister === 'function') window.handleRegister(e);
+          else alert('handleRegister موجود نیست');
+        } catch (err) { console.error(err); alert(err.message || err); }
+        return false;
+      };
+    }
+    ['ui-login-submit','ui-reg-submit'].forEach(function (id) {
+      var b = document.getElementById(id);
+      if (!b) return;
+      b.type = 'button';
+      b.onclick = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (id === 'ui-login-submit' && window.handleLogin) window.handleLogin(e || { preventDefault: function(){} });
+          if (id === 'ui-reg-submit' && window.handleRegister) window.handleRegister(e || { preventDefault: function(){} });
+        } catch (err) { console.error(err); alert(err.message || err); }
+        return false;
+      };
+    });
+    var send = document.getElementById('send-btn');
+    if (send) {
+      send.type = 'button';
+      send.onclick = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (window.__kavoshRealSend) window.__kavoshRealSend();
+          else if (window.handleSendAction) window.handleSendAction();
+        } catch (err) { console.error(err); }
+        return false;
+      };
+    }
+    var form = document.getElementById('chat-send-form');
+    if (form) {
+      form.action = 'javascript:void(0)';
+      form.onsubmit = function (e) {
+        if (e) { e.preventDefault(); e.stopPropagation(); }
+        try {
+          if (window.__kavoshRealSend) window.__kavoshRealSend();
+          else if (window.handleSendAction) window.handleSendAction();
+        } catch (err) { console.error(err); }
+        return false;
+      };
+    }
+    console.log('[AUTH+SEND HARD FIX]', {
+      openAuthModal: typeof window.openAuthModal,
+      handleLogin: typeof window.handleLogin,
+      handleRegister: typeof window.handleRegister,
+      handleSendAction: typeof window.handleSendAction,
+      realSend: typeof window.__kavoshRealSend
+    });
+  }
+  wire();
+  window.addEventListener('load', wire);
+  setTimeout(wire, 300);
+  setTimeout(wire, 1200);
 })();
 </script>
 
