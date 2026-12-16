@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl" id="html-root">
 <head>
-    <meta name="enamad" content="10736151" />
+    <meta name="enamad" content="9313465" />
 <meta charset="UTF-8">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
@@ -535,6 +535,15 @@
 <script>
 window.kavoshBuild = '2026-12-16-fix';
 console.log('Kavosh build', window.kavoshBuild);
+// Stub early so form onsubmit never throws before nuclear script loads
+window.__kavoshSubmitChat = window.__kavoshSubmitChat || function (e) {
+  try { if (e && e.preventDefault) e.preventDefault(); } catch (err) {}
+  try {
+    if (typeof window.handleSendAction === 'function') window.handleSendAction();
+    else if (typeof handleSendAction === 'function') handleSendAction();
+  } catch (err) { console.error(err); }
+  return false;
+};
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
   if (navigator.serviceWorker) {
@@ -724,8 +733,8 @@ try {
             </div>
         
             <div id="enamad-badge-wrap" class="flex flex-col items-center gap-2 pt-12 pb-8 mt-6 border-t border-slate-800/40 shrink-0">
-                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
-                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
+                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
                 </a>
             </div>
         </div>
@@ -772,7 +781,7 @@ try {
 
         <!-- Input Box (Grok-style large centered) -->
         <div id="chat-input-area" class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
-            <form id="chat-send-form" class="max-w-3xl mx-auto space-y-3" action="javascript:void(0)" onsubmit="return window.__kavoshSubmitChat(event)">
+            <form id="chat-send-form" class="max-w-3xl mx-auto space-y-3" action="javascript:void(0)" onsubmit="try{if(window.__kavoshSubmitChat)return window.__kavoshSubmitChat(event);if(window.handleSendAction){window.handleSendAction();return false;}return false;}catch(e){console.error(e);return false;}">
                 <div class="flex items-center justify-end gap-2 px-1">
                     <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[80%]"></div>
                 </div>
@@ -2325,8 +2334,8 @@ try {
 
         function getEnamadFooterHTML() {
             return `<div id="enamad-badge-wrap" class="flex flex-col items-center gap-2 pt-12 pb-8 mt-6 border-t border-slate-800/40 shrink-0">
-                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
-                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9035260&Code=aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="aZbPT2xjPkQvwkIV8KSRvmOSeOOMBKce">
+                <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
+                    <img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id=9313465&Code=ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I" alt="اینماد" style="cursor:pointer;width:72px;height:auto" code="ArVsly0yqZmUUDQRn3HGxtylDjJw8u0I">
                 </a>
             </div>`;
         }
@@ -6703,22 +6712,22 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         // اطمینان از دسترسی global دکمه‌ها در WebView ایتا
         try {
-            if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction;
-            if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal;
-            if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal;
-            if (typeof handleLogin === 'function') window.handleLogin = handleLogin;
-            if (typeof handleRegister === 'function') window.handleRegister = handleRegister;
+            window.handleSendAction = handleSendAction;
+            window.openAuthModal = openAuthModal;
+            window.closeAuthModal = closeAuthModal;
+            window.handleLogin = handleLogin;
+            window.handleRegister = handleRegister;
             window.switchTab = switchTab;
             window.handleReceiptSubmit = handleReceiptSubmit;
-            if (typeof handleKeyPress === 'function') window.handleKeyPress = handleKeyPress;
+            window.handleKeyPress = handleKeyPress;
             window.toggleVoiceInput = toggleVoiceInput;
             window.openProfileModal = openProfileModal;
             window.openPlansModal = openPlansModal;
             window.initEitaaWebApp = initEitaaWebApp;
             window.authenticateWithEitaa = authenticateWithEitaa;
-            if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess;
-            if (typeof newChat === 'function') window.newChat = newChat;
-            if (typeof generateImage === 'function') window.generateImage = generateImage;
+            window.stopCurrentProcess = stopCurrentProcess;
+            window.newChat = newChat;
+            window.generateImage = generateImage;
 
         // Export ALL UI handlers to window (critical for attribute handlers)
         (function exportAllHandlers() {
@@ -6835,11 +6844,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   function wire() {
     // Re-assign real handlers from globals if they exist as function declarations
     try {
-      if (typeof handleSendAction === 'function') if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction;
-      if (typeof openAuthModal === 'function') if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal;
-      if (typeof handleLogin === 'function') if (typeof handleLogin === 'function') window.handleLogin = handleLogin;
-      if (typeof handleRegister === 'function') if (typeof handleRegister === 'function') window.handleRegister = handleRegister;
-      if (typeof handleKeyPress === 'function') if (typeof handleKeyPress === 'function') window.handleKeyPress = handleKeyPress;
+      if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction;
+      if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal;
+      if (typeof handleLogin === 'function') window.handleLogin = handleLogin;
+      if (typeof handleRegister === 'function') window.handleRegister = handleRegister;
+      if (typeof handleKeyPress === 'function') window.handleKeyPress = handleKeyPress;
     } catch (e) {}
 
     var form = document.getElementById('chat-send-form');
@@ -6930,26 +6939,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   setTimeout(wire, 0);
   setTimeout(wire, 300);
   setTimeout(wire, 1000);
-})();
-</script>
-
-<script>
-/* Final guard: never leave handlers undefined */
-(function () {
-  var names = ['handleSendAction','openAuthModal','closeAuthModal','handleLogin','handleRegister','handleKeyPress','stopCurrentProcess','newChat'];
-  // nothing to restore from bare if undefined - just log
-  setTimeout(function () {
-    names.forEach(function (n) {
-      if (typeof window[n] !== 'function') {
-        console.warn('MISSING HANDLER', n);
-      }
-    });
-    console.log('Kavosh handlers OK', {
-      send: typeof window.handleSendAction,
-      auth: typeof window.openAuthModal,
-      build: window.kavoshBuild
-    });
-  }, 200);
 })();
 </script>
 </body>
