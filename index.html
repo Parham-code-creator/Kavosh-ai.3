@@ -7091,7 +7091,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         if (typeof fn === 'function') window[n] = fn;
       } catch (e) {}
     });
-  } catch (e) { console.warn(e); }
+  } catch (e) { console.warn(e); } 
   try {
     var form = document.getElementById('chat-send-form');
     if (form) form.onsubmit = function (e) { return window.__kavoshSubmitChat(e); };
