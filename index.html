@@ -533,7 +533,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-16-v21';
+window.kavoshBuild = '2026-12-16-v22';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -701,7 +701,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <i id="theme-icon" class="fa-solid fa-sun"></i>
                 </button>
                 <button onclick="window.openProfileModal&&window.openProfileModal()" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
-                <button type="button" id="auth-btn" onclick="window.openAuthModal()" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2">
+                <button type="button" id="auth-btn" onclick="window.openAuthModal&&window.openAuthModal()" style="position:relative;z-index:20;pointer-events:auto;" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2">
                     <i class="fa-solid fa-user"></i> <span id="ui-auth-btn-text">ورود / ثبت‌نام</span>
                 </button>
                 <button onclick="window.clearChat&&window.clearChat()" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
@@ -810,7 +810,7 @@ window.handleSendAction = window.handleSendAction || function () {
                         <button id="mic-btn" onclick="window.toggleVoiceInput&&window.toggleVoiceInput()" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
                             <i class="fa-solid fa-microphone text-sm" id="mic-icon"></i>
                         </button>
-                        <button type="button" id="send-btn" onclick="window.handleSendAction()" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
+                        <button type="button" id="send-btn" onclick="window.handleSendAction&&window.handleSendAction()" style="position:relative;z-index:20;pointer-events:auto;" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-12 h-12 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
                             <i class="fa-solid fa-arrow-up text-sm"></i>
                         </button>
                         <button onclick="window.stopCurrentProcess&&window.stopCurrentProcess()" id="stop-btn" style="display: none;" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-red-500/25" title="توقف">
@@ -825,7 +825,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-v21</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-v22</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -2421,6 +2421,7 @@ window.handleSendAction = window.handleSendAction || function () {
         }
 
         window.handleSendAction = function handleSendAction() {
+            try { if (typeof showToast === 'function') showToast('در حال ارسال…', 'success'); } catch (e) {}
             const sugg = document.getElementById('input-suggestions');
             if (sugg) sugg.style.display = 'none';
             const input = document.getElementById('user-input');
@@ -4485,20 +4486,18 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         window.openAuthModal = function openAuthModal() {
             try {
-                // فقط اگر داخل ایتا هستیم و کاربر از ایتا لاگین شده
-                if (typeof isInsideEitaa === 'function' && isInsideEitaa() && currentUser && currentUser.fromEitaa) {
-                    try { showToast('شما از طریق ایتا وارد شده‌اید', 'success'); } catch (e) {}
-                    return;
-                }
-                if (typeof isInsideEitaa === 'function' && isInsideEitaa() && !currentUser) {
-                    try { if (typeof initEitaaWebApp === 'function') { window.__eitaaInited = false; initEitaaWebApp(); } } catch (e) {}
-                    // اگر SSO هنوز کاربر نساخت، فرم را نشان بده تا گیر نکند
-                }
                 const m = document.getElementById('auth-modal');
-                if (!m) return;
-                m.style.cssText = 'display:flex !important; position:fixed; inset:0; z-index:9999; align-items:center; justify-content:center;';
+                if (!m) { alert('پنجره ورود پیدا نشد'); return; }
+                m.style.display = 'flex';
+                m.style.position = 'fixed';
+                m.style.inset = '0';
+                m.style.zIndex = '99999';
+                m.style.alignItems = 'center';
+                m.style.justifyContent = 'center';
                 m.classList.add('is-open');
-            } catch (e) { console.warn(e); }
+            } catch (e) {
+                alert('خطای ورود: ' + e.message);
+            }
         }
         window.closeAuthModal = function closeAuthModal() {
             try {
