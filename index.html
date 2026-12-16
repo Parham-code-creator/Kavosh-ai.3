@@ -2,13 +2,13 @@
 <html lang="fa" dir="rtl" id="html-root">
 <head>
     <meta name="enamad" content="9035260" />
-    <link rel="manifest" href="manifest.json">
-    <meta charset="UTF-8">
+<meta charset="UTF-8">
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <meta http-equiv="Pragma" content="no-cache" />
     <meta http-equiv="Expires" content="0" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title id="page-title">کاوش AI3</title>
+    <link rel="manifest" href="/manifest.json">
     <link rel="icon" type="image/svg+xml" href="favicon.svg">
     <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2064%2064%22%3E%20%20%3Cdefs%3E%20%20%20%20%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%230ea5e9%22/%3E%20%20%20%20%20%20%3Cstop%20offset%3D%2250%25%22%20stop-color%3D%22%236366f1%22/%3E%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%238b5cf6%22/%3E%20%20%20%20%3C/linearGradient%3E%20%20%3C/defs%3E%20%20%3Crect%20width%3D%2264%22%20height%3D%2264%22%20rx%3D%2214%22%20fill%3D%22url%28%23g%29%22/%3E%20%20%3Ctext%20x%3D%2232%22%20y%3D%2242%22%20text-anchor%3D%22middle%22%20font-size%3D%2234%22%20font-family%3D%22Tahoma%2CArial%2Csans-serif%22%20font-weight%3D%22700%22%20fill%3D%22white%22%3E%DA%A9%3C/text%3E%3C/svg%3E">
     <link rel="apple-touch-icon" href="favicon.svg">
@@ -498,7 +498,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-14-v13';
+window.kavoshBuild = '2026-12-14-v14';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -770,7 +770,7 @@ try {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-14-v13</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-14-v14</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -1613,48 +1613,63 @@ try {
 
         function initEitaaWebApp() {
             try {
-                const wa = getEitaaWebApp();
-                if (!wa) {
-                    let tries = 0;
-                    const t = setInterval(function () {
-                        tries++;
-                        const w2 = getEitaaWebApp();
-                        if (w2) {
-                            clearInterval(t);
-                            initEitaaWebApp();
-                        } else if (tries > 30) {
-                            clearInterval(t);
-                        }
-                    }, 300);
+                if (window.__eitaaInited) {
+                    // فقط auth را یک‌بار دیگر تلاش کن، نه کل init
+                    try {
+                        const wa0 = getEitaaWebApp();
+                        if (wa0) authenticateWithEitaa(wa0);
+                    } catch (e) {}
                     return;
                 }
-
+                const wa = getEitaaWebApp();
+                if (!wa) {
+                    if (window.__eitaaWaitTries == null) window.__eitaaWaitTries = 0;
+                    if (window.__eitaaWaitTries++ < 25) {
+                        setTimeout(function () { initEitaaWebApp(); }, 400);
+                    }
+                    return;
+                }
+                window.__eitaaInited = true;
                 document.body.classList.add('eitaa-webapp');
-                // هر بار ورود از ایتا: ورود یکپارچه از نو (حتی اگر قبلاً لاگین بوده)
                 eitaaAuthDone = false;
                 window.__eitaaAuthSession = Date.now();
+
+                // APIهای حساس به نسخه — در version 0.0 پشتیبانی نمی‌شوند
+                var ver = '0';
+                try { ver = String(wa.version || (wa.WebApp && wa.WebApp.version) || '0'); } catch (e) {}
+                var verNum = parseFloat(ver) || 0;
+                var supportsAdvanced = verNum >= 6.0;
+
                 try { if (typeof wa.ready === 'function') wa.ready(); } catch (e) {}
                 try { if (typeof wa.expand === 'function') wa.expand(); } catch (e) {}
-                try { if (wa.disableVerticalSwipes) wa.disableVerticalSwipes(); } catch (e) {}
 
-                if (wa.colorScheme === 'light' || (wa.themeParams && wa.themeParams.bg_color === '#ffffff')) {
-                    document.body.classList.add('day-mode');
-                }
-
-                if (wa.BackButton) {
+                if (supportsAdvanced) {
+                    try { if (typeof wa.disableVerticalSwipes === 'function') wa.disableVerticalSwipes(); } catch (e) {}
                     try {
-                        wa.BackButton.show();
-                        wa.BackButton.onClick(function () {
-                            if (window.history.length > 1) window.history.back();
-                            else if (typeof wa.close === 'function') wa.close();
-                        });
+                        if (wa.BackButton && typeof wa.BackButton.show === 'function') {
+                            wa.BackButton.show();
+                            if (typeof wa.BackButton.onClick === 'function') {
+                                wa.BackButton.onClick(function () {
+                                    try {
+                                        if (window.history.length > 1) window.history.back();
+                                        else if (typeof wa.close === 'function') wa.close();
+                                    } catch (e2) {}
+                                });
+                            }
+                        }
                     } catch (e) {}
                 }
 
+                try {
+                    if (wa.colorScheme === 'light' || (wa.themeParams && wa.themeParams.bg_color === '#ffffff')) {
+                        document.body.classList.add('day-mode');
+                    }
+                } catch (e) {}
+
+                // ورود یکپارچه
                 authenticateWithEitaa(wa);
-                setTimeout(function () { authenticateWithEitaa(wa); }, 400);
-                setTimeout(function () { authenticateWithEitaa(wa); }, 1200);
-                setTimeout(function () { authenticateWithEitaa(wa); }, 2500);
+                setTimeout(function () { authenticateWithEitaa(wa); }, 600);
+                setTimeout(function () { authenticateWithEitaa(wa); }, 2000);
             } catch (e) {
                 console.warn('Eitaa init error:', e);
             }
@@ -6673,6 +6688,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 <script>
 /* لود غیرمسدود SDK ایتا — نباید صفحه را قفل کند */
 (function () {
+  if (window.__eitaaSdkLoading) return;
+  window.__eitaaSdkLoading = true;
   function bootEitaa() {
     try {
       if (typeof window.initEitaaWebApp === 'function') window.initEitaaWebApp();
@@ -6681,8 +6698,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   var s = document.createElement('script');
   s.src = 'https://developer.eitaa.com/eitaa-web-app.js';
   s.async = true;
-  s.onload = function () { bootEitaa(); setTimeout(bootEitaa, 300); setTimeout(bootEitaa, 1200); };
-  s.onerror = function () { console.warn('Eitaa SDK load failed'); };
+  s.onload = function () { bootEitaa(); };
+  s.onerror = function () { console.warn('Eitaa SDK load failed'); window.__eitaaSdkLoading = false; };
   document.head.appendChild(s);
 })();
 </script>
@@ -6716,6 +6733,48 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
   setTimeout(sync, 0);
   setTimeout(sync, 500);
   setTimeout(sync, 1500);
+})();
+</script>
+
+<script>
+/* Eitaa/WebView-safe click delegation */
+(function () {
+  function findAction(el) {
+    var n = el;
+    for (var i = 0; i < 8 && n; i++, n = n.parentElement) {
+      if (!n) break;
+      if (n.id === 'send-btn') return function () { window.handleSendAction && window.handleSendAction(); };
+      if (n.id === 'stop-btn') return function () { window.stopCurrentProcess && window.stopCurrentProcess(); };
+      if (n.id === 'auth-btn') return function () { window.openAuthModal && window.openAuthModal(); };
+      if (n.id === 'mic-btn') return function () { window.toggleVoiceInput && window.toggleVoiceInput(); };
+      if (n.id === 'tab-login-btn') return function () { window.switchTab && window.switchTab('login'); };
+      if (n.id === 'tab-register-btn') return function () { window.switchTab && window.switchTab('register'); };
+      // data-action support
+      var act = n.getAttribute && n.getAttribute('data-action');
+      if (act && typeof window[act] === 'function') {
+        return function () { window[act](); };
+      }
+    }
+    return null;
+  }
+  var lastTap = 0;
+  function onTap(e) {
+    try {
+      var now = Date.now();
+      if (now - lastTap < 400) return;
+      var fn = findAction(e.target);
+      if (!fn) return;
+      lastTap = now;
+      try { e.preventDefault(); } catch (e1) {}
+      try { e.stopPropagation(); } catch (e2) {}
+      fn();
+    } catch (err) { console.error('tap', err); }
+  }
+  document.addEventListener('click', onTap, true);
+  document.addEventListener('touchend', function (e) {
+    if (e.changedTouches && e.changedTouches.length > 1) return;
+    onTap(e);
+  }, true);
 })();
 </script>
 </body>
