@@ -533,7 +533,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-17-v26';
+window.kavoshBuild = '2026-12-17-v27';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -825,7 +825,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-17-v26</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-17-v27</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -2504,15 +2504,15 @@ window.handleSendAction = window.handleSendAction || function () {
             // کنترلر جدا تا با چت قاطی نشود
             const localAbort = new AbortController();
             window.__imageAbortController = localAbort;
-            currentAbortController = localAbort;
+            // هرگز currentAbortController را برای تصویر تنظیم نکن — تایم‌اوت چت تصویر را می‌کشد
             const hardTimer = setTimeout(function () {
                 try { localAbort.abort(); } catch (e) {}
-            }, 180000);
+            }, 240000);
 
             async function pollJob(jobId) {
-                for (let i = 0; i < 60; i++) {
+                for (let i = 0; i < 90; i++) {
                     if (localAbort.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-                    await new Promise(function (r) { setTimeout(r, 2500); });
+                    await new Promise(function (r) { setTimeout(r, 3000); });
                     if (localAbort.signal.aborted) throw new DOMException('Aborted', 'AbortError');
                     let r, d;
                     try {
@@ -2589,7 +2589,6 @@ window.handleSendAction = window.handleSendAction || function () {
             } finally {
                 clearTimeout(hardTimer);
                 if (window.__imageAbortController === localAbort) window.__imageAbortController = null;
-                if (currentAbortController === localAbort) currentAbortController = null;
             }
             return null;
         }
@@ -3047,10 +3046,11 @@ window.handleSendAction = window.handleSendAction || function () {
 
             let aiReply = "";
             let isError = false;
-            currentAbortController = new AbortController();
-            // اگر API بیش از ۵۰ثانیه جواب نداد، قطع کن و خطا نشان بده
+            const chatAbort = new AbortController();
+            currentAbortController = chatAbort;
+            // فقط همین درخواست چت را بعد از ۵۰ث قطع کن — نه تصویر
             const chatTimeout = setTimeout(function () {
-                try { if (currentAbortController) currentAbortController.abort(); } catch (e) {}
+                try { chatAbort.abort(); } catch (e) {}
             }, 50000);
             
             const isUserEnglish = /^[A-Za-z0-9\s.,?!@#$%^&*()_+-=;:""'']+$/.test(text.substring(0, 15));
@@ -3242,6 +3242,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             // اگر کاربر عکس خواسته، تصویر را در همان پاسخ قاطی کن
             let mixedImageHtml = '';
             if (!isError && typeof wantsImageInMessage === 'function' && wantsImageInMessage(text)) {
+                try { clearTimeout(chatTimeout); } catch (e) {}
                 const stepsEl = document.getElementById(loadingId + '-steps');
                 if (stepsEl) {
                     stepsEl.innerHTML = `<div class="flex flex-col items-center gap-2 py-1">
