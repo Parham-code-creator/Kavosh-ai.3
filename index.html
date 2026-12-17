@@ -533,7 +533,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-17-v24';
+window.kavoshBuild = '2026-12-17-v25b';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -825,7 +825,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-17-v24</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-17-v25b</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -2102,93 +2102,83 @@ window.handleSendAction = window.handleSendAction || function () {
 
         function applyLanguage(lang) {
             currentLang = lang;
-            localStorage.setItem('kavosh_lang', lang);
+            try { localStorage.setItem('kavosh_lang', lang); } catch (e) {}
             const root = document.getElementById('html-root');
-            const t = translations[lang];
-
-            if (lang === 'en') {
-                root.setAttribute('dir', 'ltr');
-                root.setAttribute('lang', 'en');
-            } else {
-                root.setAttribute('dir', 'rtl');
-                root.setAttribute('lang', 'fa');
+            const t = translations[lang] || translations.fa;
+            function setTxt(id, val) {
+                try {
+                    const el = document.getElementById(id);
+                    if (el) el.innerText = val;
+                } catch (e) {}
             }
-
-            const _pt = document.getElementById('page-title'); if (_pt) _pt.innerText = t.pageTitle; try { document.title = t.pageTitle; } catch(e) {}
-            document.getElementById('ui-brand-name').innerText = t.brandName;
-            document.getElementById('ui-warning-text').innerText = t.warningText;
-            document.getElementById('ui-copyright').innerText = t.copyright;
-            document.getElementById('ui-new-chat').innerText = t.newChat;
-            document.getElementById('ui-sub-level').innerText = t.subLevel;
-            document.getElementById('ui-daily-msg').innerText = t.dailyMsg;
-            document.getElementById('ui-daily-img').innerText = t.dailyImg;
-            document.getElementById('ui-upgrade').innerText = t.upgrade;
-            document.getElementById('ui-support').innerText = t.support;
-            const _ap = document.getElementById('ui-aparat'); if (_ap) _ap.innerText = t.aparat;
-            const _yt = document.getElementById('ui-youtube'); if (_yt) _yt.innerText = t.youtube;
-            (document.getElementById('ui-yt-note')||{}).innerText = t.ytNote;
-            document.getElementById('ui-recent-chats').innerText = t.recentChats;
-            document.getElementById('ui-clear-all').innerText = t.clearAll;
-            document.getElementById('ui-no-chats').innerText = t.noChats;
-            document.getElementById('ui-auth-btn-text').innerText = currentUser ? currentUser.username : t.authBtn;
-            document.getElementById('user-display-name').innerText = currentUser ? currentUser.username : t.guest;
-            document.getElementById('user-status-text').innerText = currentUser ? (currentUser.isAdmin ? 'Admin' : 'User') : t.needLogin;
-            document.getElementById('language-select').value = lang;
-
-            document.getElementById('ui-settings-title').innerText = t.settingsTitle;
-            document.getElementById('ui-label-lang').innerText = t.labelLang;
-            document.getElementById('ui-label-username').innerText = t.labelUsername;
-            document.getElementById('ui-label-pass').innerText = t.labelPass;
-            document.getElementById('ui-label-curr').innerText = t.labelCurr;
-            document.getElementById('ui-label-new').innerText = t.labelNew;
-            document.getElementById('ui-label-conf').innerText = t.labelConf;
-            document.getElementById('ui-save-btn').innerText = t.saveBtn;
-
-            document.getElementById('tab-login-btn').innerText = t.loginTab;
-            document.getElementById('tab-register-btn').innerText = t.registerTab;
-            document.getElementById('login-username').placeholder = t.loginPlaceholder;
-            document.getElementById('login-password').placeholder = t.passPlaceholder;
-            document.getElementById('ui-login-submit').innerText = t.loginSubmit;
-
-            document.getElementById('reg-username').placeholder = t.regUserPlaceholder;
-            document.getElementById('reg-password').placeholder = t.regPassPlaceholder;
-            document.getElementById('reg-confirm-password').placeholder = t.regConfPlaceholder;
-            document.getElementById('ui-reg-submit').innerText = t.regSubmit;
-
-            document.getElementById('ui-ticket-title').innerText = t.ticketTitle;
-            document.getElementById('ui-ticket-subj-label').innerText = t.ticketSubjLabel;
-            document.getElementById('ui-ticket-msg-label').innerText = t.ticketMsgLabel;
-            document.getElementById('ui-ticket-send').innerText = t.ticketSend;
-
-            document.getElementById('ui-plans-title').innerText = t.plansTitle;
-            document.getElementById('ui-pay-header').innerText = t.payHeader;
-            document.getElementById('ui-card-label').innerText = t.cardLabel;
-            document.getElementById('ui-receipt-btn').innerText = t.receiptBtn;
-
-            document.getElementById('ui-admin-title').innerText = t.adminTitle;
-            document.getElementById('ui-admin-users-title').innerText = t.adminUsersTitle;
-            document.getElementById('ui-admin-rec-title').innerText = t.adminRecTitle;
-            document.getElementById('ui-admin-tkt-title').innerText = t.adminTktTitle;
-            document.getElementById('ui-no-rec').innerText = t.noRec;
-            document.getElementById('ui-no-tkt').innerText = t.noTkt;
-            document.getElementById('ui-admin-logout').innerText = t.adminLogout;
-            document.getElementById('ui-admin-close').innerText = t.adminClose;
-
-            const modeTextEl = document.getElementById('mode-text');
-            if (modeTextEl) modeTextEl.innerText = inputMode === 'text' ? t.modeText : t.modeImage;
-            const inputEl = document.getElementById('user-input');
-            if (inputEl) inputEl.placeholder = inputMode === 'text' ? t.inputPlaceholder : t.imagePlaceholder;
-
-            const welcomeTitle = document.getElementById('ui-welcome-title');
-            const welcomeDesc = document.getElementById('ui-welcome-desc');
-            if (welcomeTitle) welcomeTitle.innerHTML = lang === 'fa' ? `سلام! من <span class="gradient-text">کاوش AI3</span> هستم` : `Hello! I am <span class="gradient-text">Kavosh AI3</span>`;
-            if (welcomeDesc) welcomeDesc.innerText = t.welcomeDesc;
-
-            updateQuotaUI();
-            renderPlans();
-            renderChatHistoryList();
+            function setPh(id, val) {
+                try {
+                    const el = document.getElementById(id);
+                    if (el) el.placeholder = val;
+                } catch (e) {}
+            }
+            function setVal(id, val) {
+                try {
+                    const el = document.getElementById(id);
+                    if (el) el.value = val;
+                } catch (e) {}
+            }
+            try {
+                if (root) {
+                    if (lang === 'en') { root.setAttribute('dir', 'ltr'); root.setAttribute('lang', 'en'); }
+                    else { root.setAttribute('dir', 'rtl'); root.setAttribute('lang', 'fa'); }
+                }
+            } catch (e) {}
+            try {
+                const _pt = document.getElementById('page-title');
+                if (_pt) _pt.innerText = t.pageTitle;
+                document.title = t.pageTitle || document.title;
+            } catch (e) {}
+            setTxt('ui-brand-name', t.brandName);
+            setTxt('ui-warning-text', t.warningText);
+            setTxt('ui-copyright', t.copyright);
+            setTxt('ui-new-chat', t.newChat);
+            setTxt('ui-sub-level', t.subLevel);
+            setTxt('ui-daily-msg', t.dailyMsg);
+            setTxt('ui-daily-img', t.dailyImg);
+            setTxt('ui-upgrade', t.upgrade);
+            setTxt('ui-support', t.support);
+            setTxt('ui-aparat', t.aparat);
+            setTxt('ui-youtube', t.youtube);
+            setTxt('ui-yt-note', t.ytNote);
+            setTxt('ui-recent-chats', t.recentChats);
+            setTxt('ui-clear-all', t.clearAll);
+            setTxt('ui-no-chats', t.noChats);
+            setTxt('ui-auth-btn-text', currentUser ? (currentUser.displayName || currentUser.username) : t.authBtn);
+            setTxt('user-display-name', currentUser ? (currentUser.displayName || currentUser.username) : t.guest);
+            setTxt('user-status-text', currentUser ? (currentUser.isAdmin ? 'Admin' : 'User') : t.needLogin);
+            setVal('language-select', lang);
+            setTxt('ui-settings-title', t.settingsTitle);
+            setTxt('ui-label-lang', t.labelLang);
+            setTxt('ui-label-username', t.labelUsername);
+            setTxt('ui-label-pass', t.labelPass);
+            setTxt('ui-label-curr', t.labelCurr);
+            setTxt('ui-label-new', t.labelNew);
+            setTxt('ui-label-conf', t.labelConf);
+            setTxt('ui-save-btn', t.saveBtn);
+            setTxt('tab-login-btn', t.loginTab);
+            setTxt('tab-register-btn', t.registerTab);
+            setPh('login-username', t.loginPlaceholder);
+            setPh('login-password', t.passPlaceholder);
+            setTxt('ui-login-submit', t.loginBtn);
+            setPh('reg-username', t.regUserPlaceholder || t.loginPlaceholder);
+            setPh('reg-password', t.passPlaceholder);
+            setPh('reg-phone', t.phonePlaceholder || '09xxxxxxxxx');
+            setTxt('ui-register-submit', t.registerBtn);
+            setPh('user-input', t.inputPlaceholder);
+            setTxt('ui-welcome-title', t.welcomeTitle);
+            setTxt('ui-welcome-desc', t.welcomeDesc);
+            // سایر عناصر اختیاری
+            setTxt('ui-plans-title', t.plansTitle);
+            setTxt('ui-ticket-title', t.ticketTitle);
         }
 
+        
         function toggleMode() {
             const icon = document.getElementById('mode-icon');
             const text = document.getElementById('mode-text');
@@ -2424,7 +2414,6 @@ window.handleSendAction = window.handleSendAction || function () {
         }
 
         window.handleSendAction = function handleSendAction() {
-            try { if (typeof showToast === 'function') showToast('در حال ارسال…', 'success'); } catch (e) {}
             const sugg = document.getElementById('input-suggestions');
             if (sugg) sugg.style.display = 'none';
             const input = document.getElementById('user-input');
@@ -2542,7 +2531,7 @@ window.handleSendAction = window.handleSendAction || function () {
                         return null;
                     }
                 }
-                window.__lastImageError = 'صف AI Horde خیلی شلوغ بود. چند دقیقه بعد دوباره تلاش کنید.';
+                window.__lastImageError = 'سرویس تصویر شلوغ است. چند دقیقه بعد دوباره تلاش کنید یا پرامپت ساده‌تر بدهید.';
                 return null;
             }
 
