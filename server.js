@@ -668,24 +668,10 @@ app.post('/api/image', async (req, res) => {
               errors.push('horde-check: ' + (e.message || e));
             }
           }
-          // job برای polling کلاینت
-          if (!global.__imageJobs) global.__imageJobs = new Map();
-          const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-          global.__imageJobs.set(jobId, {
-            provider: 'horde',
-            hordeId: submitData.id,
-            status: 'pending',
-            createdAt: Date.now()
-          });
-          // پاکسازی jobهای قدیمی
-          try {
-            for (const [k, v] of global.__imageJobs) {
-              if (v && v.createdAt && Date.now() - v.createdAt > 30 * 60 * 1000) global.__imageJobs.delete(k);
-            }
-          } catch (e) {}
+          // jobId = خود id هورد — بدون حافظه سرور (Render اینستنس عوض می‌کند)
           return res.json({
             status: 'pending',
-            jobId,
+            jobId: 'horde_' + submitData.id,
             provider: 'ai-horde',
             message: 'در صف AI Horde — لطفاً ۱ تا ۳ دقیقه صبر کنید'
           });
@@ -792,55 +778,58 @@ app.post('/api/image', async (req, res) => {
 
 app.get('/api/image/job/:id', async (req, res) => {
   try {
-    const job = imageJobs.get(req.params.id);
-    if (!job) return res.status(404).json({ error: 'job not found or expired' });
-    if (job.status === 'done' && job.url) return res.json({ status: 'done', url: job.url, provider: job.provider });
-    if (job.status === 'error') return res.json({ status: 'error', error: job.error || 'failed' });
+    const id = String(req.params.id || '');
+    const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
+    const withTimeout = (ms) =>
+      (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
-    if (job.provider === 'horde' && job.hordeId) {
-      const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
-      if (!hordeKey) return res.json({ status: 'error', error: 'AI_HORDE_API_KEY missing' });
-      try {
-        const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + job.hordeId, {
-          headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(10000) : undefined
-        });
-        const stCheck = await stRes.json().catch(() => ({}));
-        if (stCheck.faulted) {
-          job.status = 'error';
-          job.error = 'AIHorde faulted';
-          return res.json({ status: 'error', error: job.error });
-        }
-        if (stCheck.done === 1 || stCheck.done === true) {
-          const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + job.hordeId, {
-            headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-            signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(12000) : undefined
-          });
-          const final = await st2.json().catch(() => ({}));
-          const gen = (final.generations && final.generations[0]) || null;
-          if (gen && gen.img) {
-            const imageUrl = String(gen.img).startsWith('http') ? gen.img : ('data:image/webp;base64,' + gen.img);
-            job.status = 'done';
-            job.url = imageUrl;
-            return res.json({ status: 'done', url: imageUrl, provider: 'ai-horde' });
-          }
-          job.status = 'error';
-          job.error = 'no image in horde result';
-          return res.json({ status: 'error', error: job.error });
-        }
-        // still waiting
-        return res.json({
-          status: 'pending',
-          queue: stCheck.queue_position || stCheck.waiting || null,
-          wait: stCheck.wait_time || null
-        });
-      } catch (e) {
-        return res.json({ status: 'pending', error: e.message });
-      }
+    // فرمت جدید: horde_<id>
+    let hordeId = null;
+    if (id.startsWith('horde_')) {
+      hordeId = id.slice(6);
+    } else if (global.__imageJobs && global.__imageJobs.has(id)) {
+      // سازگاری با jobهای قدیمی در حافظه
+      const job = global.__imageJobs.get(id);
+      if (job && job.hordeId) hordeId = job.hordeId;
     }
-    return res.json({ status: 'pending' });
+
+    if (!hordeId) {
+      return res.status(404).json({ status: 'error', error: 'job not found — دوباره ساخت تصویر را بزنید' });
+    }
+    if (!hordeKey || hordeKey === '0000000000') {
+      return res.status(500).json({ status: 'error', error: 'AI_HORDE_API_KEY missing' });
+    }
+
+    const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + encodeURIComponent(hordeId), {
+      headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+      signal: withTimeout(10000)
+    });
+    const st = await stRes.json().catch(() => ({}));
+
+    if (st.done) {
+      const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + encodeURIComponent(hordeId), {
+        headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+        signal: withTimeout(15000)
+      });
+      const done = await st2.json().catch(() => ({}));
+      const imageUrl = done.generations && done.generations[0] && (done.generations[0].img || done.generations[0].url);
+      if (imageUrl) {
+        return res.json({ status: 'done', url: imageUrl, provider: 'ai-horde' });
+      }
+      return res.json({ status: 'error', error: 'no image in horde result' });
+    }
+
+    if (st.faulted) {
+      return res.json({ status: 'error', error: st.message || 'horde faulted' });
+    }
+
+    return res.json({
+      status: 'pending',
+      queue: st.queue_position || st.waiting || null,
+      wait: st.wait_time || null
+    });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ status: 'error', error: err.message || 'poll failed' });
   }
 });
 
