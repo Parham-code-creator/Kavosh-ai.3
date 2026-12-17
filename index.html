@@ -533,7 +533,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-16-v23';
+window.kavoshBuild = '2026-12-17-v24';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -825,7 +825,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-16-v23</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-17-v24</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -1712,12 +1712,15 @@ window.handleSendAction = window.handleSendAction || function () {
                 window.__eitaaInited = true;
                 document.body.classList.add('eitaa-webapp');
 
-                // مخفی‌سازی فرم‌های ورود سنتی در ایتا
+                // فقط بعد از ورود موفق ایتا دکمه ورود سنتی را مخفی کن
                 try {
-                    var authBtn = document.getElementById('auth-btn');
-                    if (authBtn) authBtn.style.display = 'none';
-                    var authModal = document.getElementById('auth-modal');
-                    if (authModal) authModal.style.display = 'none';
+                    if (currentUser && currentUser.fromEitaa) {
+                        var authBtn = document.getElementById('auth-btn');
+                        if (authBtn) authBtn.style.display = 'none';
+                    } else {
+                        var authBtn2 = document.getElementById('auth-btn');
+                        if (authBtn2) authBtn2.style.display = '';
+                    }
                 } catch (e) {}
 
                 eitaaAuthDone = false;
@@ -2495,7 +2498,18 @@ window.handleSendAction = window.handleSendAction || function () {
             if (!prompt) return null;
             lastImageRequestTime = Date.now();
             window.__lastImageError = '';
-            const origin = (window.location && window.location.origin) ? window.location.origin : '';
+            // همیشه همان origin صفحه؛ اگر بدون www بود و 307 گرفت روی www دوباره تلاش کن
+            function apiBase() {
+                try {
+                    var o = window.location.origin || '';
+                    // یکدست‌سازی دامنه برای جلوگیری از 307 بین apex و www
+                    if (o.indexOf('://kavosh-ai-3.ir') >= 0 && o.indexOf('://www.') < 0) {
+                        return o.replace('://kavosh-ai-3.ir', '://www.kavosh-ai-3.ir');
+                    }
+                    return o;
+                } catch (e) { return ''; }
+            }
+            const origin = apiBase();
             const size = (typeof getImageSizePref === 'function') ? getImageSizePref() : 512;
 
             // کنترلر جدا تا با چت قاطی نشود
@@ -6813,6 +6827,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
 <script>
+
+        // اطمینان از نمایش دکمه ورود در مرورگر عادی
+        (function ensureAuthBtnVisible() {
+            try {
+                if (!(typeof isInsideEitaa === 'function' && isInsideEitaa() && currentUser && currentUser.fromEitaa)) {
+                    var b = document.getElementById('auth-btn');
+                    if (b) b.style.display = '';
+                }
+            } catch (e) {}
+        })();
+
 /* v21 minimal bind — only attaches listeners, never overwrites handlers */
 (function () {
   function bind() {
