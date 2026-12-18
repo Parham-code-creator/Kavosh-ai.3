@@ -24,6 +24,17 @@
     
     
     <style id="kavosh-critical">
+      #auth-modal[style*="display: none"],
+      #plans-modal[style*="display: none"],
+      #profile-modal[style*="display: none"],
+      #ticket-modal[style*="display: none"],
+      #admin-modal[style*="display: none"],
+      #confirm-modal[style*="display: none"],
+      #welcome-modal[style*="display: none"] {
+        pointer-events: none !important;
+        visibility: hidden !important;
+      }
+
       html, body { margin:0; padding:0; height:100%; font-family: Tahoma, "Vazirmatn", system-ui, sans-serif; }
       body { background:#020617; color:#e2e8f0; overflow:hidden; display:flex; }
       /* layout shells */
@@ -651,7 +662,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-18-v33';
+window.kavoshBuild = '2026-12-18-v34';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -668,98 +679,26 @@ try {
 } catch (e) {}
 </script>
 
+
 <script>
-/* Early handlers — کار می‌کنند حتی قبل از لود کامل اسکریپت اصلی */
-window.__kavoshReady = false;
-window.__kavoshPendingSend = null;
-
+/* v34 early — فقط openAuth؛ send را خراب نکن */
 window.openAuthModal = function () {
-  try {
-    var m = document.getElementById('auth-modal');
-    if (m) {
-      m.style.display = 'flex';
-      m.style.position = 'fixed';
-      m.style.inset = '0';
-      m.style.zIndex = '99999';
-      m.style.alignItems = 'center';
-      m.style.justifyContent = 'center';
-      return;
-    }
-  } catch (e) {}
-  alert('لطفاً چند ثانیه صبر کنید…');
+  var m = document.getElementById('auth-modal');
+  if (!m) return;
+  m.style.display = 'flex';
+  m.style.position = 'fixed';
+  m.style.inset = '0';
+  m.style.zIndex = '99999';
+  m.style.alignItems = 'center';
+  m.style.justifyContent = 'center';
+  m.style.background = 'rgba(0,0,0,0.6)';
 };
-
 window.closeAuthModal = function () {
-  try {
-    var m = document.getElementById('auth-modal');
-    if (m) m.style.display = 'none';
-  } catch (e) {}
+  var m = document.getElementById('auth-modal');
+  if (m) m.style.display = 'none';
 };
-
-window.handleSendAction = function () {
-  if (typeof window.__kavoshSendReal === 'function') {
-    return window.__kavoshSendReal.apply(this, arguments);
-  }
-  // اگر اسکریپت اصلی هنوز لود نشده
-  try {
-    var t = document.getElementById('kavosh-boot-toast');
-    if (!t) {
-      t = document.createElement('div');
-      t.id = 'kavosh-boot-toast';
-      t.textContent = 'در حال آماده‌سازی…';
-      t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#0ea5e9;color:#fff;padding:10px 16px;border-radius:12px;z-index:999999;font-size:13px;font-family:Tahoma,sans-serif;';
-      document.body.appendChild(t);
-    }
-  } catch (e) {}
-  var tries = 0;
-  var iv = setInterval(function () {
-    tries++;
-    if (typeof window.__kavoshSendReal === 'function') {
-      clearInterval(iv);
-      try { var x = document.getElementById('kavosh-boot-toast'); if (x) x.remove(); } catch (e) {}
-      window.__kavoshSendReal();
-    } else if (tries > 40) {
-      clearInterval(iv);
-      try { var x = document.getElementById('kavosh-boot-toast'); if (x) x.remove(); } catch (e) {}
-    }
-  }, 250);
-};
-
-window.__kavoshSubmitChat = function (e) {
-  try { if (e && e.preventDefault) e.preventDefault(); } catch (err) {}
-  try { window.handleSendAction(); } catch (err) { console.error(err); }
-  return false;
-};
-
-// وقتی DOM آماده شد دکمه‌ها را مستقیم وصل کن
-function __kavoshEarlyBind() {
-  var send = document.getElementById('send-btn');
-  if (send && !send.__early) {
-    send.__early = true;
-    send.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      window.handleSendAction();
-    });
-  }
-  var auth = document.getElementById('auth-btn');
-  if (auth && !auth.__early) {
-    auth.__early = true;
-    auth.addEventListener('click', function (e) {
-      e.preventDefault();
-      e.stopPropagation();
-      window.openAuthModal();
-    });
-  }
-}
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', __kavoshEarlyBind);
-} else {
-  __kavoshEarlyBind();
-}
-setTimeout(__kavoshEarlyBind, 0);
-setTimeout(__kavoshEarlyBind, 300);
 </script>
+
 
 
 <body class="bg-slate-950 text-slate-100 h-screen flex overflow-hidden relative">
@@ -1017,7 +956,7 @@ setTimeout(__kavoshEarlyBind, 300);
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-18-v33</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-18-v34</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -7024,105 +6963,71 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
 
 
+
+
+
 <script>
-/* v32 FINAL BIND — آخرین حرف را می‌زند */
+/* v34 CLEAN BIND */
 (function () {
-  function bindAll() {
+  function bind() {
     try {
-      if (typeof window.handleSendAction === 'function' && window.handleSendAction.toString().length > 200) {
+      if (typeof window.handleSendAction === 'function') {
         window.__kavoshSendReal = window.handleSendAction;
-            try { if (typeof sendMessage === 'function') window.sendMessage = sendMessage; } catch (e) {}
-            try { if (typeof generateImage === 'function') window.generateImage = generateImage; } catch (e) {}
-        window.__kavoshReady = true;
       }
       var send = document.getElementById('send-btn');
       if (send) {
-        send.onclick = function (e) {
-          if (e) { e.preventDefault(); e.stopPropagation(); }
-          try {
-            if (typeof window.__kavoshSendReal === 'function') window.__kavoshSendReal();
-            else if (typeof window.handleSendAction === 'function') window.handleSendAction();
-            else if (typeof window.sendMessage === 'function') window.sendMessage();
-            else alert('هنوز آماده نیست — ۲ ثانیه صبر کنید');
-          } catch (err) { console.error(err); alert('خطا: ' + err.message); }
+        send.onclick = function (ev) {
+          if (ev) { ev.preventDefault(); }
+          var fn = window.__kavoshSendReal || window.handleSendAction;
+          if (typeof fn === 'function') fn();
+          else alert('سیستم هنوز آماده نیست');
           return false;
         };
       }
       var auth = document.getElementById('auth-btn');
       if (auth) {
-        auth.onclick = function (e) {
-          if (e) { e.preventDefault(); e.stopPropagation(); }
-          try {
-            var m = document.getElementById('auth-modal');
-            if (m) {
-              m.style.display = 'flex';
-              m.style.position = 'fixed';
-              m.style.inset = '0';
-              m.style.zIndex = '99999';
-              m.style.alignItems = 'center';
-              m.style.justifyContent = 'center';
-              m.style.background = 'rgba(0,0,0,0.55)';
-            }
-            if (typeof window.openAuthModal === 'function') {
-              try { window.openAuthModal(); } catch (e2) {}
-            }
-          } catch (err) { console.error(err); }
+        auth.onclick = function (ev) {
+          if (ev) { ev.preventDefault(); }
+          if (typeof window.openAuthModal === 'function') window.openAuthModal();
           return false;
         };
       }
-      var input = document.getElementById('user-input');
-      if (input) {
-        input.onkeydown = function (e) {
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault();
-            if (typeof window.__kavoshSendReal === 'function') window.__kavoshSendReal();
-            else if (typeof window.handleSendAction === 'function') window.handleSendAction();
-          }
+      var lf = document.getElementById('login-form');
+      if (lf) {
+        lf.onsubmit = function (ev) {
+          if (ev) ev.preventDefault();
+          if (typeof window.handleLogin === 'function') window.handleLogin(ev || { preventDefault: function () {} });
+          return false;
         };
       }
-      
-  // bind login/register forms
-  try {
-    var lf = document.getElementById('login-form');
-    if (lf) {
-      lf.onsubmit = function(e) {
-        if (e) e.preventDefault();
-        if (typeof window.handleLogin === 'function') window.handleLogin(e || {preventDefault:function(){}});
-        return false;
-      };
+      var rf = document.getElementById('register-form');
+      if (rf) {
+        rf.onsubmit = function (ev) {
+          if (ev) ev.preventDefault();
+          if (typeof window.handleRegister === 'function') window.handleRegister(ev || { preventDefault: function () {} });
+          return false;
+        };
+      }
+      var loginBtn = document.getElementById('ui-login-submit');
+      if (loginBtn) {
+        loginBtn.type = 'submit';
+        loginBtn.onclick = null; // let form onsubmit handle it
+      }
+      console.log('v34 OK', {
+        send: typeof window.handleSendAction,
+        login: typeof window.handleLogin,
+        auth: typeof window.openAuthModal
+      });
+    } catch (e) {
+      console.error('v34 bind error', e);
     }
-    var rf = document.getElementById('register-form');
-    if (rf) {
-      rf.onsubmit = function(e) {
-        if (e) e.preventDefault();
-        if (typeof window.handleRegister === 'function') window.handleRegister(e || {preventDefault:function(){}});
-        return false;
-      };
-    }
-    var loginBtn = document.getElementById('ui-login-submit');
-    if (loginBtn) {
-      loginBtn.onclick = function(e) {
-        if (e) e.preventDefault();
-        if (typeof window.handleLogin === 'function') {
-          window.handleLogin({ preventDefault: function(){} });
-        }
-        return false;
-      };
-    }
-  } catch (e) { console.warn('form bind', e); }
-
-      console.log('v33 bind', typeof window.handleSendAction, typeof window.handleLogin, typeof window.openAuthModal);
-    } catch (e) { console.error('v32', e); }
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindAll);
-  else bindAll();
-  window.addEventListener('load', bindAll);
-  setTimeout(bindAll, 100);
-  setTimeout(bindAll, 500);
-  setTimeout(bindAll, 1500);
-  setTimeout(bindAll, 3000);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+  else bind();
+  window.addEventListener('load', bind);
+  setTimeout(bind, 200);
+  setTimeout(bind, 1000);
 })();
 </script>
-
 </body>
 </html>
