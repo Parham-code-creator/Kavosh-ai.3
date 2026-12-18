@@ -21,7 +21,38 @@
     <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" media="print" onload="this.media='all'" />
     <noscript><link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" /></noscript>
     <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com" defer></script>
+    
+    <style id="kavosh-critical">
+      /* اگر Tailwind دیر لود شد، حداقل صفحه نریزد */
+      html, body { margin: 0; padding: 0; height: 100%; font-family: Tahoma, "Vazirmatn", system-ui, sans-serif; }
+      body { background: #020617; color: #f1f5f9; overflow: hidden; }
+      #file-attach-input { position: absolute !important; width: 1px !important; height: 1px !important; opacity: 0 !important; pointer-events: none !important; }
+      #auth-modal, #plans-modal, #profile-modal, #ticket-modal, #admin-modal, #confirm-modal {
+        /* display controlled by JS */
+      }
+      #send-btn, #auth-btn, #mic-btn {
+        cursor: pointer;
+        position: relative;
+        z-index: 30;
+        pointer-events: auto !important;
+      }
+      .glass-strong, .input-glow {
+        background: rgba(15, 23, 42, 0.85);
+        border: 1px solid rgba(51, 65, 85, 0.5);
+        border-radius: 9999px;
+      }
+      #chat-input-area { position: relative; z-index: 20; }
+      #user-input {
+        background: transparent;
+        border: none;
+        outline: none;
+        color: #f1f5f9;
+        width: 100%;
+        font-size: 14px;
+      }
+    </style>
+
+    <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             theme: {
@@ -609,7 +640,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-18-v30';
+window.kavoshBuild = '2026-12-18-v31';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -655,43 +686,32 @@ window.closeAuthModal = function () {
 };
 
 window.handleSendAction = function () {
-  // اگر نسخه کامل لود شده
-  if (window.__kavoshReady && typeof window.__kavoshSendReal === 'function') {
-    return window.__kavoshSendReal();
+  if (typeof window.__kavoshSendReal === 'function') {
+    return window.__kavoshSendReal.apply(this, arguments);
   }
-  // اگر بعداً جایگزین شده (همان نام)
-  if (window.handleSendAction !== arguments.callee && false) {}
-  // صف انتظار کوتاه
-  var input = document.getElementById('user-input');
-  var text = input ? String(input.value || '').trim() : '';
-  window.__kavoshPendingSend = text;
+  // اگر اسکریپت اصلی هنوز لود نشده
   try {
-    var t = document.createElement('div');
-    t.id = 'kavosh-boot-toast';
-    t.textContent = 'در حال آماده‌سازی برنامه… یک لحظه';
-    t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#0ea5e9;color:#fff;padding:10px 16px;border-radius:12px;z-index:999999;font-size:13px;font-family:Tahoma,sans-serif';
-    var old = document.getElementById('kavosh-boot-toast');
-    if (old) old.remove();
-    document.body.appendChild(t);
-    setTimeout(function () { try { t.remove(); } catch (e) {} }, 3000);
+    var t = document.getElementById('kavosh-boot-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'kavosh-boot-toast';
+      t.textContent = 'در حال آماده‌سازی…';
+      t.style.cssText = 'position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#0ea5e9;color:#fff;padding:10px 16px;border-radius:12px;z-index:999999;font-size:13px;font-family:Tahoma,sans-serif;';
+      document.body.appendChild(t);
+    }
   } catch (e) {}
-  // هر ۰.۵ث چک کن تا آماده شود (حداکثر ۱۵ث)
   var tries = 0;
   var iv = setInterval(function () {
     tries++;
     if (typeof window.__kavoshSendReal === 'function') {
       clearInterval(iv);
-      window.__kavoshReady = true;
-      window.handleSendAction = window.__kavoshSendReal;
       try { var x = document.getElementById('kavosh-boot-toast'); if (x) x.remove(); } catch (e) {}
       window.__kavoshSendReal();
-      return;
-    }
-    if (tries > 30) {
+    } else if (tries > 40) {
       clearInterval(iv);
-      alert('بارگذاری کامل نشد. صفحه را یک‌بار رفرش کنید.');
+      try { var x = document.getElementById('kavosh-boot-toast'); if (x) x.remove(); } catch (e) {}
     }
-  }, 500);
+  }, 250);
 };
 
 window.__kavoshSubmitChat = function (e) {
@@ -963,7 +983,7 @@ setTimeout(__kavoshEarlyBind, 300);
                     <button type="button" onclick="document.getElementById('file-attach-input').click()" class="text-slate-400 hover:text-sky-300 w-10 h-10 rounded-full flex items-center justify-center transition shrink-0" title="افزودن فایل">
                         <i class="fa-solid fa-paperclip text-sm"></i>
                     </button>
-                    <input type="file" id="file-attach-input" class="hidden" multiple accept="image/*,.txt,.md,.json,.csv,.js,.ts,.py,.html,.css,.pdf" onchange="window.handleFileAttach&&window.handleFileAttach(event)" />
+                    <input type="file" id="file-attach-input" class="hidden" multiple accept="image/*,.txt,.md,.json,.csv,.js,.ts,.py,.html,.css,.pdf" onchange="window.handleFileAttach&&window.handleFileAttach(event)" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;" />
 
                     <textarea id="user-input" rows="1" placeholder="پیام خود را بنویسید یا بپرسید..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base p-3 focus:outline-none resize-none max-h-32 leading-relaxed" onkeydown="window.handleKeyPress&&window.handleKeyPress(event)"></textarea>
 
@@ -986,7 +1006,7 @@ setTimeout(__kavoshEarlyBind, 300);
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-18-v30</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-18-v31</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
