@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="fa" dir="rtl" id="html-root">
 <head>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <meta name="enamad" content="9035260" />
     <link rel="manifest" href="manifest.json">
     <meta charset="UTF-8">
@@ -3265,7 +3268,91 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 <div class="meta">${new Date().toLocaleString('fa-IR')}</div>
                 <pre>${safe}</pre>
                 <scr` + `ipt>window.onload=function(){window.print();}</scr` + `ipt>
-            </body></html>`);
+            
+<script>
+/* bind-touch-v1 — برای موبایل و ایتا */
+(function () {
+  function goSend(e) {
+    try { if (e) { e.preventDefault(); e.stopPropagation(); } } catch (err) {}
+    try {
+      if (typeof window.handleSendAction === 'function') window.handleSendAction();
+      else if (typeof handleSendAction === 'function') handleSendAction();
+    } catch (err) { console.error(err); }
+    return false;
+  }
+  function goAuth(e) {
+    try { if (e) { e.preventDefault(); e.stopPropagation(); } } catch (err) {}
+    try {
+      if (typeof window.openAuthModal === 'function') window.openAuthModal();
+      else if (typeof openAuthModal === 'function') openAuthModal();
+      else {
+        var m = document.getElementById('auth-modal');
+        if (m) m.style.display = 'flex';
+      }
+    } catch (err) { console.error(err); }
+    return false;
+  }
+  function wire() {
+    var send = document.getElementById('send-btn');
+    var auth = document.getElementById('auth-btn');
+    if (send) {
+      send.ontouchend = goSend;
+      send.onclick = goSend;
+    }
+    if (auth) {
+      auth.ontouchend = goAuth;
+      auth.onclick = goAuth;
+    }
+    var form = document.getElementById('login-form');
+    if (form) {
+      form.onsubmit = function (e) {
+        if (e) e.preventDefault();
+        try {
+          if (typeof window.handleLogin === 'function') window.handleLogin(e || { preventDefault: function () {} });
+          else if (typeof handleLogin === 'function') handleLogin(e || { preventDefault: function () {} });
+        } catch (err) { console.error(err); }
+        return false;
+      };
+    }
+    var reg = document.getElementById('register-form');
+    if (reg) {
+      reg.onsubmit = function (e) {
+        if (e) e.preventDefault();
+        try {
+          if (typeof window.handleRegister === 'function') window.handleRegister(e || { preventDefault: function () {} });
+          else if (typeof handleRegister === 'function') handleRegister(e || { preventDefault: function () {} });
+        } catch (err) { console.error(err); }
+        return false;
+      };
+    }
+    // نشان آماده بودن
+    try {
+      var el = document.getElementById('kavosh-build-label');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'kavosh-build-label';
+        el.style.cssText = 'text-align:center;font-size:10px;color:#64748b;padding:4px;';
+        var area = document.getElementById('chat-input-area') || document.body;
+        area.appendChild(el);
+      }
+      if (typeof window.handleSendAction === 'function') {
+        el.textContent = 'ready ✓';
+        el.style.color = '#34d399';
+      } else {
+        el.textContent = 'loading…';
+      }
+    } catch (err) {}
+    console.log('bind-touch-v1', typeof window.handleSendAction, typeof window.openAuthModal, typeof window.handleLogin);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
+  else wire();
+  window.addEventListener('load', wire);
+  setTimeout(wire, 300);
+  setTimeout(wire, 1500);
+})();
+</script>
+
+</body></html>`);
             w.document.close();
         }
 
