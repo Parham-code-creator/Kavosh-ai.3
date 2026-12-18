@@ -623,7 +623,7 @@
                     <i id="theme-icon" class="fa-solid fa-sun"></i>
                 </button>
                 <button onclick="openProfileModal()" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
-                <button onclick="openAuthModal()" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
+                <button onclick="window.openAuthModal&&window.openAuthModal()" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
                     <i class="fa-solid fa-user"></i> <span id="ui-auth-btn-text">ورود / ثبت‌نام</span>
                 </button>
                 <button onclick="clearChat()" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
@@ -732,7 +732,7 @@
                         <button id="mic-btn" onclick="toggleVoiceInput()" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
                             <i class="fa-solid fa-microphone text-sm" id="mic-icon"></i>
                         </button>
-                        <button onclick="handleSendAction()" id="send-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
+                        <button onclick="window.handleSendAction&&window.handleSendAction()" id="send-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
                             <i class="fa-solid fa-arrow-up text-sm"></i>
                         </button>
                         <button onclick="stopCurrentProcess()" id="stop-btn" style="display: none;" class="bg-gradient-to-r from-red-600 to-rose-600 hover:from-red-500 hover:to-rose-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-red-500/25" title="توقف">
@@ -1032,12 +1032,12 @@
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-md w-full p-7 shadow-2xl relative space-y-5 modal-enter">
             <div class="flex items-center justify-between">
                 <div class="flex gap-5 border-b border-slate-700/50 w-full pb-2.5">
-                    <button id="tab-login-btn" onclick="switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
-                    <button id="tab-register-btn" onclick="switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
+                    <button id="tab-login-btn" onclick="window.switchTab&&window.switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
+                    <button id="tab-register-btn" onclick="window.switchTab&&window.switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
                 </div>
                 <button onclick="closeAuthModal()" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
-            <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+            <form id="login-form" onsubmit="event.preventDefault();window.handleLogin&&window.handleLogin(event);return false;" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <input type="text" id="login-uid" required placeholder="شناسه حساب" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="off">
@@ -1059,7 +1059,7 @@
                     </div>
                 </div>
             </form>
-            <form id="register-form" onsubmit="handleRegister(event)" class="space-y-4" style="display: none;">
+            <form id="register-form" onsubmit="event.preventDefault();window.handleRegister&&window.handleRegister(event);return false;" class="space-y-4" style="display: none;">
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="space-y-1">
                     <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
@@ -3573,7 +3573,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">
                     <i class="fa-solid fa-lock text-3xl mb-3 text-slate-600"></i>
                     <div>برای دیدن کتابخانه وارد شوید</div>
-                    <button onclick="openAuthModal()" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ورود / ثبت‌نام</button>
+                    <button onclick="window.openAuthModal&&window.openAuthModal()" class="mt-4 px-4 py-2 rounded-xl bg-sky-600 text-white text-sm">ورود / ثبت‌نام</button>
                 </div>`;
                 return;
             }
@@ -3876,7 +3876,25 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function checkUserQuota(type = 'msg') {
-            if (!currentUser) return { allowed: false, message: currentLang === 'en' ? 'Please login first.' : 'ابتدا وارد حساب کاربری خود شوید.', isQuota: false };
+            // مهمان: چند پیام رایگان روزانه
+            if (!currentUser) {
+                try {
+                    const key = 'kavosh_guest_quota_' + new Date().toISOString().slice(0, 10);
+                    const raw = localStorage.getItem(key);
+                    const data = raw ? JSON.parse(raw) : { count: 0, imgCount: 0 };
+                    const maxMsg = 8;
+                    const maxImg = 2;
+                    if (type === 'msg' && data.count >= maxMsg) {
+                        return { allowed: false, isQuota: true, message: currentLang === 'en' ? 'Guest daily message limit reached. Please login.' : 'سقف پیام مهمان برای امروز پر شد. لطفاً وارد شوید.' };
+                    }
+                    if (type === 'img' && data.imgCount >= maxImg) {
+                        return { allowed: false, isQuota: true, message: currentLang === 'en' ? 'Guest daily image limit reached. Please login.' : 'سقف تصویر مهمان برای امروز پر شد. لطفاً وارد شوید.' };
+                    }
+                    return { allowed: true, guest: true };
+                } catch (e) {
+                    return { allowed: true, guest: true };
+                }
+            }
             if (currentUser.isAdmin || currentUser.isVice) return { allowed: true };
             const limits = getMaxQuotas();
             const { data } = getUserQuotaData();
@@ -3935,6 +3953,18 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function incrementQuota(type = 'msg') {
+            if (!currentUser) {
+                try {
+                    const key = 'kavosh_guest_quota_' + new Date().toISOString().slice(0, 10);
+                    const raw = localStorage.getItem(key);
+                    const data = raw ? JSON.parse(raw) : { count: 0, imgCount: 0 };
+                    if (type === 'img') data.imgCount = (data.imgCount || 0) + 1;
+                    else data.count = (data.count || 0) + 1;
+                    localStorage.setItem(key, JSON.stringify(data));
+                } catch (e) {}
+                return;
+            }
+
             if (!currentUser || currentUser.isAdmin || currentUser.isVice) return;
             const { data, quotaKey } = getUserQuotaData();
             if (type === 'msg') data.count++;
@@ -6389,6 +6419,22 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try { snapshotCurrentChat(); } catch (e) {}
         }
     });
-</script>
+
+        // —— دکمه‌ها: اتصال سراسری (حتماً روی window) ——
+        window.handleSendAction = handleSendAction;
+        window.openAuthModal = openAuthModal;
+        window.closeAuthModal = closeAuthModal;
+        window.handleLogin = handleLogin;
+        window.handleRegister = handleRegister;
+        window.sendMessage = sendMessage;
+        if (typeof generateImage === 'function') window.generateImage = generateImage;
+        if (typeof switchTab === 'function') window.switchTab = switchTab;
+        if (typeof newChat === 'function') window.newChat = newChat;
+        if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess;
+        if (typeof fillAndSend === 'function') window.fillAndSend = fillAndSend;
+        if (typeof toggleMode === 'function') window.toggleMode = toggleMode;
+        console.log('Kavosh buttons ready');
+
+    </script>
 </body>
 </html>
