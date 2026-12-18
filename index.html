@@ -1552,9 +1552,6 @@
                 }
 
                 document.body.classList.add('eitaa-webapp');
-                // هر بار ورود از ایتا: ورود یکپارچه از نو (حتی اگر قبلاً لاگین بوده)
-                eitaaAuthDone = false;
-                window.__eitaaAuthSession = Date.now();
                 try { if (typeof wa.ready === 'function') wa.ready(); } catch (e) {}
                 try { if (typeof wa.expand === 'function') wa.expand(); } catch (e) {}
                 try { if (wa.disableVerticalSwipes) wa.disableVerticalSwipes(); } catch (e) {}
@@ -1583,24 +1580,16 @@
         }
 
         let eitaaAuthDone = false;
-        let eitaaAuthInFlight = false;
         function authenticateWithEitaa(wa) {
-            // اگر همین لحظه در حال ورود هستیم، تکرار نکن؛ ولی اگر کاربر از قبل لاگین بوده باز هم از ایتا دوباره وارد شو
-            if (eitaaAuthInFlight) return;
+            if (eitaaAuthDone && currentUser && currentUser.fromEitaa) return;
             wa = wa || getEitaaWebApp();
             if (!wa) return;
-            if (!isInsideEitaa()) return;
 
-            eitaaAuthInFlight = true;
-
-            // فوری از کلاینت (حتی اگر قبلاً حساب دیگری در localStorage بوده)
-            tryEitaaClientFallback(wa, true);
+            // فوری از کلاینت
+            tryEitaaClientFallback(wa);
 
             const initData = wa.initData ? String(wa.initData) : '';
-            if (!initData) {
-                eitaaAuthInFlight = false;
-                return;
-            }
+            if (!initData) return;
 
             fetch('/api/eitaa-auth', {
                 method: 'POST',
@@ -1615,21 +1604,18 @@
                     loginFromEitaaUser(data.user);
                 } else {
                     console.warn('eitaa-auth soft fail', data);
-                    tryEitaaClientFallback(wa, true);
+                    tryEitaaClientFallback(wa);
                 }
             })
             .catch(function (err) {
                 console.warn('eitaa-auth network', err);
-                tryEitaaClientFallback(wa, true);
-            })
-            .finally(function () {
-                eitaaAuthInFlight = false;
+                tryEitaaClientFallback(wa);
             });
         }
 
-        function tryEitaaClientFallback(wa, force) {
+        function tryEitaaClientFallback(wa) {
             try {
-                if (!force && eitaaAuthDone && currentUser && currentUser.fromEitaa) return;
+                if (eitaaAuthDone && currentUser && currentUser.fromEitaa) return;
                 wa = wa || getEitaaWebApp();
                 if (!wa) return;
                 const unsafe = wa.initDataUnsafe || {};
@@ -1651,24 +1637,6 @@
             }
         }
 
-
-        
-        // هر بار برگشت/باز شدن برنامک در ایتا → ورود یکپارچه دوباره
-        window.addEventListener('pageshow', function () {
-            try {
-                if (!isInsideEitaa()) return;
-                eitaaAuthDone = false;
-                initEitaaWebApp();
-            } catch (e) {}
-        });
-        document.addEventListener('visibilitychange', function () {
-            try {
-                if (document.visibilityState !== 'visible') return;
-                if (!isInsideEitaa()) return;
-                eitaaAuthDone = false;
-                setTimeout(function () { initEitaaWebApp(); }, 200);
-            } catch (e) {}
-        });
 
         window.__kavoshEitaaBoot = true;
         if (document.readyState === 'loading') {

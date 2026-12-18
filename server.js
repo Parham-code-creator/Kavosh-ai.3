@@ -592,63 +592,29 @@ app.get('/api/payment/sep/status', (req, res) => {
 });
 
 app.post('/api/image', async (req, res) => {
+  // پاسخ سریع: یا تصویر آماده، یا jobId برای ادامه polling (جلوگیری از failed to fetch در Render)
+  const quickDeadline = Date.now() + 22000;
+  const timeout = (ms) => {
+    const left = Math.max(800, quickDeadline - Date.now());
+    const m = Math.min(ms, left);
+    return (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(m) : undefined;
+  };
+
   try {
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
+    cleanPrompt = cleanPrompt.replace(/^(بکش|بساز|draw|generate|create|یک\s+)/i, '').trim() || cleanPrompt;
+    const finalPrompt = `High quality detailed image: ${cleanPrompt}. Stay faithful to the subject. Respectful, family-friendly, aligned with Iranian cultural values. No vulgar or inappropriate content.`;
 
-    // حذف دستورات فارسی/انگلیسی ساخت تصویر
-    cleanPrompt = cleanPrompt
-      .replace(/^(لطفاً?\s*)?/i, '')
-      .replace(/^(یک\s+)?(عکس|تصویر|نقاشی|عکس\s+از|تصویر\s+از)\s*/i, '')
-      .replace(/^(بکش|بساز|بده|draw|generate|create|make|paint)\s*(me\s+)?(an?\s+)?(image\s+of\s+)?/i, '')
-      .replace(/\s*(بکش|بساز|برایم|please)\s*$/i, '')
-      .trim() || cleanPrompt;
-
-    // واژه‌های رایج فارسی → انگلیسی (مدل‌های رایگان با انگلیسی دقیق‌ترند)
-    const faMap = {
-      'گربه': 'cat', 'سگ': 'dog', 'اسب': 'horse', 'پرنده': 'bird', 'ماهی': 'fish',
-      'مبل': 'sofa', 'صندلی': 'chair', 'میز': 'table', 'اتاق': 'room', 'خانه': 'house',
-      'ماشین': 'car', 'خودرو': 'car', 'هواپیما': 'airplane', 'کشتی': 'ship',
-      'درخت': 'tree', 'گل': 'flower', 'کوه': 'mountain', 'دریا': 'sea', 'آسمان': 'sky',
-      'خورشید': 'sun', 'ماه': 'moon', 'ستاره': 'star', 'شب': 'night', 'روز': 'day',
-      'مرد': 'man', 'زن': 'woman', 'کودک': 'child', 'بچه': 'child',
-      'کتاب': 'book', 'کامپیوتر': 'computer', 'گوشی': 'phone',
-      'غذا': 'food', 'سیب': 'apple', 'نان': 'bread', 'چای': 'tea', 'قهوه': 'coffee',
-      'شهر': 'city', 'خیابان': 'street', 'پارک': 'park', 'جنگل': 'forest',
-      'روی': 'on', 'زیر': 'under', 'کنار': 'beside', 'با': 'with', 'بدون': 'without',
-      'بزرگ': 'large', 'کوچک': 'small', 'قرمز': 'red', 'آبی': 'blue', 'سبز': 'green',
-      'زرد': 'yellow', 'سیاه': 'black', 'سفید': 'white', 'نارنجی': 'orange',
-      'واقعی': 'photorealistic', 'کارتونی': 'cartoon', 'انیمه': 'anime'
-    };
-    let englishHint = cleanPrompt;
-    try {
-      // اگر حروف فارسی دارد، واژه‌های شناخته‌شده را ترجمه کن
-      if (/[\u0600-\u06FF]/.test(cleanPrompt)) {
-        let translated = cleanPrompt;
-        const keys = Object.keys(faMap).sort((a, b) => b.length - a.length);
-        for (const fa of keys) {
-          translated = translated.split(fa).join(faMap[fa]);
-        }
-        // حذف باقی‌مانده نویسه‌های فارسی اضافی که ترجمه نشدند (اختیاری: نگه دار)
-        englishHint = translated.replace(/[\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim() || cleanPrompt;
-      }
-    } catch (e) {
-      englishHint = cleanPrompt;
-    }
-
-    // پرامپت متمرکز روی موضوع — بدون اضافه کردن موضوع نامرتبط
-    const finalPrompt = [
-      englishHint,
-      'highly detailed',
-      'sharp focus',
-      'accurate depiction of the exact subject requested',
-      'do not change the subject',
-      'single clear scene'
-    ].join(', ');
-
-    let reqW = Math.min(Math.max(parseInt(req.body.width || 512, 10) || 512, 256), 768);
-    let reqH = Math.min(Math.max(parseInt(req.body.height || 512, 10) || 512, 256), 768);
+    let reqW = parseInt(req.body.width || 512, 10) || 512;
+    let reqH = parseInt(req.body.height || 512, 10) || 512;
+    reqW = Math.min(Math.max(reqW, 256), 1024);
+    reqH = Math.min(Math.max(reqH, 256), 1024);
+    const hordeW = Math.min(reqW, 512);
+    const hordeH = Math.min(reqH, 512);
+    const hfW = Math.min(reqW, 768);
+    const hfH = Math.min(reqH, 768);
 
     const errors = [];
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
@@ -659,10 +625,7 @@ app.post('/api/image', async (req, res) => {
       return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
     }
 
-    const withTimeout = (ms) =>
-      (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
-
-    // ===== 1) AI Horde اول (کلید شما فعال است) =====
+    // 1) AI Horde — submit و چند ثانیه صبر؛ اگر آماده نبود job برگردان
     if (hordeKey && hordeKey !== '0000000000') {
       try {
         const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
@@ -674,210 +637,165 @@ app.post('/api/image', async (req, res) => {
           },
           body: JSON.stringify({
             prompt: finalPrompt,
-            params: {
-              width: Math.min(reqW, 512),
-              height: Math.min(reqH, 512),
-              steps: 15,
-              cfg_scale: 7,
-              n: 1,
-              sampler_name: 'k_euler'
-            },
+            params: { width: hordeW, height: hordeH, steps: 20, cfg_scale: 7, n: 1, sampler_name: 'k_euler' },
             nsfw: false,
             censor_nsfw: true,
             models: ['stable_diffusion'],
             r2: true,
             slow_workers: true
           }),
-          signal: withTimeout(12000)
+          signal: timeout(12000)
         });
         const submitData = await submitRes.json().catch(() => ({}));
         if (submitRes.ok && submitData.id) {
-          // تا ~18ث صبر کن اگر زود آماده شد
-          for (let i = 0; i < 6; i++) {
-            await new Promise(r => setTimeout(r, 3000));
-            try {
-              const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + submitData.id, {
+          // چند چک کوتاه
+          for (let i = 0; i < 4 && Date.now() < quickDeadline - 1500; i++) {
+            await new Promise(r => setTimeout(r, 2000));
+            const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + submitData.id, {
+              headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+              signal: timeout(5000)
+            });
+            const stCheck = await stRes.json().catch(() => ({}));
+            if (stCheck.done === 1 || stCheck.done === true) {
+              const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + submitData.id, {
                 headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-                signal: withTimeout(8000)
+                signal: timeout(8000)
               });
-              const st = await stRes.json().catch(() => ({}));
-              if (st.done) {
-                const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + submitData.id, {
-                  headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-                  signal: withTimeout(10000)
-                });
-                const done = await st2.json().catch(() => ({}));
-                const imageUrl = done.generations && done.generations[0] && (done.generations[0].img || done.generations[0].url);
-                if (imageUrl) {
-                  return res.json({ url: imageUrl, provider: 'ai-horde' });
-                }
+              const final = await st2.json().catch(() => ({}));
+              const gen = (final.generations && final.generations[0]) || null;
+              if (gen && gen.img) {
+                const imageUrl = String(gen.img).startsWith('http') ? gen.img : ('data:image/webp;base64,' + gen.img);
+                return res.json({ url: imageUrl, provider: 'ai-horde', prompt: cleanPrompt });
               }
-            } catch (e) {
-              errors.push('horde-check: ' + (e.message || e));
+              break;
+            }
+            if (stCheck.faulted) {
+              errors.push('AIHorde faulted');
+              break;
             }
           }
-          // jobId = خود id هورد — بدون حافظه سرور (Render اینستنس عوض می‌کند)
-          return res.json({
-            status: 'pending',
-            jobId: 'horde_' + submitData.id,
-            provider: 'ai-horde',
-            message: 'در صف AI Horde — لطفاً ۱ تا ۳ دقیقه صبر کنید'
-          });
+          // هنوز آماده نیست → job برای polling کلاینت
+          if (!errors.includes('AIHorde faulted')) {
+            const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+            imageJobs.set(jobId, {
+              status: 'pending',
+              provider: 'horde',
+              hordeId: submitData.id,
+              prompt: cleanPrompt,
+              createdAt: Date.now()
+            });
+            // پاکسازی jobهای قدیمی
+            for (const [k, v] of imageJobs) {
+              if (Date.now() - (v.createdAt || 0) > 15 * 60 * 1000) imageJobs.delete(k);
+            }
+            return res.json({
+              status: 'pending',
+              jobId,
+              provider: 'ai-horde',
+              message: 'در صف AI Horde — لطفاً صبر کنید'
+            });
+          }
         } else {
-          errors.push('AIHorde submit: ' + JSON.stringify(submitData).slice(0, 200));
+          errors.push('AIHorde: ' + JSON.stringify(submitData).slice(0, 140));
         }
       } catch (e) {
         errors.push('AIHorde: ' + (e.message || e));
       }
     }
 
-    // ===== 2) Hugging Face =====
-    if (hfToken) {
-      const hfModels = [
-        'black-forest-labs/FLUX.1-schnell',
-        'stabilityai/stable-diffusion-xl-base-1.0'
-      ];
-      for (const model of hfModels) {
-        try {
-          const response = await fetch('https://api-inference.huggingface.co/models/' + model, {
-            method: 'POST',
-            headers: {
-              Authorization: 'Bearer ' + hfToken,
-              'Content-Type': 'application/json',
-              Accept: 'image/png'
-            },
-            signal: withTimeout(20000),
-            body: JSON.stringify({
-              inputs: finalPrompt,
-              parameters: { width: Math.min(reqW, 512), height: Math.min(reqH, 512) }
-            })
-          });
-          if (!response.ok) {
-            const errT = await response.text().catch(() => '');
-            errors.push('HF ' + model + ': ' + String(errT || response.status).slice(0, 140));
-            continue;
-          }
-          const ctype = response.headers.get('content-type') || '';
-          if (ctype.includes('application/json')) {
-            const j = await response.json().catch(() => ({}));
-            errors.push('HF ' + model + ': ' + JSON.stringify(j).slice(0, 140));
-            continue;
-          }
-          const buffer = Buffer.from(await response.arrayBuffer());
-          if (buffer.length < 500) {
-            errors.push('HF ' + model + ': empty');
-            continue;
-          }
-          const b64 = buffer.toString('base64');
-          const mime = ctype.includes('jpeg') ? 'image/jpeg' : 'image/png';
-          return res.json({ url: 'data:' + mime + ';base64,' + b64, provider: 'hf:' + model });
-        } catch (e) {
-          errors.push('HF ' + model + ': ' + (e.message || e));
-        }
-      }
-    }
-
-    // ===== 3) Gemini image (فقط مدل‌های معتبرتر) =====
-    if (geminiKey) {
-      const geminiModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp'];
-      for (const model of geminiModels) {
-        try {
-          const gRes = await fetch(
-            'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              signal: withTimeout(15000),
-              body: JSON.stringify({
-                contents: [{ role: 'user', parts: [{ text: 'Generate an image: ' + finalPrompt }] }],
-                generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
-              })
-            }
-          );
-          const gData = await gRes.json().catch(() => ({}));
-          if (!gRes.ok) {
-            errors.push('gemini:' + model + ': ' + String(gData.error?.message || gRes.status).slice(0, 160));
-            continue;
-          }
-          const parts = (gData.candidates && gData.candidates[0] && gData.candidates[0].content && gData.candidates[0].content.parts) || [];
-          for (const p of parts) {
-            const b64 = (p.inlineData && p.inlineData.data) || (p.inline_data && p.inline_data.data);
-            const mime = (p.inlineData && p.inlineData.mimeType) || (p.inline_data && p.inline_data.mime_type) || 'image/png';
-            if (b64) {
-              return res.json({ url: 'data:' + mime + ';base64,' + b64, provider: 'gemini:' + model });
+    // 2) HF سریع
+    if (hfToken && Date.now() < quickDeadline - 2000) {
+      try {
+        const response = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
+          method: 'POST',
+          headers: {
+            Authorization: 'Bearer ' + hfToken,
+            'Content-Type': 'application/json',
+            Accept: 'image/png'
+          },
+          body: JSON.stringify({ inputs: finalPrompt, parameters: { width: hfW, height: hfH, num_inference_steps: 4 } }),
+          signal: timeout(18000)
+        });
+        if (response.ok) {
+          const ct = (response.headers.get('content-type') || '').toLowerCase();
+          if (!ct.includes('application/json')) {
+            const buffer = Buffer.from(await response.arrayBuffer());
+            if (buffer.byteLength > 1500) {
+              return res.json({
+                url: 'data:image/png;base64,' + buffer.toString('base64'),
+                provider: 'hf',
+                prompt: cleanPrompt
+              });
             }
           }
-          errors.push('gemini:' + model + ': no image');
-        } catch (e) {
-          errors.push('gemini:' + model + ': ' + (e.message || e));
+        } else {
+          errors.push('HF: ' + response.status);
         }
+      } catch (e) {
+        errors.push('HF: ' + (e.message || e));
       }
     }
 
     return res.status(500).json({
-      error: 'ساخت تصویر ناموفق بود',
-      details: errors.slice(0, 8).join(' | ')
+      error: 'ساخت تصویر ناموفق: ' + (errors.join(' | ') || 'timeout'),
+      hint: 'AI Horde/HF در دسترس نبود. چند دقیقه بعد دوباره تلاش کنید.'
     });
   } catch (err) {
-    console.error('image api', err);
-    return res.status(500).json({ error: err.message || 'Image generation failed' });
+    return res.status(500).json({ error: err.message || 'server error' });
   }
 });
 
 app.get('/api/image/job/:id', async (req, res) => {
   try {
-    const id = String(req.params.id || '');
-    const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
-    const withTimeout = (ms) =>
-      (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
+    const job = imageJobs.get(req.params.id);
+    if (!job) return res.status(404).json({ error: 'job not found or expired' });
+    if (job.status === 'done' && job.url) return res.json({ status: 'done', url: job.url, provider: job.provider });
+    if (job.status === 'error') return res.json({ status: 'error', error: job.error || 'failed' });
 
-    // فرمت جدید: horde_<id>
-    let hordeId = null;
-    if (id.startsWith('horde_')) {
-      hordeId = id.slice(6);
-    } else if (global.__imageJobs && global.__imageJobs.has(id)) {
-      // سازگاری با jobهای قدیمی در حافظه
-      const job = global.__imageJobs.get(id);
-      if (job && job.hordeId) hordeId = job.hordeId;
-    }
-
-    if (!hordeId) {
-      return res.status(404).json({ status: 'error', error: 'job not found — دوباره ساخت تصویر را بزنید' });
-    }
-    if (!hordeKey || hordeKey === '0000000000') {
-      return res.status(500).json({ status: 'error', error: 'AI_HORDE_API_KEY missing' });
-    }
-
-    const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + encodeURIComponent(hordeId), {
-      headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-      signal: withTimeout(10000)
-    });
-    const st = await stRes.json().catch(() => ({}));
-
-    if (st.done) {
-      const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + encodeURIComponent(hordeId), {
-        headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-        signal: withTimeout(15000)
-      });
-      const done = await st2.json().catch(() => ({}));
-      const imageUrl = done.generations && done.generations[0] && (done.generations[0].img || done.generations[0].url);
-      if (imageUrl) {
-        return res.json({ status: 'done', url: imageUrl, provider: 'ai-horde' });
+    if (job.provider === 'horde' && job.hordeId) {
+      const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
+      if (!hordeKey) return res.json({ status: 'error', error: 'AI_HORDE_API_KEY missing' });
+      try {
+        const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + job.hordeId, {
+          headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(10000) : undefined
+        });
+        const stCheck = await stRes.json().catch(() => ({}));
+        if (stCheck.faulted) {
+          job.status = 'error';
+          job.error = 'AIHorde faulted';
+          return res.json({ status: 'error', error: job.error });
+        }
+        if (stCheck.done === 1 || stCheck.done === true) {
+          const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + job.hordeId, {
+            headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+            signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(12000) : undefined
+          });
+          const final = await st2.json().catch(() => ({}));
+          const gen = (final.generations && final.generations[0]) || null;
+          if (gen && gen.img) {
+            const imageUrl = String(gen.img).startsWith('http') ? gen.img : ('data:image/webp;base64,' + gen.img);
+            job.status = 'done';
+            job.url = imageUrl;
+            return res.json({ status: 'done', url: imageUrl, provider: 'ai-horde' });
+          }
+          job.status = 'error';
+          job.error = 'no image in horde result';
+          return res.json({ status: 'error', error: job.error });
+        }
+        // still waiting
+        return res.json({
+          status: 'pending',
+          queue: stCheck.queue_position || stCheck.waiting || null,
+          wait: stCheck.wait_time || null
+        });
+      } catch (e) {
+        return res.json({ status: 'pending', error: e.message });
       }
-      return res.json({ status: 'error', error: 'no image in horde result' });
     }
-
-    if (st.faulted) {
-      return res.json({ status: 'error', error: st.message || 'horde faulted' });
-    }
-
-    return res.json({
-      status: 'pending',
-      queue: st.queue_position || st.waiting || null,
-      wait: st.wait_time || null
-    });
+    return res.json({ status: 'pending' });
   } catch (err) {
-    return res.status(500).json({ status: 'error', error: err.message || 'poll failed' });
+    return res.status(500).json({ error: err.message });
   }
 });
 
