@@ -60,13 +60,10 @@
     </style>
 
 
-    <script src="https://cdn.tailwindcss.com" async></script>
+    <script src="https://cdn.tailwindcss.com"></script>
     <script>
-      // اگر Tailwind تا ۸ ثانیه نیامد، صفحه را «قابل استفاده» علامت بزن
-      setTimeout(function(){ document.documentElement.classList.add('tw-fallback'); }, 8000);
-    </script>
-    <script>
-        tailwind.config = {
+        try {
+        if (typeof tailwind !== 'undefined') { tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: {
@@ -118,7 +115,9 @@
                 }
             }
         };
-    </script>
+        }
+        } catch (e) { console.warn("tailwind config", e); }
+        </script>
     <!-- آیکون‌های FontAwesome (لود با تأخیر برای سرعت بیشتر) -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" media="print" onload="this.media='all'" />
     <noscript><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" /></noscript>
@@ -652,7 +651,7 @@
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-18-v32';
+window.kavoshBuild = '2026-12-18-v33';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -1018,7 +1017,7 @@ setTimeout(__kavoshEarlyBind, 300);
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-18-v32</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-18-v33</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -7081,7 +7080,38 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
           }
         };
       }
-      console.log('v32 bind', typeof window.handleSendAction, typeof window.openAuthModal, window.__kavoshReady);
+      
+  // bind login/register forms
+  try {
+    var lf = document.getElementById('login-form');
+    if (lf) {
+      lf.onsubmit = function(e) {
+        if (e) e.preventDefault();
+        if (typeof window.handleLogin === 'function') window.handleLogin(e || {preventDefault:function(){}});
+        return false;
+      };
+    }
+    var rf = document.getElementById('register-form');
+    if (rf) {
+      rf.onsubmit = function(e) {
+        if (e) e.preventDefault();
+        if (typeof window.handleRegister === 'function') window.handleRegister(e || {preventDefault:function(){}});
+        return false;
+      };
+    }
+    var loginBtn = document.getElementById('ui-login-submit');
+    if (loginBtn) {
+      loginBtn.onclick = function(e) {
+        if (e) e.preventDefault();
+        if (typeof window.handleLogin === 'function') {
+          window.handleLogin({ preventDefault: function(){} });
+        }
+        return false;
+      };
+    }
+  } catch (e) { console.warn('form bind', e); }
+
+      console.log('v33 bind', typeof window.handleSendAction, typeof window.handleLogin, typeof window.openAuthModal);
     } catch (e) { console.error('v32', e); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindAll);
