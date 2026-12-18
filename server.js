@@ -596,8 +596,56 @@ app.post('/api/image', async (req, res) => {
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
-    cleanPrompt = cleanPrompt.replace(/^(بکش|بساز|draw|generate|create|یک\s+|عکس\s+)/i, '').trim() || cleanPrompt;
-    const finalPrompt = `High quality detailed image: ${cleanPrompt}. Faithful to the subject. Family-friendly, respectful, Iranian cultural values. No vulgar content.`;
+
+    // حذف دستورات فارسی/انگلیسی ساخت تصویر
+    cleanPrompt = cleanPrompt
+      .replace(/^(لطفاً?\s*)?/i, '')
+      .replace(/^(یک\s+)?(عکس|تصویر|نقاشی|عکس\s+از|تصویر\s+از)\s*/i, '')
+      .replace(/^(بکش|بساز|بده|draw|generate|create|make|paint)\s*(me\s+)?(an?\s+)?(image\s+of\s+)?/i, '')
+      .replace(/\s*(بکش|بساز|برایم|please)\s*$/i, '')
+      .trim() || cleanPrompt;
+
+    // واژه‌های رایج فارسی → انگلیسی (مدل‌های رایگان با انگلیسی دقیق‌ترند)
+    const faMap = {
+      'گربه': 'cat', 'سگ': 'dog', 'اسب': 'horse', 'پرنده': 'bird', 'ماهی': 'fish',
+      'مبل': 'sofa', 'صندلی': 'chair', 'میز': 'table', 'اتاق': 'room', 'خانه': 'house',
+      'ماشین': 'car', 'خودرو': 'car', 'هواپیما': 'airplane', 'کشتی': 'ship',
+      'درخت': 'tree', 'گل': 'flower', 'کوه': 'mountain', 'دریا': 'sea', 'آسمان': 'sky',
+      'خورشید': 'sun', 'ماه': 'moon', 'ستاره': 'star', 'شب': 'night', 'روز': 'day',
+      'مرد': 'man', 'زن': 'woman', 'کودک': 'child', 'بچه': 'child',
+      'کتاب': 'book', 'کامپیوتر': 'computer', 'گوشی': 'phone',
+      'غذا': 'food', 'سیب': 'apple', 'نان': 'bread', 'چای': 'tea', 'قهوه': 'coffee',
+      'شهر': 'city', 'خیابان': 'street', 'پارک': 'park', 'جنگل': 'forest',
+      'روی': 'on', 'زیر': 'under', 'کنار': 'beside', 'با': 'with', 'بدون': 'without',
+      'بزرگ': 'large', 'کوچک': 'small', 'قرمز': 'red', 'آبی': 'blue', 'سبز': 'green',
+      'زرد': 'yellow', 'سیاه': 'black', 'سفید': 'white', 'نارنجی': 'orange',
+      'واقعی': 'photorealistic', 'کارتونی': 'cartoon', 'انیمه': 'anime'
+    };
+    let englishHint = cleanPrompt;
+    try {
+      // اگر حروف فارسی دارد، واژه‌های شناخته‌شده را ترجمه کن
+      if (/[\u0600-\u06FF]/.test(cleanPrompt)) {
+        let translated = cleanPrompt;
+        const keys = Object.keys(faMap).sort((a, b) => b.length - a.length);
+        for (const fa of keys) {
+          translated = translated.split(fa).join(faMap[fa]);
+        }
+        // حذف باقی‌مانده نویسه‌های فارسی اضافی که ترجمه نشدند (اختیاری: نگه دار)
+        englishHint = translated.replace(/[\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim() || cleanPrompt;
+      }
+    } catch (e) {
+      englishHint = cleanPrompt;
+    }
+
+    // پرامپت متمرکز روی موضوع — بدون اضافه کردن موضوع نامرتبط
+    const finalPrompt = [
+      englishHint,
+      'highly detailed',
+      'sharp focus',
+      'accurate depiction of the exact subject requested',
+      'do not change the subject',
+      'single clear scene'
+    ].join(', ');
 
     let reqW = Math.min(Math.max(parseInt(req.body.width || 512, 10) || 512, 256), 768);
     let reqH = Math.min(Math.max(parseInt(req.body.height || 512, 10) || 512, 256), 768);

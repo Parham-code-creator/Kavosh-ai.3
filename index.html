@@ -495,45 +495,121 @@
     
 
     
-        /* Day mode readability boost (Eitaa review) */
+        
+        /* Day mode high contrast v29 */
         body.day-mode {
             background: #f1f5f9 !important;
             color: #0f172a !important;
         }
-        body.day-mode .text-slate-400,
+        body.day-mode .glass,
+        body.day-mode .glass-strong {
+            background: rgba(255, 255, 255, 0.92) !important;
+            border-color: #cbd5e1 !important;
+            box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08) !important;
+        }
+        body.day-mode .glass-card,
+        body.day-mode .msg-ai {
+            background: #ffffff !important;
+            border: 1px solid #e2e8f0 !important;
+            color: #0f172a !important;
+        }
+        body.day-mode .msg-user {
+            color: #ffffff !important;
+        }
+        body.day-mode header,
+        body.day-mode aside {
+            background: rgba(255, 255, 255, 0.95) !important;
+            border-color: #e2e8f0 !important;
+        }
+        body.day-mode .text-slate-50,
+        body.day-mode .text-slate-100,
+        body.day-mode .text-slate-200 {
+            color: #0f172a !important;
+        }
+        body.day-mode .text-slate-300 {
+            color: #1e293b !important;
+        }
+        body.day-mode .text-slate-400 {
+            color: #334155 !important;
+        }
         body.day-mode .text-slate-500,
         body.day-mode .text-slate-600 {
             color: #475569 !important;
         }
-        body.day-mode .text-slate-300 {
+        body.day-mode .text-slate-700 {
             color: #334155 !important;
-        }
-        body.day-mode .msg-ai {
-            background: #ffffff !important;
-            color: #0f172a !important;
-            border: 1px solid #e2e8f0 !important;
-        }
-        body.day-mode header,
-        body.day-mode aside,
-        body.day-mode .glass,
-        body.day-mode .glass-strong {
-            background: rgba(255,255,255,0.92) !important;
-            border-color: #e2e8f0 !important;
         }
         body.day-mode #user-input {
             color: #0f172a !important;
         }
-        body.day-mode .bg-slate-800\/50,
-        body.day-mode .bg-slate-800\/60 {
-            background: #e2e8f0 !important;
+        body.day-mode #user-input::placeholder {
+            color: #64748b !important;
+        }
+        body.day-mode input,
+        body.day-mode textarea,
+        body.day-mode select {
+            color: #0f172a !important;
+            background: #ffffff !important;
+            border-color: #94a3b8 !important;
+        }
+        body.day-mode input::placeholder,
+        body.day-mode textarea::placeholder {
+            color: #64748b !important;
+        }
+        body.day-mode .bg-slate-900,
+        body.day-mode .bg-slate-950,
+        body.day-mode .bg-slate-950\/80,
+        body.day-mode .bg-slate-950\/60,
+        body.day-mode .bg-slate-900\/50,
+        body.day-mode .bg-slate-800\/60,
+        body.day-mode .bg-slate-800\/80,
+        body.day-mode .bg-slate-900\/60,
+        body.day-mode .bg-slate-900\/80 {
+            background-color: #e2e8f0 !important;
             color: #0f172a !important;
         }
+        body.day-mode .border-slate-700\/40,
+        body.day-mode .border-slate-700\/50,
+        body.day-mode .border-slate-700\/60,
+        body.day-mode .border-slate-800\/40 {
+            border-color: #cbd5e1 !important;
+        }
+        body.day-mode .orb {
+            opacity: 0.08 !important;
+        }
+        body.day-mode .gradient-text {
+            background: linear-gradient(90deg, #0284c7, #7c3aed);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        body.day-mode button.text-slate-400,
+        body.day-mode .text-sky-300 {
+            color: #0369a1 !important;
+        }
+        body.day-mode .text-amber-300,
+        body.day-mode .text-amber-200 {
+            color: #b45309 !important;
+        }
+        body.day-mode #chat-input-area {
+            background: linear-gradient(to top, #f1f5f9, rgba(241,245,249,0.9), transparent) !important;
+        }
+        body.day-mode .input-glow,
+        body.day-mode .input-glow:focus-within {
+            background: #ffffff !important;
+            border-color: #94a3b8 !important;
+            box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.2) !important;
+        }
+        body.day-mode #kavosh-build-label,
+        body.day-mode #ui-copyright {
+            color: #64748b !important;
+        }
 
-    </style>
+        </style>
 </head>
 
 <script>
-window.kavoshBuild = '2026-12-17-v28';
+window.kavoshBuild = '2026-12-18-v29';
 console.log('Kavosh build', window.kavoshBuild);
 try {
   // پاک‌سازی service workerهای قدیمی که ممکن است نسخه خراب را کش کرده باشند
@@ -825,7 +901,7 @@ window.handleSendAction = window.handleSendAction || function () {
                     <button onclick="window.fillAndSend&&window.fillAndSend('یک تصویر از غروب خورشید در کوهستان بساز')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">تولید تصویر غروب</button>
                     <button onclick="window.fillAndSend&&window.fillAndSend('به انگلیسی توضیح بده هوش مصنوعی چیست')" class="px-3 py-1.5 rounded-full bg-slate-800/50 hover:bg-slate-700/70 text-slate-400 hover:text-slate-200 transition border border-slate-700/40">توضیح به انگلیسی</button>
                 </div>
-                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-17-v28</div>
+                <div class="text-center text-[9px] text-slate-700 leading-none pt-0.5" id="kavosh-build-label">build 2026-12-18-v29</div>
                 <div class="text-center text-[10px] text-slate-600 leading-none pt-0.5" id="ui-copyright">
                     هرگونه کپی از این هوش مصنوعی پیگرد قانونی دارد
                 </div>
@@ -2483,8 +2559,15 @@ window.handleSendAction = window.handleSendAction || function () {
         }
 
         async function fetchGeneratedImageUrl(promptText) {
-            const prompt = String(promptText || '').trim().slice(0, 400);
+            let prompt = String(promptText || '').trim().slice(0, 400);
             if (!prompt) return null;
+            // پاکسازی دستور ساخت تصویر از متن کاربر
+            prompt = prompt
+                .replace(/^(لطفاً?\s*)?/i, '')
+                .replace(/^(یک\s+)?(عکس|تصویر|نقاشی|عکس\s+از|تصویر\s+از)\s*/i, '')
+                .replace(/^(بکش|بساز|بده|draw|generate|create|make)\s*/i, '')
+                .replace(/\s*(بکش|بساز|برایم)\s*$/i, '')
+                .trim() || String(promptText || '').trim().slice(0, 400);
             lastImageRequestTime = Date.now();
             window.__lastImageError = '';
             // همیشه همان origin صفحه؛ اگر بدون www بود و 307 گرفت روی www دوباره تلاش کن
