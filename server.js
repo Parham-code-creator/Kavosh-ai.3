@@ -293,7 +293,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.post('/api/groq', async (req, res) => {
+app.post('/api/groq', requireAuth, async (req, res) => {
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -485,7 +485,7 @@ function getPublicBaseUrl(req) {
   return `${proto}://${host}`;
 }
 
-app.post('/api/payment/sep/create', async (req, res) => {
+app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
   try {
     const terminalId = process.env.SEP_TERMINAL_ID || process.env.SEP_TERMINAL || '';
     if (!terminalId) {
@@ -643,7 +643,7 @@ app.get('/api/payment/sep/status', (req, res) => {
   });
 });
 
-app.post('/api/image', async (req, res) => {
+app.post('/api/image', requireAuth, async (req, res) => {
   try {
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
@@ -876,7 +876,7 @@ app.post('/api/image', async (req, res) => {
   }
 });
 
-app.get('/api/image/job/:id', async (req, res) => {
+app.get('/api/image/job/:id', requireAuth, async (req, res) => {
   try {
     const id = String(req.params.id || '');
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
@@ -934,7 +934,7 @@ app.get('/api/image/job/:id', async (req, res) => {
 });
 
 
-app.post('/api/eitaa', async (req, res) => {
+app.post('/api/eitaa', requireAuth, async (req, res) => {
   try {
     const { token, chatId, text } = req.body;
     if (!token || !chatId || !text) {
@@ -1262,7 +1262,7 @@ app.post('/api/activate-subscription', requireAdmin, (req, res) => {
   }
 });
 
-app.get('/api/user-plan', (req, res) => {
+app.get('/api/user-plan', requireSelfOrAdmin, (req, res) => {
   try {
     const username = String(req.query.username || '').trim();
     if (!username) return res.status(400).json({ error: 'username required' });
@@ -1691,7 +1691,7 @@ app.get('/api/news', async (req, res) => {
   }
 });
 
-app.post('/api/web-search', async (req, res) => {
+app.post('/api/web-search', requireAuth, async (req, res) => {
   try {
     const q = String((req.body && req.body.q) || req.query.q || '').trim().slice(0, 200);
     if (!q) return res.status(400).json({ ok: false, error: 'q required' });
@@ -1715,7 +1715,7 @@ app.post('/api/web-search', async (req, res) => {
   }
 });
 
-app.post('/api/files/create', (req, res) => {
+app.post('/api/files/create', requireAuth, (req, res) => {
   try {
     const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g, '_').slice(0, 80);
     const content = String((req.body && req.body.content) || '');
@@ -1830,9 +1830,9 @@ app.post('/api/classes', requireAuth, (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/classes/join', (req, res) => {
+app.post('/api/classes/join', requireAuth, (req, res) => {
   const id = String((req.body && req.body.id) || '');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const cls = v2db.classes.find(c => c.id === id);
   if (!cls) return res.status(404).json({ ok: false, error: 'class not found' });
   if (!cls.members.includes(user)) cls.members.push(user);
@@ -1872,14 +1872,14 @@ app.get('/api/class-package', (req, res) => {
   });
 });
 
-app.get('/api/grades', (req, res) => {
+app.get('/api/grades', requireSelfOrAdmin, (req, res) => {
   const user = String(req.query.user || '');
   const items = user ? v2db.grades.filter(g => g.user === user) : v2db.grades;
   res.json({ ok: true, items });
 });
 
 app.post('/api/grades', requireAuth, (req, res) => {
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const subject = String((req.body && req.body.subject) || 'عمومی').slice(0, 60);
   const score = Number((req.body && req.body.score) || 0);
   const item = { id: uid('gr'), user, subject, score, ts: Date.now() };
@@ -1898,7 +1898,7 @@ app.post('/api/contests', requireAdmin, (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/contests/join', (req, res) => {
+app.post('/api/contests/join', requireAuth, (req, res) => {
   const id = String((req.body && req.body.id) || '');
   const user = String((req.body && req.body.user) || 'guest');
   const c = v2db.contests.find(x => x.id === id);
@@ -1907,13 +1907,13 @@ app.post('/api/contests/join', (req, res) => {
   res.json({ ok: true, item: c });
 });
 
-app.get('/api/tickets', (req, res) => {
+app.get('/api/tickets', requireSelfOrAdmin, (req, res) => {
   const user = String(req.query.user || '');
   const items = user ? v2db.tickets.filter(t => t.user === user) : v2db.tickets;
   res.json({ ok: true, items });
 });
 
-app.post('/api/tickets', (req, res) => {
+app.post('/api/tickets', requireAuth, (req, res) => {
   const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 2000);
   if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
@@ -1956,13 +1956,13 @@ app.post('/api/bourse/grant', requireAdmin, (req, res) => {
 
 app.post('/api/bourse/teacher-grant', requireAdmin, (req, res) => {
   const amount = Number((req.body && req.body.amount) || 0);
-  const user = String((req.body && req.body.user) || 'student');
+  const user = String(req.auth.username || req.auth.sub);
   v2db.notifications.push({ user, text: 'کمک‌هزینه معلم: ' + amount, ts: Date.now() });
   v2db.bourse.cash += amount;
   res.json({ ok: true, cash: v2db.bourse.cash });
 });
 
-app.post('/api/bourse/transfer', (req, res) => {
+app.post('/api/bourse/transfer', requireAuth, (req, res) => {
   const symbol = String((req.body && req.body.symbol) || 'm1');
   const qty = Number((req.body && req.body.qty) || 0);
   const side = String((req.body && req.body.side) || 'buy');
@@ -1986,7 +1986,7 @@ app.get('/api/shop', (req, res) => {
   res.json({ ok: true, items: v2db.shop });
 });
 
-app.post('/api/shop/buy', (req, res) => {
+app.post('/api/shop/buy', requireAuth, (req, res) => {
   const id = String((req.body && req.body.id) || '');
   const user = String((req.body && req.body.user) || 'guest');
   const item = v2db.shop.find(s => s.id === id);
@@ -2003,7 +2003,7 @@ app.get('/api/notifications', (req, res) => {
   res.json({ ok: true, items: items.slice(-50) });
 });
 
-app.post('/api/notifications', (req, res) => {
+app.post('/api/notifications', requireAuth, (req, res) => {
   const user = String((req.body && req.body.user) || '');
   const text = String((req.body && req.body.text) || '').slice(0, 500);
   const item = { id: uid('nt'), user, text, ts: Date.now() };
@@ -2017,9 +2017,9 @@ app.get('/api/messages', (req, res) => {
   res.json({ ok: true, items });
 });
 
-app.post('/api/messages', (req, res) => {
+app.post('/api/messages', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'global');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 1000);
   if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
   const item = { id: uid('msg'), room, user, text, ts: Date.now() };
@@ -2027,7 +2027,7 @@ app.post('/api/messages', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/room/join', (req, res) => {
+app.post('/api/room/join', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'lobby');
   const user = String((req.body && req.body.user) || 'guest');
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
@@ -2035,7 +2035,7 @@ app.post('/api/room/join', (req, res) => {
   res.json({ ok: true, room, users: Object.keys(v2db.rooms[room].users) });
 });
 
-app.post('/api/room/heartbeat', (req, res) => {
+app.post('/api/room/heartbeat', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'lobby');
   const user = String((req.body && req.body.user) || 'guest');
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
@@ -2053,7 +2053,7 @@ app.get('/api/room/board', (req, res) => {
   res.json({ ok: true, board: r.board || '' });
 });
 
-app.post('/api/room/board', (req, res) => {
+app.post('/api/room/board', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'lobby');
   const board = String((req.body && req.body.board) || '').slice(0, 20000);
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
@@ -2067,7 +2067,7 @@ app.get('/api/room/chat', (req, res) => {
   res.json({ ok: true, items: (r.chat || []).slice(-100) });
 });
 
-app.post('/api/room/chat', (req, res) => {
+app.post('/api/room/chat', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'lobby');
   const user = String((req.body && req.body.user) || 'guest');
   const text = String((req.body && req.body.text) || '').slice(0, 1000);
@@ -2086,7 +2086,7 @@ app.get('/api/videos', (req, res) => {
   res.json({ ok: true, items: v2db.videos });
 });
 
-app.post('/api/videos', (req, res) => {
+app.post('/api/videos', requireAuth, (req, res) => {
   const title = String((req.body && req.body.title) || 'ویدیو').slice(0, 120);
   const url = String((req.body && req.body.url) || '').slice(0, 500);
   const item = { id: uid('vid'), title, url, ts: Date.now() };
@@ -2094,7 +2094,7 @@ app.post('/api/videos', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/videos/upload', (req, res) => {
+app.post('/api/videos/upload', requireAuth, (req, res) => {
   // آپلود باینری کامل نیاز به multer دارد؛ اینجا متادیتا
   const title = String((req.body && req.body.title) || 'آپلود').slice(0, 120);
   const item = { id: uid('vid'), title, url: '', status: 'pending-upload', ts: Date.now() };
@@ -2122,8 +2122,8 @@ app.get('/api/teacher-chat', (req, res) => {
   res.json({ ok: true, items: v2db.teacherChat.slice(-100) });
 });
 
-app.post('/api/teacher-chat', (req, res) => {
-  const user = String((req.body && req.body.user) || 'student');
+app.post('/api/teacher-chat', requireAuth, (req, res) => {
+  const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 2000);
   if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
   const item = { id: uid('tc'), user, text, reply: 'یادداشت شد. معلم به‌زودی بررسی می‌کند.', ts: Date.now() };
@@ -2147,7 +2147,7 @@ app.post('/api/ktba/repair', requireAdmin, (req, res) => {
   res.json({ ok: true, ...v2db.ktba });
 });
 
-app.post('/api/files/upload', (req, res) => {
+app.post('/api/files/upload', requireAuth, (req, res) => {
   const name = String((req.body && req.body.name) || 'upload.txt').slice(0, 80);
   const content = String((req.body && req.body.content) || '');
   const item = { id: uid('file'), name, size: Buffer.byteLength(content, 'utf8'), ts: Date.now() };
