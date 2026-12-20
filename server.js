@@ -306,12 +306,14 @@ app.post('/api/verify-otp', async (req, res) => {
 });
 
 const GEMINI_MODELS = [
+  'gemini-2.5-flash',
   'gemini-3.5-flash-lite',
   'gemini-flash-latest',
   'gemini-3.5-flash',
   'gemini-2.0-flash'
 ];
 const GEMINI_VISION_MODELS = [
+  'gemini-2.5-flash',
   'gemini-3.5-flash-lite',
   'gemini-flash-latest',
   'gemini-3.5-flash',
@@ -335,10 +337,45 @@ app.post('/api/groq', requireAuth, async (req, res) => {
       return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
     }
 
-    const messages = req.body.messages || [];
+    const messages = Array.isArray(req.body && req.body.messages) ? req.body.messages : [];
+    if (!messages.length || messages.length > 50) return res.status(400).json({ error: { message: 'messages must contain between 1 and 50 items' } });
+    const requestedModel = String((req.body && req.body.model) || 'auto').trim();
     const contents = [];
     let systemText = '';
     const bodyImages = Array.isArray(req.body.images) ? req.body.images : [];
+
+    // Route the explicitly selected Groq model to Groq instead of silently sending it to Gemini.
+    if (requestedModel === 'llama-3.3-70b-versatile') {
+      if (bodyImages.length || messages.some(m => Array.isArray(m.content) && m.content.some(p => p && (p.inline_data || p.inlineData || p.type === 'image_url')))) {
+        return res.status(400).json({ error: { message: 'مدل انتخاب‌شده Groq در این مسیر ورودی تصویر را پشتیبانی نمی‌کند؛ یک مدل Gemini انتخاب کنید.' } });
+      }
+      const groqKey = process.env.GROQ_API_KEY;
+      if (!groqKey) return res.status(503).json({ error: { message: 'GROQ_API_KEY روی سرور تنظیم نشده است.' } });
+      const groqMessages = messages.filter(m => m && ['system', 'user', 'assistant'].includes(m.role)).map(m => ({
+        role: m.role,
+        content: typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(p => typeof p === 'string' ? p : (p && (p.text || '')).toString()).join('\\n') : ''
+      }));
+      try {
+        const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + groqKey },
+          body: JSON.stringify({
+            model: requestedModel,
+            messages: groqMessages,
+            temperature: Math.max(0, Math.min(2, Number(req.body.temperature ?? 0.7))),
+            max_tokens: Math.max(1, Math.min(8192, Number(req.body.max_tokens || req.body.maxOutputTokens || 4096)))
+          }),
+          signal: AbortSignal.timeout(120000)
+        });
+        const groqData = await groqResponse.json().catch(() => ({}));
+        if (!groqResponse.ok) return res.status(groqResponse.status).json({ error: { message: groqData.error?.message || 'Groq request failed' } });
+        const answer = groqData.choices?.[0]?.message?.content || '';
+        if (!answer) return res.status(502).json({ error: { message: 'Groq returned an empty response' } });
+        return res.json({ choices: [{ message: { role: 'assistant', content: answer } }] });
+      } catch (groqError) {
+        return res.status(502).json({ error: { message: groqError.message || 'Groq connection failed' } });
+      }
+    }
 
     function partsFromMessage(m) {
       const parts = [];
@@ -420,7 +457,11 @@ app.post('/api/groq', requireAuth, async (req, res) => {
     const hasVision = bodyImages.length > 0 || contents.some(c =>
       (c.parts || []).some(p => p.inline_data || p.inlineData)
     );
-    const requested = (req.body.model || '').trim();
+    const requested = requestedModel;
+    const allowedGeminiModels = new Set([...GEMINI_MODELS, ...GEMINI_VISION_MODELS]);
+    if (requested && requested !== 'auto' && !allowedGeminiModels.has(requested)) {
+      return res.status(400).json({ error: { message: 'مدل انتخاب‌شده پشتیبانی نمی‌شود.' } });
+    }
     const modelsToTry = [];
     if (hasVision) {
       for (const m of GEMINI_VISION_MODELS) if (!modelsToTry.includes(m)) modelsToTry.push(m);
