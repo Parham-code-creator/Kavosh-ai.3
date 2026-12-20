@@ -48,12 +48,18 @@
           <label class="kn-field">دمای رنگ <input data-filter="sepia" type="range" min="0" max="100" value="0"></label>
           <label class="kn-field">سرعت پخش <select id="kn-speed"><option value=".5">۰٫۵×</option><option value="1" selected>۱×</option><option value="1.5">۱٫۵×</option><option value="2">۲×</option></select></label>
           <label class="kn-field">چرخش <select id="kn-rotate"><option value="0">۰°</option><option value="90">۹۰°</option><option value="180">۱۸۰°</option><option value="270">۲۷۰°</option></select></label>
+          <label class="kn-field">رنگ و ته‌رنگ <input data-filter="hue-rotate" type="range" min="-180" max="180" value="0"></label>
+          <label class="kn-field">برش کادر (%) <input id="kn-crop" type="range" min="0" max="30" value="0"></label>
+          <label class="kn-field">آینه‌ای‌کردن <select id="kn-mirror"><option value="none">خاموش</option><option value="horizontal">افقی</option><option value="vertical">عمودی</option><option value="both">هر دو</option></select></label>
+          <label class="kn-field">جهت پخش <select id="kn-direction"><option value="forward">عادی</option><option value="reverse">معکوس (بی‌صدا)</option></select></label>
+          <label class="kn-field">بلندی صدا <input id="kn-volume" type="range" min="0" max="100" value="100"></label>
+          <label class="kn-field">حالت رنگ <select id="kn-preset"><option value="custom">سفارشی</option><option value="cinema">سینمایی</option><option value="mono">سیاه‌وسفید</option><option value="nostalgia">نوستالژی</option><option value="vivid">پررنگ</option></select></label>
           <label class="kn-field">شروع برش (ثانیه)<input id="kn-start" type="number" min="0" step=".1" value="0"></label>
           <label class="kn-field">پایان برش (ثانیه)<input id="kn-end" type="number" min="0" step=".1" placeholder="انتهای ویدیو"></label>
           <label class="kn-field">متن روی ویدیو<input id="kn-overlay" maxlength="80" placeholder="متن یا واترمارک"></label>
           <label class="kn-field">صدا<select id="kn-audio"><option value="on">حفظ صدای ویدیو</option><option value="off">خروجی بی‌صدا</option></select></label>
         </div>
-        <div class="kn-row" style="margin-top:14px"><button id="kn-reset">بازنشانی تنظیمات</button><button class="primary" id="kn-export">پردازش و دانلود ویدیو</button><span id="kn-export-status" class="kn-muted" aria-live="polite">فایل فقط در مرورگر شما پردازش می‌شود.</span></div>
+        <div class="kn-row" style="margin-top:14px"><button id="kn-undo">واگرد</button><button id="kn-redo">ازنو</button><button id="kn-reset">بازنشانی تنظیمات</button><button class="primary" id="kn-export">پردازش و دانلود ویدیو</button><span id="kn-export-status" class="kn-muted" aria-live="polite">فایل فقط در مرورگر شما پردازش می‌شود.</span></div>
         <p class="kn-muted" style="margin-top:8px">پیش‌نمایش فیلترها و چرخش زنده است. خروجی از قابلیت ضبط تصویر مرورگر استفاده می‌کند؛ پشتیبانی فرمت به مرورگر بستگی دارد. برای فایل‌های بزرگ، دستگاه باید توان پردازش کافی داشته باشد.</p>
       </div></section>
     </div></section>`;
@@ -80,12 +86,17 @@
   addLauncher();
   document.addEventListener('DOMContentLoaded',addLauncher);
   const safeMath = expr => {
-    let x=String(expr).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/,/g,'.').replace(/[×x]/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/٪/g,'%');
-    if(!x.trim() || !/^[0-9+\-*/().%\s^]+$/.test(x)) throw Error('عبارت نامعتبر است.');
-    x=x.replace(/(\d+(?:\.\d+)?)%/g,'($1/100)').replace(/\^/g,'**');
-    const value=Function('"use strict";return ('+x+')')();
-    if(typeof value!=='number'||!Number.isFinite(value)) throw Error('نتیجه قابل محاسبه نیست.');
-    return value;
+    const s=String(expr).replace(/[۰-۹]/g,c=>'۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/,/g,'.').replace(/[×x]/g,'*').replace(/÷/g,'/').replace(/−/g,'-').replace(/٪/g,'%').replace(/\s+/g,'');
+    if(!s || !/^[0-9.+\-*/()%^]+$/.test(s)) throw Error('عبارت نامعتبر است.');
+    let i=0;
+    const atom=()=>{let v;if(s[i]==='+'){i++;return atom();}if(s[i]==='-'){i++;return -atom();}
+      if(s[i]==='('){i++;v=add();if(s[i++]!==')')throw Error('پرانتزها کامل نیستند.');}
+      else {const m=s.slice(i).match(/^(?:\d+(?:\.\d*)?|\.\d+)/);if(!m)throw Error('عدد نامعتبر است.');v=Number(m[0]);i+=m[0].length;}
+      if(s[i]==='%'){i++;v/=100;}return v;};
+    const power=()=>{let a=atom();if(s[i]==='^'){i++;a=Math.pow(a,power());}return a;};
+    const mul=()=>{let a=power();while(s[i]==='*'||s[i]==='/'){const op=s[i++],b=power();a=op==='*'?a*b:a/b;}return a;};
+    const add=()=>{let a=mul();while(s[i]==='+'||s[i]==='-'){const op=s[i++],b=mul();a=op==='+'?a+b:a-b;}return a;};
+    const value=add();if(i!==s.length||!Number.isFinite(value))throw Error('نتیجه قابل محاسبه نیست.');return value;
   };
   $('#kn-calc',root).onclick=()=>{try{$('#kn-result',root).textContent='نتیجه: '+new Intl.NumberFormat('fa-IR',{maximumFractionDigits:10}).format(safeMath($('#kn-expression',root).value));}catch(e){$('#kn-result',root).textContent=e.message;}};
   $('#kn-clear',root).onclick=()=>{$('#kn-expression',root).value='';$('#kn-result',root).textContent='';};
@@ -104,29 +115,46 @@
     try{const r=await fetch('/api/notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:localStorage.getItem('kavosh_user')||localStorage.getItem('username')||'',text})}); if(!r.ok)throw Error('HTTP '+r.status); input.value=''; await refreshNotices();}
     catch(e){alert('ثبت اعلان انجام نشد: '+e.message);}
   };
-  const video=$('#kn-video',root); let objectUrl=null, raf=0;
-  const filters=()=>['brightness','contrast','saturate','sepia'].map(k=>k+'('+($('[data-filter="'+k+'"]',root).value||0)+(k==='sepia'?'%':'%')+')').join(' ');
-  function syncPreview(){video.style.filter=filters();video.style.transform='rotate('+$('#kn-rotate',root).value+'deg)';}
-  root.querySelectorAll('[data-filter],#kn-rotate').forEach(x=>x.addEventListener('input',syncPreview));
+  const video=$('#kn-video',root); let objectUrl=null, raf=0, history=[], historyAt=-1, restoring=false;
+  const readSettings=()=>{const o={};root.querySelectorAll('[data-filter],#kn-rotate,#kn-crop,#kn-mirror,#kn-direction,#kn-speed,#kn-volume,#kn-preset,#kn-start,#kn-end,#kn-overlay,#kn-audio,#kn-quality').forEach(x=>o[x.id||x.dataset.filter]=x.value);return o;};
+  const applySettings=o=>{restoring=true;Object.keys(o).forEach(k=>{const x=root.querySelector('#'+CSS.escape(k))||root.querySelector('[data-filter="'+k+'"]');if(x)x.value=o[k];});restoring=false;syncPreview();};
+  const saveHistory=()=>{if(restoring)return;const snap=readSettings();history=history.slice(0,historyAt+1);history.push(snap);if(history.length>60)history.shift();historyAt=history.length-1;};
+  const filters=()=>['brightness','contrast','saturate','sepia','hue-rotate'].map(k=>{const x=$('[data-filter="'+k+'"]',root);return k+'('+x.value+(k==='hue-rotate'?'deg':'%')+')';}).join(' ');
+  function syncPreview(){video.style.filter=filters();video.style.transform='rotate('+$('#kn-rotate',root).value+'deg) scaleX('+(['horizontal','both'].includes($('#kn-mirror',root).value)?'-1':'1')+') scaleY('+(['vertical','both'].includes($('#kn-mirror',root).value)?'-1':'1')+')';video.style.clipPath='inset('+$('#kn-crop',root).value+'%)';}
+  root.querySelectorAll('[data-filter],#kn-rotate,#kn-crop,#kn-mirror,#kn-direction,#kn-speed,#kn-volume,#kn-preset,#kn-start,#kn-end,#kn-overlay,#kn-audio,#kn-quality').forEach(x=>{x.addEventListener('input',()=>{syncPreview();if(x.id==='kn-volume')video.volume=Number(x.value)/100;if(x.id==='kn-preset')applyPreset(x.value);saveHistory();});x.addEventListener('change',()=>{if(x.id==='kn-speed')video.playbackRate=Number(x.value);});});
+  function applyPreset(name){const presets={cinema:{brightness:95,contrast:120,saturate:85,sepia:8,'hue-rotate':-4},mono:{brightness:100,contrast:112,saturate:0,sepia:0,'hue-rotate':0},nostalgia:{brightness:105,contrast:92,saturate:78,sepia:35,'hue-rotate':-8},vivid:{brightness:105,contrast:115,saturate:155,sepia:0,'hue-rotate':0}};if(!presets[name])return;Object.keys(presets[name]).forEach(k=>$('[data-filter="'+k+'"]',root).value=presets[name][k]);syncPreview();}
   $('#kn-speed',root).onchange=e=>video.playbackRate=Number(e.target.value);
   $('#kn-video-file',root).onchange=e=>{
     const f=e.target.files&&e.target.files[0]; if(!f)return;
     if(objectUrl)URL.revokeObjectURL(objectUrl); objectUrl=URL.createObjectURL(f); video.src=objectUrl; video.load();
     $('#kn-end',root).value=''; $('#kn-start',root).value='0'; syncPreview();
   };
+  $('#kn-undo',root).onclick=()=>{if(historyAt>0)applySettings(history[--historyAt]);};
+  $('#kn-redo',root).onclick=()=>{if(historyAt<history.length-1)applySettings(history[++historyAt]);};
   $('#kn-reset',root).onclick=()=>{
-    root.querySelectorAll('[data-filter]').forEach(x=>x.value=100);
+    root.querySelectorAll('[data-filter]').forEach(x=>x.value=x.dataset.filter==='hue-rotate'?0:100);
     $('[data-filter="sepia"]',root).value=0; $('#kn-rotate',root).value='0'; $('#kn-speed',root).value='1'; $('#kn-overlay',root).value='';
-    $('#kn-start',root).value='0'; $('#kn-end',root).value=''; video.playbackRate=1; syncPreview();
+    $('#kn-start',root).value='0'; $('#kn-end',root).value=''; $('#kn-crop',root).value='0'; $('#kn-mirror',root).value='none'; $('#kn-direction',root).value='forward'; $('#kn-volume',root).value='100'; $('#kn-preset',root).value='custom'; video.playbackRate=1;video.volume=1;syncPreview();saveHistory();
   };
+  saveHistory();
+  function drawLoopOnce(canvas,ctx){
+    const rot=Number($('#kn-rotate',root).value), w=canvas.width,h=canvas.height;
+    ctx.save();ctx.clearRect(0,0,w,h);ctx.filter=filters();ctx.translate(w/2,h/2);ctx.rotate(rot*Math.PI/180);
+    const mirror=$('#kn-mirror',root).value;ctx.scale(['horizontal','both'].includes(mirror)?-1:1,['vertical','both'].includes(mirror)?-1:1);
+    const swap=rot%180!==0,dw=swap?h:w,dh=swap?w:h,scale=Math.min(w/dw,h/dh),crop=Math.max(0,Math.min(.3,Number($('#kn-crop',root).value)/100));
+    ctx.drawImage(video,video.videoWidth*crop,video.videoHeight*crop,video.videoWidth*(1-2*crop),video.videoHeight*(1-2*crop),-dw*scale/2,-dh*scale/2,dw*scale,dh*scale);
+    ctx.filter='none';const label=$('#kn-overlay',root).value.trim();if(label){ctx.direction='rtl';ctx.font='bold '+Math.max(18,Math.round(w/28))+'px sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.9)';ctx.shadowColor='#000';ctx.shadowBlur=5;ctx.fillText(label,w/2-24,h/2-24);}ctx.restore();
+  }
   function drawLoop(canvas,ctx){
     if(video.paused||video.ended)return;
     const rot=Number($('#kn-rotate',root).value), w=canvas.width,h=canvas.height;
     ctx.save();ctx.clearRect(0,0,w,h);ctx.filter=filters();
     ctx.translate(w/2,h/2);ctx.rotate(rot*Math.PI/180);
+    const mirror=$('#kn-mirror',root).value;ctx.scale(['horizontal','both'].includes(mirror)?-1:1,['vertical','both'].includes(mirror)?-1:1);
     const swap=rot%180!==0, dw=swap?h:w, dh=swap?w:h;
-    const scale=Math.min(w/dw,h/dh);
-    ctx.drawImage(video,-dw*scale/2,-dh*scale/2,dw*scale,dh*scale);
+    const scale=Math.min(w/dw,h/dh), crop=Math.max(0,Math.min(.3,Number($('#kn-crop',root).value)/100));
+    const sx=video.videoWidth*crop, sy=video.videoHeight*crop, sw=video.videoWidth*(1-2*crop), sh=video.videoHeight*(1-2*crop);
+    ctx.drawImage(video,sx,sy,sw,sh,-dw*scale/2,-dh*scale/2,dw*scale,dh*scale);
     ctx.filter='none';const label=$('#kn-overlay',root).value.trim();
     if(label){ctx.direction='rtl';ctx.font='bold '+Math.max(18,Math.round(w/28))+'px sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.9)';ctx.shadowColor='#000';ctx.shadowBlur=5;ctx.fillText(label,w/2-24,h/2-24);}
     ctx.restore();raf=requestAnimationFrame(()=>drawLoop(canvas,ctx));
@@ -157,13 +185,20 @@
       status.textContent='خروجی آماده شد و دانلود آغاز شد.';
     };
     status.textContent='در حال پردازش… تا پایان پخش صبر کنید.';
-    const wasMuted=video.muted;video.muted=$('#kn-audio',root).value==='off';video.currentTime=start;video.playbackRate=Number($('#kn-speed',root).value)||1;
-    await new Promise(resolve=>{if(Math.abs(video.currentTime-start)<.05)resolve();else video.addEventListener('seeked',resolve,{once:true});});
-    recorder.start(250);video.play().catch(()=>{recorder.stop();});
-    drawLoop(canvas,ctx);
-    const finish=()=>{if(recorder.state!=='inactive')recorder.stop();video.pause();video.muted=wasMuted;};
-    const check=()=>{if(video.currentTime>=end||video.ended)finish();else if(recorder.state!=='inactive')requestAnimationFrame(check);};
-    requestAnimationFrame(check);
+    const wasMuted=video.muted, wasVolume=video.volume, reverse=$('#kn-direction',root).value==='reverse', speed=Number($('#kn-speed',root).value)||1;
+    video.muted=reverse||$('#kn-audio',root).value==='off';video.volume=Number($('#kn-volume',root).value)/100;video.playbackRate=speed;
+    const seek=t=>new Promise((resolve,reject)=>{const done=()=>resolve();video.addEventListener('seeked',done,{once:true});video.currentTime=t;setTimeout(()=>{video.removeEventListener('seeked',done);resolve();},1500);});
+    const finish=()=>{if(recorder.state!=='inactive')recorder.stop();video.pause();video.muted=wasMuted;video.volume=wasVolume;};
+    if(reverse){
+      await seek(end);recorder.start(250);status.textContent='در حال ساخت نسخه معکوس؛ این حالت ممکن است زمان‌بر باشد…';
+      const fps=24, total=Math.ceil((end-start)*fps/speed);let frame=0;
+      const renderNext=async()=>{if(frame>=total||recorder.state==='inactive'){finish();return;}const t=Math.max(start,end-frame/fps*speed);await seek(t);drawLoopOnce(canvas,ctx);frame++;status.textContent='پردازش معکوس: '+Math.round(frame/total*100)+'٪';setTimeout(renderNext,1000/fps);};
+      renderNext();
+    }else{
+      await seek(start);recorder.start(250);video.play().catch(()=>finish());drawLoop(canvas,ctx);
+      const check=()=>{if(video.currentTime>=end||video.ended)finish();else if(recorder.state!=='inactive')requestAnimationFrame(check);};
+      requestAnimationFrame(check);
+    }
   };
   window.openKavoshNewTools=open;
 })();
