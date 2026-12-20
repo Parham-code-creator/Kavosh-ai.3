@@ -6482,5 +6482,308 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 })();
 </script>
 
+
+
+<!-- ابزارهای کامل هم‌سطح کاوش۲ -->
+<div id="v2-tools-modal" class="fixed inset-0 z-[120] hidden items-center justify-center bg-black/70 p-3" style="display:none">
+  <div class="w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-2xl bg-slate-900 border border-slate-700 text-slate-100 flex flex-col">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-700">
+      <h3 class="font-bold text-sm">همه قابلیت‌ها</h3>
+      <button type="button" onclick="closeV2Tools()" class="text-slate-400 hover:text-white text-lg">✕</button>
+    </div>
+    <div class="flex gap-1 overflow-x-auto px-2 py-2 border-b border-slate-800 text-[11px]" id="v2-tabs">
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-sky-700" data-tab="search">جستجو</button>
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-slate-800" data-tab="news">اخبار</button>
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-slate-800" data-tab="know">دانش</button>
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-slate-800" data-tab="class">کلاس</button>
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-slate-800" data-tab="bourse">بورس</button>
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-slate-800" data-tab="room">اتاق</button>
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-slate-800" data-tab="shop">فروشگاه</button>
+      <button type="button" class="v2tab px-2 py-1 rounded-lg bg-slate-800" data-tab="more">بیشتر</button>
+    </div>
+    <div class="p-3 overflow-y-auto text-xs space-y-3" style="max-height:70vh">
+      <div class="v2panel" data-panel="search">
+        <div class="flex gap-2">
+          <input id="v2-search-q" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="جستجوی وب" />
+          <button type="button" onclick="v2WebSearch()" class="px-3 py-2 rounded-lg bg-sky-600">برو</button>
+        </div>
+        <div id="v2-search-out" class="mt-2 space-y-1"></div>
+      </div>
+      <div class="v2panel hidden" data-panel="news">
+        <button type="button" onclick="v2LoadNews()" class="px-3 py-2 rounded-lg bg-violet-600">بارگذاری اخبار</button>
+        <div id="v2-news-out" class="mt-2 space-y-1"></div>
+      </div>
+      <div class="v2panel hidden" data-panel="know">
+        <input id="v2-know-title" class="w-full mb-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="عنوان" />
+        <textarea id="v2-know-text" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" rows="3" placeholder="متن دانش"></textarea>
+        <div class="flex gap-2 mt-1">
+          <button type="button" onclick="v2KnowIngest()" class="px-3 py-2 rounded-lg bg-emerald-600">ذخیره</button>
+          <button type="button" onclick="v2KnowSearch()" class="px-3 py-2 rounded-lg bg-slate-700">جستجو</button>
+        </div>
+        <div id="v2-know-out" class="mt-2 space-y-1"></div>
+      </div>
+      <div class="v2panel hidden" data-panel="class">
+        <div class="flex gap-2">
+          <input id="v2-class-name" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="نام کلاس" />
+          <button type="button" onclick="v2CreateClass()" class="px-3 py-2 rounded-lg bg-emerald-600">ساخت</button>
+        </div>
+        <button type="button" onclick="v2ListClasses()" class="mt-2 px-3 py-2 rounded-lg bg-slate-700">لیست کلاس‌ها</button>
+        <div id="v2-class-out" class="mt-2 space-y-1"></div>
+        <div class="mt-3 flex gap-2">
+          <input id="v2-grade-subject" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="درس" />
+          <input id="v2-grade-score" type="number" class="w-20 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="نمره" />
+          <button type="button" onclick="v2AddGrade()" class="px-3 py-2 rounded-lg bg-amber-600">ثبت نمره</button>
+        </div>
+        <div id="v2-grade-out" class="mt-2"></div>
+      </div>
+      <div class="v2panel hidden" data-panel="bourse">
+        <button type="button" onclick="v2Bourse()" class="px-3 py-2 rounded-lg bg-amber-600">وضعیت بورس</button>
+        <div class="flex gap-2 mt-2">
+          <input id="v2-buy-qty" type="number" value="1" class="w-20 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" />
+          <button type="button" onclick="v2BourseTrade('buy')" class="px-3 py-2 rounded-lg bg-emerald-600">خرید</button>
+          <button type="button" onclick="v2BourseTrade('sell')" class="px-3 py-2 rounded-lg bg-rose-600">فروش</button>
+        </div>
+        <div id="v2-bourse-out" class="mt-2 space-y-1"></div>
+      </div>
+      <div class="v2panel hidden" data-panel="room">
+        <div class="flex gap-2">
+          <input id="v2-room-name" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" value="lobby" />
+          <button type="button" onclick="v2RoomJoin()" class="px-3 py-2 rounded-lg bg-sky-600">ورود اتاق</button>
+        </div>
+        <textarea id="v2-room-board" class="w-full mt-2 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" rows="3" placeholder="تخته اتاق"></textarea>
+        <button type="button" onclick="v2RoomSaveBoard()" class="mt-1 px-3 py-2 rounded-lg bg-slate-700">ذخیره تخته</button>
+        <div class="flex gap-2 mt-2">
+          <input id="v2-room-chat" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="پیام اتاق" />
+          <button type="button" onclick="v2RoomChat()" class="px-3 py-2 rounded-lg bg-violet-600">ارسال</button>
+        </div>
+        <div id="v2-room-out" class="mt-2 space-y-1"></div>
+      </div>
+      <div class="v2panel hidden" data-panel="shop">
+        <button type="button" onclick="v2Shop()" class="px-3 py-2 rounded-lg bg-fuchsia-600">اقلام فروشگاه</button>
+        <div id="v2-shop-out" class="mt-2 space-y-1"></div>
+      </div>
+      <div class="v2panel hidden" data-panel="more">
+        <div class="grid grid-cols-2 gap-2">
+          <button type="button" onclick="v2LoadModels()" class="px-3 py-2 rounded-lg bg-slate-700">مدل‌ها</button>
+          <button type="button" onclick="v2Contests()" class="px-3 py-2 rounded-lg bg-slate-700">مسابقه‌ها</button>
+          <button type="button" onclick="v2TeacherChat()" class="px-3 py-2 rounded-lg bg-slate-700">چت معلم</button>
+          <button type="button" onclick="v2Videos()" class="px-3 py-2 rounded-lg bg-slate-700">ویدیوها</button>
+          <button type="button" onclick="v2Ktba()" class="px-3 py-2 rounded-lg bg-slate-700">وضعیت KTBA</button>
+          <button type="button" onclick="v2AdminSummary()" class="px-3 py-2 rounded-lg bg-slate-700">خلاصه ادمین</button>
+        </div>
+        <div id="v2-more-out" class="mt-2 space-y-1"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+function openV2Tools(){
+  var m=document.getElementById('v2-tools-modal');
+  if(!m) return;
+  m.style.display='flex';
+  m.classList.remove('hidden');
+}
+function closeV2Tools(){
+  var m=document.getElementById('v2-tools-modal');
+  if(!m) return;
+  m.style.display='none';
+  m.classList.add('hidden');
+}
+window.openV2Tools=openV2Tools;
+window.closeV2Tools=closeV2Tools;
+(function(){
+  document.querySelectorAll('.v2tab').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.v2tab').forEach(function(b){ b.className='v2tab px-2 py-1 rounded-lg bg-slate-800'; });
+      btn.className='v2tab px-2 py-1 rounded-lg bg-sky-700';
+      var tab=btn.getAttribute('data-tab');
+      document.querySelectorAll('.v2panel').forEach(function(p){
+        if(p.getAttribute('data-panel')===tab) p.classList.remove('hidden');
+        else p.classList.add('hidden');
+      });
+    });
+  });
+})();
+function v2User(){
+  try{
+    var u=JSON.parse(localStorage.getItem('kavosh_user')||localStorage.getItem('currentUser')||'null');
+    return (u && (u.username||u.id)) || 'guest';
+  }catch(e){ return 'guest'; }
+}
+async function v2WebSearch(){
+  var q=(document.getElementById('v2-search-q')||{}).value||'';
+  var out=document.getElementById('v2-search-out');
+  if(out) out.innerHTML='...';
+  try{
+    var r=await fetch('/api/web-search',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({q:q})});
+    var d=await r.json();
+    out.innerHTML=(d.results||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80"><b>'+String(x.title||'').replace(/</g,'&lt;')+'</b><div>'+String(x.snippet||'').replace(/</g,'&lt;').slice(0,200)+'</div></div>';}).join('')||'خالی';
+  }catch(e){ if(out) out.textContent='خطا'; }
+}
+async function v2LoadNews(){
+  var out=document.getElementById('v2-news-out');
+  try{
+    var d=await (await fetch('/api/news')).json();
+    out.innerHTML=(d.items||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80">'+String(x.title||'').replace(/</g,'&lt;')+'</div>';}).join('')||'خالی';
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2KnowIngest(){
+  var title=(document.getElementById('v2-know-title')||{}).value||'';
+  var text=(document.getElementById('v2-know-text')||{}).value||'';
+  var out=document.getElementById('v2-know-out');
+  try{
+    var d=await (await fetch('/api/knowledge/ingest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title,text:text,user:v2User()})})).json();
+    out.textContent=d.ok?('ذخیره: '+d.id):(d.error||'خطا');
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2KnowSearch(){
+  var q=(document.getElementById('v2-know-title')||{}).value||'';
+  var out=document.getElementById('v2-know-out');
+  try{
+    var d=await (await fetch('/api/knowledge/search?q='+encodeURIComponent(q)+'&user='+encodeURIComponent(v2User()))).json();
+    out.innerHTML=(d.items||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80"><b>'+String(x.title||'').replace(/</g,'&lt;')+'</b><div>'+String(x.snippet||'').replace(/</g,'&lt;')+'</div></div>';}).join('')||'چیزی نیست';
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2CreateClass(){
+  var name=(document.getElementById('v2-class-name')||{}).value||'کلاس';
+  var out=document.getElementById('v2-class-out');
+  try{
+    var d=await (await fetch('/api/classes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:name,teacher:v2User()})})).json();
+    out.textContent=d.ok?('ساخته شد: '+d.item.id):'خطا';
+    v2ListClasses();
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2ListClasses(){
+  var out=document.getElementById('v2-class-out');
+  try{
+    var d=await (await fetch('/api/classes')).json();
+    out.innerHTML=(d.items||[]).map(function(c){
+      return '<div class="p-2 rounded bg-slate-800/80 flex justify-between gap-2"><span>'+String(c.name).replace(/</g,'&lt;')+' ('+((c.members||[]).length)+')</span><button type="button" class="text-sky-400" onclick="v2JoinClass(\''+c.id+'\')">عضویت</button></div>';
+    }).join('')||'کلاسی نیست';
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2JoinClass(id){
+  await fetch('/api/classes/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,user:v2User()})});
+  v2ListClasses();
+}
+async function v2AddGrade(){
+  var subject=(document.getElementById('v2-grade-subject')||{}).value||'عمومی';
+  var score=Number((document.getElementById('v2-grade-score')||{}).value||0);
+  var out=document.getElementById('v2-grade-out');
+  try{
+    var d=await (await fetch('/api/grades',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:v2User(),subject:subject,score:score})})).json();
+    out.textContent=d.ok?('نمره ثبت شد'):'خطا';
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2Bourse(){
+  var out=document.getElementById('v2-bourse-out');
+  try{
+    var d=await (await fetch('/api/bourse')).json();
+    out.innerHTML='<div>نقد: '+(d.cash||0)+'</div><div>سهام: '+JSON.stringify(d.holdings||{})+'</div><div>بازار: '+(d.market||[]).map(function(m){return m.name+'='+m.price;}).join('، ')+'</div>';
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2BourseTrade(side){
+  var qty=Number((document.getElementById('v2-buy-qty')||{}).value||1);
+  var out=document.getElementById('v2-bourse-out');
+  try{
+    var d=await (await fetch('/api/bourse/transfer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({side:side,qty:qty,symbol:'m1'})})).json();
+    out.textContent=d.ok?('انجام شد. نقد: '+d.cash):(d.error||'خطا');
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2RoomJoin(){
+  var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
+  var out=document.getElementById('v2-room-out');
+  try{
+    var d=await (await fetch('/api/room/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,user:v2User()})})).json();
+    var board=await (await fetch('/api/room/board?room='+encodeURIComponent(room))).json();
+    if(document.getElementById('v2-room-board')) document.getElementById('v2-room-board').value=board.board||'';
+    out.textContent='کاربران: '+(d.users||[]).join('، ');
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2RoomSaveBoard(){
+  var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
+  var board=(document.getElementById('v2-room-board')||{}).value||'';
+  await fetch('/api/room/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,board:board})});
+  var out=document.getElementById('v2-room-out');
+  if(out) out.textContent='تخته ذخیره شد';
+}
+async function v2RoomChat(){
+  var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
+  var text=(document.getElementById('v2-room-chat')||{}).value||'';
+  await fetch('/api/room/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,user:v2User(),text:text})});
+  var d=await (await fetch('/api/room/chat?room='+encodeURIComponent(room))).json();
+  var out=document.getElementById('v2-room-out');
+  out.innerHTML=(d.items||[]).map(function(m){return '<div class="p-1 rounded bg-slate-800/80"><b>'+String(m.user).replace(/</g,'&lt;')+':</b> '+String(m.text).replace(/</g,'&lt;')+'</div>';}).join('');
+}
+async function v2Shop(){
+  var out=document.getElementById('v2-shop-out');
+  try{
+    var d=await (await fetch('/api/shop')).json();
+    out.innerHTML=(d.items||[]).map(function(s){
+      return '<div class="p-2 rounded bg-slate-800/80 flex justify-between"><span>'+String(s.name).replace(/</g,'&lt;')+' — '+s.price+'</span><button type="button" class="text-emerald-400" onclick="v2Buy(\''+s.id+'\')">خرید</button></div>';
+    }).join('')||'خالی';
+  }catch(e){ out.textContent='خطا'; }
+}
+async function v2Buy(id){
+  var d=await (await fetch('/api/shop/buy',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,user:v2User()})})).json();
+  var out=document.getElementById('v2-shop-out');
+  out.textContent=d.ok?('خرید شد. نقد: '+d.cash):(d.error||'خطا');
+}
+async function v2LoadModels(){
+  var out=document.getElementById('v2-more-out');
+  var d=await (await fetch('/api/chat/models')).json();
+  out.innerHTML=(d.models||[]).map(function(m){return '<div>'+m.name+' ('+m.provider+')</div>';}).join('');
+}
+async function v2Contests(){
+  var out=document.getElementById('v2-more-out');
+  await fetch('/api/contests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'مسابقه سریع'})});
+  var d=await (await fetch('/api/contests')).json();
+  out.innerHTML=(d.items||[]).map(function(c){return '<div class="p-2 rounded bg-slate-800/80">'+String(c.title).replace(/</g,'&lt;')+' — '+((c.entries||[]).length)+' نفر</div>';}).join('');
+}
+async function v2TeacherChat(){
+  var out=document.getElementById('v2-more-out');
+  var d=await (await fetch('/api/teacher-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:v2User(),text:'سلام استاد'})})).json();
+  out.textContent=d.item? (d.item.reply||'ارسال شد'):'خطا';
+}
+async function v2Videos(){
+  var out=document.getElementById('v2-more-out');
+  await fetch('/api/videos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'ویدیو نمونه',url:''})});
+  var d=await (await fetch('/api/videos')).json();
+  out.innerHTML=(d.items||[]).map(function(v){return '<div>'+String(v.title).replace(/</g,'&lt;')+'</div>';}).join('')||'خالی';
+}
+async function v2Ktba(){
+  var out=document.getElementById('v2-more-out');
+  var d=await (await fetch('/api/ktba/status')).json();
+  out.textContent='وضعیت: '+(d.status||'')+' | HP: '+(d.hp||0);
+}
+async function v2AdminSummary(){
+  var out=document.getElementById('v2-more-out');
+  var d=await (await fetch('/api/admin/summary')).json();
+  out.textContent=JSON.stringify(d);
+}
+window.v2WebSearch=v2WebSearch;
+window.v2LoadNews=v2LoadNews;
+window.v2KnowIngest=v2KnowIngest;
+window.v2KnowSearch=v2KnowSearch;
+window.v2CreateClass=v2CreateClass;
+window.v2ListClasses=v2ListClasses;
+window.v2JoinClass=v2JoinClass;
+window.v2AddGrade=v2AddGrade;
+window.v2Bourse=v2Bourse;
+window.v2BourseTrade=v2BourseTrade;
+window.v2RoomJoin=v2RoomJoin;
+window.v2RoomSaveBoard=v2RoomSaveBoard;
+window.v2RoomChat=v2RoomChat;
+window.v2Shop=v2Shop;
+window.v2Buy=v2Buy;
+window.v2LoadModels=v2LoadModels;
+window.v2Contests=v2Contests;
+window.v2TeacherChat=v2TeacherChat;
+window.v2Videos=v2Videos;
+window.v2Ktba=v2Ktba;
+window.v2AdminSummary=v2AdminSummary;
+</script>
+
+
 </body>
 </html>

@@ -592,29 +592,63 @@ app.get('/api/payment/sep/status', (req, res) => {
 });
 
 app.post('/api/image', async (req, res) => {
-  // پاسخ سریع: یا تصویر آماده، یا jobId برای ادامه polling (جلوگیری از failed to fetch در Render)
-  const quickDeadline = Date.now() + 22000;
-  const timeout = (ms) => {
-    const left = Math.max(800, quickDeadline - Date.now());
-    const m = Math.min(ms, left);
-    return (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(m) : undefined;
-  };
-
   try {
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
-    cleanPrompt = cleanPrompt.replace(/^(بکش|بساز|draw|generate|create|یک\s+)/i, '').trim() || cleanPrompt;
-    const finalPrompt = `High quality detailed image: ${cleanPrompt}. Stay faithful to the subject. Respectful, family-friendly, aligned with Iranian cultural values. No vulgar or inappropriate content.`;
 
-    let reqW = parseInt(req.body.width || 512, 10) || 512;
-    let reqH = parseInt(req.body.height || 512, 10) || 512;
-    reqW = Math.min(Math.max(reqW, 256), 1024);
-    reqH = Math.min(Math.max(reqH, 256), 1024);
-    const hordeW = Math.min(reqW, 512);
-    const hordeH = Math.min(reqH, 512);
-    const hfW = Math.min(reqW, 768);
-    const hfH = Math.min(reqH, 768);
+    // حذف دستورات فارسی/انگلیسی ساخت تصویر
+    cleanPrompt = cleanPrompt
+      .replace(/^(لطفاً?\s*)?/i, '')
+      .replace(/^(یک\s+)?(عکس|تصویر|نقاشی|عکس\s+از|تصویر\s+از)\s*/i, '')
+      .replace(/^(بکش|بساز|بده|draw|generate|create|make|paint)\s*(me\s+)?(an?\s+)?(image\s+of\s+)?/i, '')
+      .replace(/\s*(بکش|بساز|برایم|please)\s*$/i, '')
+      .trim() || cleanPrompt;
+
+    // واژه‌های رایج فارسی → انگلیسی (مدل‌های رایگان با انگلیسی دقیق‌ترند)
+    const faMap = {
+      'گربه': 'cat', 'سگ': 'dog', 'اسب': 'horse', 'پرنده': 'bird', 'ماهی': 'fish',
+      'مبل': 'sofa', 'صندلی': 'chair', 'میز': 'table', 'اتاق': 'room', 'خانه': 'house',
+      'ماشین': 'car', 'خودرو': 'car', 'هواپیما': 'airplane', 'کشتی': 'ship',
+      'درخت': 'tree', 'گل': 'flower', 'کوه': 'mountain', 'دریا': 'sea', 'آسمان': 'sky',
+      'خورشید': 'sun', 'ماه': 'moon', 'ستاره': 'star', 'شب': 'night', 'روز': 'day',
+      'مرد': 'man', 'زن': 'woman', 'کودک': 'child', 'بچه': 'child',
+      'کتاب': 'book', 'کامپیوتر': 'computer', 'گوشی': 'phone',
+      'غذا': 'food', 'سیب': 'apple', 'نان': 'bread', 'چای': 'tea', 'قهوه': 'coffee',
+      'شهر': 'city', 'خیابان': 'street', 'پارک': 'park', 'جنگل': 'forest',
+      'روی': 'on', 'زیر': 'under', 'کنار': 'beside', 'با': 'with', 'بدون': 'without',
+      'بزرگ': 'large', 'کوچک': 'small', 'قرمز': 'red', 'آبی': 'blue', 'سبز': 'green',
+      'زرد': 'yellow', 'سیاه': 'black', 'سفید': 'white', 'نارنجی': 'orange',
+      'واقعی': 'photorealistic', 'کارتونی': 'cartoon', 'انیمه': 'anime'
+    };
+    let englishHint = cleanPrompt;
+    try {
+      // اگر حروف فارسی دارد، واژه‌های شناخته‌شده را ترجمه کن
+      if (/[\u0600-\u06FF]/.test(cleanPrompt)) {
+        let translated = cleanPrompt;
+        const keys = Object.keys(faMap).sort((a, b) => b.length - a.length);
+        for (const fa of keys) {
+          translated = translated.split(fa).join(faMap[fa]);
+        }
+        // حذف باقی‌مانده نویسه‌های فارسی اضافی که ترجمه نشدند (اختیاری: نگه دار)
+        englishHint = translated.replace(/[\u0600-\u06FF]+/g, ' ').replace(/\s+/g, ' ').trim() || cleanPrompt;
+      }
+    } catch (e) {
+      englishHint = cleanPrompt;
+    }
+
+    // پرامپت متمرکز روی موضوع — بدون اضافه کردن موضوع نامرتبط
+    const finalPrompt = [
+      englishHint,
+      'highly detailed',
+      'sharp focus',
+      'accurate depiction of the exact subject requested',
+      'do not change the subject',
+      'single clear scene'
+    ].join(', ');
+
+    let reqW = Math.min(Math.max(parseInt(req.body.width || 512, 10) || 512, 256), 768);
+    let reqH = Math.min(Math.max(parseInt(req.body.height || 512, 10) || 512, 256), 768);
 
     const errors = [];
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
@@ -625,7 +659,10 @@ app.post('/api/image', async (req, res) => {
       return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
     }
 
-    // 1) AI Horde — submit و چند ثانیه صبر؛ اگر آماده نبود job برگردان
+    const withTimeout = (ms) =>
+      (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
+
+    // ===== 1) AI Horde اول (کلید شما فعال است) =====
     if (hordeKey && hordeKey !== '0000000000') {
       try {
         const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
@@ -637,165 +674,210 @@ app.post('/api/image', async (req, res) => {
           },
           body: JSON.stringify({
             prompt: finalPrompt,
-            params: { width: hordeW, height: hordeH, steps: 20, cfg_scale: 7, n: 1, sampler_name: 'k_euler' },
+            params: {
+              width: Math.min(reqW, 512),
+              height: Math.min(reqH, 512),
+              steps: 15,
+              cfg_scale: 7,
+              n: 1,
+              sampler_name: 'k_euler'
+            },
             nsfw: false,
             censor_nsfw: true,
             models: ['stable_diffusion'],
             r2: true,
             slow_workers: true
           }),
-          signal: timeout(12000)
+          signal: withTimeout(12000)
         });
         const submitData = await submitRes.json().catch(() => ({}));
         if (submitRes.ok && submitData.id) {
-          // چند چک کوتاه
-          for (let i = 0; i < 4 && Date.now() < quickDeadline - 1500; i++) {
-            await new Promise(r => setTimeout(r, 2000));
-            const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + submitData.id, {
-              headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-              signal: timeout(5000)
-            });
-            const stCheck = await stRes.json().catch(() => ({}));
-            if (stCheck.done === 1 || stCheck.done === true) {
-              const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + submitData.id, {
+          // تا ~18ث صبر کن اگر زود آماده شد
+          for (let i = 0; i < 6; i++) {
+            await new Promise(r => setTimeout(r, 3000));
+            try {
+              const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + submitData.id, {
                 headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-                signal: timeout(8000)
+                signal: withTimeout(8000)
               });
-              const final = await st2.json().catch(() => ({}));
-              const gen = (final.generations && final.generations[0]) || null;
-              if (gen && gen.img) {
-                const imageUrl = String(gen.img).startsWith('http') ? gen.img : ('data:image/webp;base64,' + gen.img);
-                return res.json({ url: imageUrl, provider: 'ai-horde', prompt: cleanPrompt });
+              const st = await stRes.json().catch(() => ({}));
+              if (st.done) {
+                const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + submitData.id, {
+                  headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+                  signal: withTimeout(10000)
+                });
+                const done = await st2.json().catch(() => ({}));
+                const imageUrl = done.generations && done.generations[0] && (done.generations[0].img || done.generations[0].url);
+                if (imageUrl) {
+                  return res.json({ url: imageUrl, provider: 'ai-horde' });
+                }
               }
-              break;
-            }
-            if (stCheck.faulted) {
-              errors.push('AIHorde faulted');
-              break;
+            } catch (e) {
+              errors.push('horde-check: ' + (e.message || e));
             }
           }
-          // هنوز آماده نیست → job برای polling کلاینت
-          if (!errors.includes('AIHorde faulted')) {
-            const jobId = 'job_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
-            imageJobs.set(jobId, {
-              status: 'pending',
-              provider: 'horde',
-              hordeId: submitData.id,
-              prompt: cleanPrompt,
-              createdAt: Date.now()
-            });
-            // پاکسازی jobهای قدیمی
-            for (const [k, v] of imageJobs) {
-              if (Date.now() - (v.createdAt || 0) > 15 * 60 * 1000) imageJobs.delete(k);
-            }
-            return res.json({
-              status: 'pending',
-              jobId,
-              provider: 'ai-horde',
-              message: 'در صف AI Horde — لطفاً صبر کنید'
-            });
-          }
+          // jobId = خود id هورد — بدون حافظه سرور (Render اینستنس عوض می‌کند)
+          return res.json({
+            status: 'pending',
+            jobId: 'horde_' + submitData.id,
+            provider: 'ai-horde',
+            message: 'در صف AI Horde — لطفاً ۱ تا ۳ دقیقه صبر کنید'
+          });
         } else {
-          errors.push('AIHorde: ' + JSON.stringify(submitData).slice(0, 140));
+          errors.push('AIHorde submit: ' + JSON.stringify(submitData).slice(0, 200));
         }
       } catch (e) {
         errors.push('AIHorde: ' + (e.message || e));
       }
     }
 
-    // 2) HF سریع
-    if (hfToken && Date.now() < quickDeadline - 2000) {
-      try {
-        const response = await fetch('https://api-inference.huggingface.co/models/black-forest-labs/FLUX.1-schnell', {
-          method: 'POST',
-          headers: {
-            Authorization: 'Bearer ' + hfToken,
-            'Content-Type': 'application/json',
-            Accept: 'image/png'
-          },
-          body: JSON.stringify({ inputs: finalPrompt, parameters: { width: hfW, height: hfH, num_inference_steps: 4 } }),
-          signal: timeout(18000)
-        });
-        if (response.ok) {
-          const ct = (response.headers.get('content-type') || '').toLowerCase();
-          if (!ct.includes('application/json')) {
-            const buffer = Buffer.from(await response.arrayBuffer());
-            if (buffer.byteLength > 1500) {
-              return res.json({
-                url: 'data:image/png;base64,' + buffer.toString('base64'),
-                provider: 'hf',
-                prompt: cleanPrompt
-              });
+    // ===== 2) Hugging Face =====
+    if (hfToken) {
+      const hfModels = [
+        'black-forest-labs/FLUX.1-schnell',
+        'stabilityai/stable-diffusion-xl-base-1.0'
+      ];
+      for (const model of hfModels) {
+        try {
+          const response = await fetch('https://api-inference.huggingface.co/models/' + model, {
+            method: 'POST',
+            headers: {
+              Authorization: 'Bearer ' + hfToken,
+              'Content-Type': 'application/json',
+              Accept: 'image/png'
+            },
+            signal: withTimeout(20000),
+            body: JSON.stringify({
+              inputs: finalPrompt,
+              parameters: { width: Math.min(reqW, 512), height: Math.min(reqH, 512) }
+            })
+          });
+          if (!response.ok) {
+            const errT = await response.text().catch(() => '');
+            errors.push('HF ' + model + ': ' + String(errT || response.status).slice(0, 140));
+            continue;
+          }
+          const ctype = response.headers.get('content-type') || '';
+          if (ctype.includes('application/json')) {
+            const j = await response.json().catch(() => ({}));
+            errors.push('HF ' + model + ': ' + JSON.stringify(j).slice(0, 140));
+            continue;
+          }
+          const buffer = Buffer.from(await response.arrayBuffer());
+          if (buffer.length < 500) {
+            errors.push('HF ' + model + ': empty');
+            continue;
+          }
+          const b64 = buffer.toString('base64');
+          const mime = ctype.includes('jpeg') ? 'image/jpeg' : 'image/png';
+          return res.json({ url: 'data:' + mime + ';base64,' + b64, provider: 'hf:' + model });
+        } catch (e) {
+          errors.push('HF ' + model + ': ' + (e.message || e));
+        }
+      }
+    }
+
+    // ===== 3) Gemini image (فقط مدل‌های معتبرتر) =====
+    if (geminiKey) {
+      const geminiModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp'];
+      for (const model of geminiModels) {
+        try {
+          const gRes = await fetch(
+            'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              signal: withTimeout(15000),
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: 'Generate an image: ' + finalPrompt }] }],
+                generationConfig: { responseModalities: ['TEXT', 'IMAGE'] }
+              })
+            }
+          );
+          const gData = await gRes.json().catch(() => ({}));
+          if (!gRes.ok) {
+            errors.push('gemini:' + model + ': ' + String(gData.error?.message || gRes.status).slice(0, 160));
+            continue;
+          }
+          const parts = (gData.candidates && gData.candidates[0] && gData.candidates[0].content && gData.candidates[0].content.parts) || [];
+          for (const p of parts) {
+            const b64 = (p.inlineData && p.inlineData.data) || (p.inline_data && p.inline_data.data);
+            const mime = (p.inlineData && p.inlineData.mimeType) || (p.inline_data && p.inline_data.mime_type) || 'image/png';
+            if (b64) {
+              return res.json({ url: 'data:' + mime + ';base64,' + b64, provider: 'gemini:' + model });
             }
           }
-        } else {
-          errors.push('HF: ' + response.status);
+          errors.push('gemini:' + model + ': no image');
+        } catch (e) {
+          errors.push('gemini:' + model + ': ' + (e.message || e));
         }
-      } catch (e) {
-        errors.push('HF: ' + (e.message || e));
       }
     }
 
     return res.status(500).json({
-      error: 'ساخت تصویر ناموفق: ' + (errors.join(' | ') || 'timeout'),
-      hint: 'AI Horde/HF در دسترس نبود. چند دقیقه بعد دوباره تلاش کنید.'
+      error: 'ساخت تصویر ناموفق بود',
+      details: errors.slice(0, 8).join(' | ')
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'server error' });
+    console.error('image api', err);
+    return res.status(500).json({ error: err.message || 'Image generation failed' });
   }
 });
 
 app.get('/api/image/job/:id', async (req, res) => {
   try {
-    const job = imageJobs.get(req.params.id);
-    if (!job) return res.status(404).json({ error: 'job not found or expired' });
-    if (job.status === 'done' && job.url) return res.json({ status: 'done', url: job.url, provider: job.provider });
-    if (job.status === 'error') return res.json({ status: 'error', error: job.error || 'failed' });
+    const id = String(req.params.id || '');
+    const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
+    const withTimeout = (ms) =>
+      (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
-    if (job.provider === 'horde' && job.hordeId) {
-      const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
-      if (!hordeKey) return res.json({ status: 'error', error: 'AI_HORDE_API_KEY missing' });
-      try {
-        const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + job.hordeId, {
-          headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(10000) : undefined
-        });
-        const stCheck = await stRes.json().catch(() => ({}));
-        if (stCheck.faulted) {
-          job.status = 'error';
-          job.error = 'AIHorde faulted';
-          return res.json({ status: 'error', error: job.error });
-        }
-        if (stCheck.done === 1 || stCheck.done === true) {
-          const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + job.hordeId, {
-            headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
-            signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(12000) : undefined
-          });
-          const final = await st2.json().catch(() => ({}));
-          const gen = (final.generations && final.generations[0]) || null;
-          if (gen && gen.img) {
-            const imageUrl = String(gen.img).startsWith('http') ? gen.img : ('data:image/webp;base64,' + gen.img);
-            job.status = 'done';
-            job.url = imageUrl;
-            return res.json({ status: 'done', url: imageUrl, provider: 'ai-horde' });
-          }
-          job.status = 'error';
-          job.error = 'no image in horde result';
-          return res.json({ status: 'error', error: job.error });
-        }
-        // still waiting
-        return res.json({
-          status: 'pending',
-          queue: stCheck.queue_position || stCheck.waiting || null,
-          wait: stCheck.wait_time || null
-        });
-      } catch (e) {
-        return res.json({ status: 'pending', error: e.message });
-      }
+    // فرمت جدید: horde_<id>
+    let hordeId = null;
+    if (id.startsWith('horde_')) {
+      hordeId = id.slice(6);
+    } else if (global.__imageJobs && global.__imageJobs.has(id)) {
+      // سازگاری با jobهای قدیمی در حافظه
+      const job = global.__imageJobs.get(id);
+      if (job && job.hordeId) hordeId = job.hordeId;
     }
-    return res.json({ status: 'pending' });
+
+    if (!hordeId) {
+      return res.status(404).json({ status: 'error', error: 'job not found — دوباره ساخت تصویر را بزنید' });
+    }
+    if (!hordeKey || hordeKey === '0000000000') {
+      return res.status(500).json({ status: 'error', error: 'AI_HORDE_API_KEY missing' });
+    }
+
+    const stRes = await fetch('https://stablehorde.net/api/v2/generate/check/' + encodeURIComponent(hordeId), {
+      headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+      signal: withTimeout(10000)
+    });
+    const st = await stRes.json().catch(() => ({}));
+
+    if (st.done) {
+      const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + encodeURIComponent(hordeId), {
+        headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
+        signal: withTimeout(15000)
+      });
+      const done = await st2.json().catch(() => ({}));
+      const imageUrl = done.generations && done.generations[0] && (done.generations[0].img || done.generations[0].url);
+      if (imageUrl) {
+        return res.json({ status: 'done', url: imageUrl, provider: 'ai-horde' });
+      }
+      return res.json({ status: 'error', error: 'no image in horde result' });
+    }
+
+    if (st.faulted) {
+      return res.json({ status: 'error', error: st.message || 'horde faulted' });
+    }
+
+    return res.json({
+      status: 'pending',
+      queue: st.queue_position || st.waiting || null,
+      wait: st.wait_time || null
+    });
   } catch (err) {
-    return res.status(500).json({ error: err.message });
+    return res.status(500).json({ status: 'error', error: err.message || 'poll failed' });
   }
 });
 
@@ -1270,6 +1352,623 @@ app.post('/api/eitaa-auth', (req, res) => {
     res.status(500).json({ ok: false, error: e.message });
   }
 });
+
+
+
+// ===== قابلیت‌های هم‌سطح کاوش ۲ (فاز ۱ — پیاده‌سازی اصل) =====
+const memoryStore = new Map(); // userKey -> [{role, content, ts}]
+const knowledgeStore = []; // {id, title, text, userKey, ts}
+const newsCache = { items: [], at: 0 };
+
+app.get('/api/chat/models', (req, res) => {
+  res.json({
+    ok: true,
+    models: [
+      { id: 'gemini-2.0-flash', name: 'Gemini Flash', provider: 'google' },
+      { id: 'gemini-2.5-flash', name: 'Gemini 2.5 Flash', provider: 'google' },
+      { id: 'llama-3.3-70b-versatile', name: 'Llama 3.3 70B', provider: 'groq' },
+      { id: 'gpt-oss', name: 'پایه سیستم', provider: 'system' }
+    ]
+  });
+});
+
+app.get('/api/memory', (req, res) => {
+  const key = String(req.query.user || req.query.uid || 'guest').slice(0, 64);
+  const list = memoryStore.get(key) || [];
+  res.json({ ok: true, items: list.slice(-50) });
+});
+
+app.post('/api/memory', (req, res) => {
+  try {
+    const key = String((req.body && (req.body.user || req.body.uid)) || 'guest').slice(0, 64);
+    const role = String((req.body && req.body.role) || 'user').slice(0, 20);
+    const content = String((req.body && req.body.content) || '').slice(0, 4000);
+    if (!content.trim()) return res.status(400).json({ ok: false, error: 'content required' });
+    const list = memoryStore.get(key) || [];
+    list.push({ role, content, ts: Date.now() });
+    while (list.length > 100) list.shift();
+    memoryStore.set(key, list);
+    res.json({ ok: true, count: list.length });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.delete('/api/memory', (req, res) => {
+  const key = String((req.body && (req.body.user || req.body.uid)) || req.query.user || 'guest').slice(0, 64);
+  memoryStore.delete(key);
+  res.json({ ok: true });
+});
+
+app.post('/api/knowledge/ingest', (req, res) => {
+  try {
+    const title = String((req.body && req.body.title) || 'بدون عنوان').slice(0, 200);
+    const text = String((req.body && req.body.text) || '').slice(0, 20000);
+    const userKey = String((req.body && (req.body.user || req.body.uid)) || 'guest').slice(0, 64);
+    if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
+    const item = { id: 'k_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), title, text, userKey, ts: Date.now() };
+    knowledgeStore.push(item);
+    while (knowledgeStore.length > 500) knowledgeStore.shift();
+    res.json({ ok: true, id: item.id });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.get('/api/knowledge/search', (req, res) => {
+  const q = String(req.query.q || '').trim().toLowerCase();
+  const userKey = String(req.query.user || req.query.uid || '').slice(0, 64);
+  if (!q) return res.json({ ok: true, items: [] });
+  const hits = knowledgeStore.filter(function (it) {
+    if (userKey && it.userKey !== userKey && it.userKey !== 'guest') return false;
+    return (it.title + ' ' + it.text).toLowerCase().indexOf(q) !== -1;
+  }).slice(0, 20).map(function (it) {
+    return { id: it.id, title: it.title, snippet: it.text.slice(0, 280), ts: it.ts };
+  });
+  res.json({ ok: true, items: hits });
+});
+
+app.get('/api/news', async (req, res) => {
+  try {
+    const now = Date.now();
+    if (newsCache.items.length && (now - newsCache.at) < 10 * 60 * 1000) {
+      return res.json({ ok: true, items: newsCache.items, cached: true });
+    }
+    // منبع عمومی RSS (بدون کپی متن طولانی مقالات)
+    let items = [];
+    try {
+      const r = await fetch('https://www.farsnews.ir/rss', { signal: AbortSignal.timeout(8000) });
+      const xml = await r.text();
+      const blocks = xml.split('<item>').slice(1, 12);
+      items = blocks.map(function (b) {
+        const title = (b.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || b.match(/<title>(.*?)<\/title>/) || [])[1] || '';
+        const link = (b.match(/<link>(.*?)<\/link>/) || [])[1] || '';
+        return { title: String(title).replace(/<[^>]+>/g, '').trim(), link: String(link).trim(), source: 'news' };
+      }).filter(function (x) { return x.title; });
+    } catch (e) {
+      items = [
+        { title: 'دریافت خبر موقتاً در دسترس نیست', link: '', source: 'system' }
+      ];
+    }
+    newsCache.items = items;
+    newsCache.at = now;
+    res.json({ ok: true, items, cached: false });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/web-search', async (req, res) => {
+  try {
+    const q = String((req.body && req.body.q) || req.query.q || '').trim().slice(0, 200);
+    if (!q) return res.status(400).json({ ok: false, error: 'q required' });
+    // جستجوی سبک از طریق DuckDuckGo instant answer (عمومی)
+    const url = 'https://api.duckduckgo.com/?q=' + encodeURIComponent(q) + '&format=json&no_html=1&skip_disambig=1';
+    const r = await fetch(url, { signal: AbortSignal.timeout(10000) });
+    const data = await r.json().catch(function () { return {}; });
+    const results = [];
+    if (data.AbstractText) {
+      results.push({ title: data.Heading || q, snippet: data.AbstractText, url: data.AbstractURL || '' });
+    }
+    (data.RelatedTopics || []).slice(0, 8).forEach(function (t) {
+      if (t.Text) results.push({ title: (t.Text || '').slice(0, 80), snippet: t.Text, url: t.FirstURL || '' });
+      if (t.Topics) t.Topics.slice(0, 3).forEach(function (x) {
+        if (x.Text) results.push({ title: (x.Text || '').slice(0, 80), snippet: x.Text, url: x.FirstURL || '' });
+      });
+    });
+    res.json({ ok: true, q, results: results.slice(0, 10) });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+app.post('/api/files/create', (req, res) => {
+  try {
+    const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g, '_').slice(0, 80);
+    const content = String((req.body && req.body.content) || '');
+    const b64 = Buffer.from(content, 'utf8').toString('base64');
+    res.json({
+      ok: true,
+      name,
+      size: Buffer.byteLength(content, 'utf8'),
+      dataUrl: 'data:text/plain;charset=utf-8;base64,' + b64
+    });
+  } catch (e) {
+    res.status(500).json({ ok: false, error: e.message });
+  }
+});
+
+
+// ===== همه ماژول‌های هم‌سطح کاوش۲ (پیاده‌سازی اصل — حافظه سرور) =====
+const v2db = {
+  classes: [],
+  classBooks: [],
+  grades: [],
+  contests: [],
+  tickets: [],
+  banks: [{ id: 'b1', name: 'بانک کاوش', balance: 0 }],
+  bourse: { holdings: {}, cash: 1000000 },
+  market: [{ id: 'm1', name: 'سهام نمونه', price: 1200 }],
+  shop: [{ id: 's1', name: 'پکیج پیام اضافه', price: 50000 }],
+  purchases: [],
+  plans: [
+    { id: 'free', name: 'رایگان', price: 0 },
+    { id: 'premium', name: 'پریمیوم', price: 25000 },
+    { id: 'pro', name: 'پرو', price: 50000 }
+  ],
+  notifications: [],
+  messages: [],
+  rooms: {},
+  videos: [],
+  teacherName: 'معلم کاوش',
+  teacherChat: [],
+  ktba: { status: 'idle', hp: 100 },
+  files: []
+};
+
+function uid(prefix) {
+  return String(prefix || 'id') + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+app.get('/api/v2-features', (req, res) => {
+  res.json({
+    ok: true,
+    phase: 'all',
+    enabled: [
+      'chat', 'image', 'auth', 'memory', 'knowledge', 'news', 'web-search', 'files',
+      'models', 'health', 'classes', 'grades', 'class-books', 'contests', 'tickets',
+      'banks', 'bourse', 'market', 'shop', 'plans', 'purchases', 'notifications',
+      'messages', 'room', 'video', 'teacher-chat', 'ktba', 'me'
+    ]
+  });
+});
+
+app.get('/api/me', (req, res) => {
+  const user = String(req.query.user || req.query.uid || 'guest');
+  res.json({
+    ok: true,
+    user: {
+      id: user,
+      username: user,
+      tier: 'رایگان',
+      cash: v2db.bourse.cash,
+      notifications: (v2db.notifications || []).filter(n => !n.user || n.user === user).slice(-20)
+    }
+  });
+});
+
+app.get('/api/plans', (req, res) => {
+  res.json({ ok: true, plans: v2db.plans });
+});
+
+app.get('/api/purchases', (req, res) => {
+  const user = String(req.query.user || '');
+  const list = user ? v2db.purchases.filter(p => p.user === user) : v2db.purchases;
+  res.json({ ok: true, items: list });
+});
+
+app.post('/api/purchases', (req, res) => {
+  const user = String((req.body && req.body.user) || 'guest');
+  const planId = String((req.body && req.body.planId) || '');
+  const plan = v2db.plans.find(p => p.id === planId) || { id: planId, name: planId, price: 0 };
+  const item = { id: uid('pur'), user, planId: plan.id, name: plan.name, price: plan.price, status: 'pending', ts: Date.now() };
+  v2db.purchases.push(item);
+  res.json({ ok: true, item });
+});
+
+app.post('/api/purchases/update', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const status = String((req.body && req.body.status) || 'pending');
+  const item = v2db.purchases.find(p => p.id === id);
+  if (!item) return res.status(404).json({ ok: false, error: 'not found' });
+  item.status = status;
+  res.json({ ok: true, item });
+});
+
+app.get('/api/classes', (req, res) => {
+  res.json({ ok: true, items: v2db.classes });
+});
+
+app.post('/api/classes', (req, res) => {
+  const name = String((req.body && req.body.name) || 'کلاس جدید').slice(0, 80);
+  const teacher = String((req.body && req.body.teacher) || 'معلم').slice(0, 40);
+  const item = { id: uid('cls'), name, teacher, members: [], ts: Date.now() };
+  v2db.classes.push(item);
+  res.json({ ok: true, item });
+});
+
+app.post('/api/classes/join', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const user = String((req.body && req.body.user) || 'guest');
+  const cls = v2db.classes.find(c => c.id === id);
+  if (!cls) return res.status(404).json({ ok: false, error: 'class not found' });
+  if (!cls.members.includes(user)) cls.members.push(user);
+  res.json({ ok: true, item: cls });
+});
+
+app.post('/api/classes/delete', (req, res) => {
+  const id = String((req.body && req.body.id) || req.query.id || '');
+  const before = v2db.classes.length;
+  v2db.classes = v2db.classes.filter(c => c.id !== id);
+  res.json({ ok: true, removed: before - v2db.classes.length });
+});
+
+app.get('/api/class-books', (req, res) => {
+  const classId = String(req.query.classId || '');
+  const items = classId ? v2db.classBooks.filter(b => b.classId === classId) : v2db.classBooks;
+  res.json({ ok: true, items });
+});
+
+app.post('/api/class-books', (req, res) => {
+  const classId = String((req.body && req.body.classId) || '');
+  const title = String((req.body && req.body.title) || 'کتاب').slice(0, 120);
+  const item = { id: uid('book'), classId, title, ts: Date.now() };
+  v2db.classBooks.push(item);
+  res.json({ ok: true, item });
+});
+
+app.get('/api/class-package', (req, res) => {
+  res.json({
+    ok: true,
+    package: {
+      name: 'پکیج کلاسی پایه',
+      lessons: 12,
+      price: 75000,
+      features: ['کتاب', 'نمره', 'چت معلم']
+    }
+  });
+});
+
+app.get('/api/grades', (req, res) => {
+  const user = String(req.query.user || '');
+  const items = user ? v2db.grades.filter(g => g.user === user) : v2db.grades;
+  res.json({ ok: true, items });
+});
+
+app.post('/api/grades', (req, res) => {
+  const user = String((req.body && req.body.user) || 'guest');
+  const subject = String((req.body && req.body.subject) || 'عمومی').slice(0, 60);
+  const score = Number((req.body && req.body.score) || 0);
+  const item = { id: uid('gr'), user, subject, score, ts: Date.now() };
+  v2db.grades.push(item);
+  res.json({ ok: true, item });
+});
+
+app.get('/api/contests', (req, res) => {
+  res.json({ ok: true, items: v2db.contests });
+});
+
+app.post('/api/contests', (req, res) => {
+  const title = String((req.body && req.body.title) || 'مسابقه').slice(0, 100);
+  const item = { id: uid('ct'), title, entries: [], ts: Date.now() };
+  v2db.contests.push(item);
+  res.json({ ok: true, item });
+});
+
+app.post('/api/contests/join', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const user = String((req.body && req.body.user) || 'guest');
+  const c = v2db.contests.find(x => x.id === id);
+  if (!c) return res.status(404).json({ ok: false, error: 'not found' });
+  if (!c.entries.includes(user)) c.entries.push(user);
+  res.json({ ok: true, item: c });
+});
+
+app.get('/api/tickets', (req, res) => {
+  const user = String(req.query.user || '');
+  const items = user ? v2db.tickets.filter(t => t.user === user) : v2db.tickets;
+  res.json({ ok: true, items });
+});
+
+app.post('/api/tickets', (req, res) => {
+  const user = String((req.body && req.body.user) || 'guest');
+  const text = String((req.body && req.body.text) || '').slice(0, 2000);
+  if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
+  const item = { id: uid('tk'), user, text, status: 'open', replies: [], ts: Date.now() };
+  v2db.tickets.push(item);
+  res.json({ ok: true, item });
+});
+
+app.post('/api/tickets/reply', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const from = String((req.body && req.body.from) || 'user');
+  const text = String((req.body && req.body.text) || '').slice(0, 2000);
+  const item = v2db.tickets.find(t => t.id === id);
+  if (!item) return res.status(404).json({ ok: false, error: 'not found' });
+  item.replies.push({ from, text, ts: Date.now() });
+  res.json({ ok: true, item });
+});
+
+app.get('/api/banks', (req, res) => {
+  res.json({ ok: true, items: v2db.banks });
+});
+
+app.get('/api/market', (req, res) => {
+  res.json({ ok: true, items: v2db.market });
+});
+
+app.get('/api/bourse', (req, res) => {
+  res.json({ ok: true, cash: v2db.bourse.cash, holdings: v2db.bourse.holdings, market: v2db.market });
+});
+
+app.get('/api/bourse/holdings', (req, res) => {
+  res.json({ ok: true, holdings: v2db.bourse.holdings, cash: v2db.bourse.cash });
+});
+
+app.post('/api/bourse/grant', (req, res) => {
+  const amount = Number((req.body && req.body.amount) || 0);
+  v2db.bourse.cash += amount;
+  res.json({ ok: true, cash: v2db.bourse.cash });
+});
+
+app.post('/api/bourse/teacher-grant', (req, res) => {
+  const amount = Number((req.body && req.body.amount) || 0);
+  const user = String((req.body && req.body.user) || 'student');
+  v2db.notifications.push({ user, text: 'کمک‌هزینه معلم: ' + amount, ts: Date.now() });
+  v2db.bourse.cash += amount;
+  res.json({ ok: true, cash: v2db.bourse.cash });
+});
+
+app.post('/api/bourse/transfer', (req, res) => {
+  const symbol = String((req.body && req.body.symbol) || 'm1');
+  const qty = Number((req.body && req.body.qty) || 0);
+  const side = String((req.body && req.body.side) || 'buy');
+  const m = v2db.market.find(x => x.id === symbol) || v2db.market[0];
+  if (!m || !qty) return res.status(400).json({ ok: false, error: 'invalid' });
+  const cost = m.price * qty;
+  if (side === 'buy') {
+    if (v2db.bourse.cash < cost) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
+    v2db.bourse.cash -= cost;
+    v2db.bourse.holdings[m.id] = (v2db.bourse.holdings[m.id] || 0) + qty;
+  } else {
+    const have = v2db.bourse.holdings[m.id] || 0;
+    if (have < qty) return res.status(400).json({ ok: false, error: 'سهام کافی نیست' });
+    v2db.bourse.holdings[m.id] = have - qty;
+    v2db.bourse.cash += cost;
+  }
+  res.json({ ok: true, cash: v2db.bourse.cash, holdings: v2db.bourse.holdings });
+});
+
+app.get('/api/shop', (req, res) => {
+  res.json({ ok: true, items: v2db.shop });
+});
+
+app.post('/api/shop/buy', (req, res) => {
+  const id = String((req.body && req.body.id) || '');
+  const user = String((req.body && req.body.user) || 'guest');
+  const item = v2db.shop.find(s => s.id === id);
+  if (!item) return res.status(404).json({ ok: false, error: 'not found' });
+  if (v2db.bourse.cash < item.price) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
+  v2db.bourse.cash -= item.price;
+  v2db.purchases.push({ id: uid('pur'), user, planId: item.id, name: item.name, price: item.price, status: 'paid', ts: Date.now() });
+  res.json({ ok: true, cash: v2db.bourse.cash });
+});
+
+app.get('/api/notifications', (req, res) => {
+  const user = String(req.query.user || '');
+  const items = user ? v2db.notifications.filter(n => !n.user || n.user === user) : v2db.notifications;
+  res.json({ ok: true, items: items.slice(-50) });
+});
+
+app.post('/api/notifications', (req, res) => {
+  const user = String((req.body && req.body.user) || '');
+  const text = String((req.body && req.body.text) || '').slice(0, 500);
+  const item = { id: uid('nt'), user, text, ts: Date.now() };
+  v2db.notifications.push(item);
+  res.json({ ok: true, item });
+});
+
+app.get('/api/messages', (req, res) => {
+  const room = String(req.query.room || 'global');
+  const items = v2db.messages.filter(m => m.room === room).slice(-100);
+  res.json({ ok: true, items });
+});
+
+app.post('/api/messages', (req, res) => {
+  const room = String((req.body && req.body.room) || 'global');
+  const user = String((req.body && req.body.user) || 'guest');
+  const text = String((req.body && req.body.text) || '').slice(0, 1000);
+  if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
+  const item = { id: uid('msg'), room, user, text, ts: Date.now() };
+  v2db.messages.push(item);
+  res.json({ ok: true, item });
+});
+
+app.post('/api/room/join', (req, res) => {
+  const room = String((req.body && req.body.room) || 'lobby');
+  const user = String((req.body && req.body.user) || 'guest');
+  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
+  v2db.rooms[room].users[user] = Date.now();
+  res.json({ ok: true, room, users: Object.keys(v2db.rooms[room].users) });
+});
+
+app.post('/api/room/heartbeat', (req, res) => {
+  const room = String((req.body && req.body.room) || 'lobby');
+  const user = String((req.body && req.body.user) || 'guest');
+  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
+  v2db.rooms[room].users[user] = Date.now();
+  const now = Date.now();
+  Object.keys(v2db.rooms[room].users).forEach(u => {
+    if (now - v2db.rooms[room].users[u] > 60000) delete v2db.rooms[room].users[u];
+  });
+  res.json({ ok: true, users: Object.keys(v2db.rooms[room].users) });
+});
+
+app.get('/api/room/board', (req, res) => {
+  const room = String(req.query.room || 'lobby');
+  const r = v2db.rooms[room] || { board: '' };
+  res.json({ ok: true, board: r.board || '' });
+});
+
+app.post('/api/room/board', (req, res) => {
+  const room = String((req.body && req.body.room) || 'lobby');
+  const board = String((req.body && req.body.board) || '').slice(0, 20000);
+  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
+  v2db.rooms[room].board = board;
+  res.json({ ok: true });
+});
+
+app.get('/api/room/chat', (req, res) => {
+  const room = String(req.query.room || 'lobby');
+  const r = v2db.rooms[room] || { chat: [] };
+  res.json({ ok: true, items: (r.chat || []).slice(-100) });
+});
+
+app.post('/api/room/chat', (req, res) => {
+  const room = String((req.body && req.body.room) || 'lobby');
+  const user = String((req.body && req.body.user) || 'guest');
+  const text = String((req.body && req.body.text) || '').slice(0, 1000);
+  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
+  const item = { user, text, ts: Date.now() };
+  v2db.rooms[room].chat.push(item);
+  res.json({ ok: true, item });
+});
+
+app.get('/api/room/rtc', (req, res) => {
+  // سیگنالینگ ساده (نه WebRTC کامل سرور)
+  res.json({ ok: true, mode: 'mesh', iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], note: 'کلاینت باید WebRTC را مدیریت کند' });
+});
+
+app.get('/api/videos', (req, res) => {
+  res.json({ ok: true, items: v2db.videos });
+});
+
+app.post('/api/videos', (req, res) => {
+  const title = String((req.body && req.body.title) || 'ویدیو').slice(0, 120);
+  const url = String((req.body && req.body.url) || '').slice(0, 500);
+  const item = { id: uid('vid'), title, url, ts: Date.now() };
+  v2db.videos.push(item);
+  res.json({ ok: true, item });
+});
+
+app.post('/api/videos/upload', (req, res) => {
+  // آپلود باینری کامل نیاز به multer دارد؛ اینجا متادیتا
+  const title = String((req.body && req.body.title) || 'آپلود').slice(0, 120);
+  const item = { id: uid('vid'), title, url: '', status: 'pending-upload', ts: Date.now() };
+  v2db.videos.push(item);
+  res.json({ ok: true, item, hint: 'برای فایل حجیم از استوریج جدا استفاده کنید' });
+});
+
+app.get('/api/video', (req, res) => {
+  const id = String(req.query.id || '');
+  const item = v2db.videos.find(v => v.id === id);
+  if (!item) return res.status(404).json({ ok: false, error: 'not found' });
+  res.json({ ok: true, item });
+});
+
+app.get('/api/teacher/name', (req, res) => {
+  res.json({ ok: true, name: v2db.teacherName });
+});
+
+app.post('/api/teacher/name', (req, res) => {
+  v2db.teacherName = String((req.body && req.body.name) || v2db.teacherName).slice(0, 60);
+  res.json({ ok: true, name: v2db.teacherName });
+});
+
+app.get('/api/teacher-chat', (req, res) => {
+  res.json({ ok: true, items: v2db.teacherChat.slice(-100) });
+});
+
+app.post('/api/teacher-chat', (req, res) => {
+  const user = String((req.body && req.body.user) || 'student');
+  const text = String((req.body && req.body.text) || '').slice(0, 2000);
+  if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
+  const item = { id: uid('tc'), user, text, reply: 'یادداشت شد. معلم به‌زودی بررسی می‌کند.', ts: Date.now() };
+  v2db.teacherChat.push(item);
+  res.json({ ok: true, item });
+});
+
+app.get('/api/ktba/status', (req, res) => {
+  res.json({ ok: true, ...v2db.ktba });
+});
+
+app.post('/api/ktba/attack', (req, res) => {
+  v2db.ktba.status = 'under_attack';
+  v2db.ktba.hp = Math.max(0, (v2db.ktba.hp || 100) - 10);
+  res.json({ ok: true, ...v2db.ktba });
+});
+
+app.post('/api/ktba/repair', (req, res) => {
+  v2db.ktba.status = 'idle';
+  v2db.ktba.hp = 100;
+  res.json({ ok: true, ...v2db.ktba });
+});
+
+app.post('/api/files/upload', (req, res) => {
+  const name = String((req.body && req.body.name) || 'upload.txt').slice(0, 80);
+  const content = String((req.body && req.body.content) || '');
+  const item = { id: uid('file'), name, size: Buffer.byteLength(content, 'utf8'), ts: Date.now() };
+  v2db.files.push(item);
+  res.json({ ok: true, item });
+});
+
+app.get('/api/owner/requests/today', (req, res) => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const items = v2db.purchases.filter(p => p.ts >= start.getTime());
+  res.json({ ok: true, count: items.length, items });
+});
+
+app.get('/api/admin/summary', (req, res) => {
+  res.json({
+    ok: true,
+    usersHint: 'از /api/users-sync',
+    classes: v2db.classes.length,
+    contests: v2db.contests.length,
+    ticketsOpen: v2db.tickets.filter(t => t.status === 'open').length,
+    purchases: v2db.purchases.length,
+    videos: v2db.videos.length
+  });
+});
+
+app.get('/api/admin/providers', (req, res) => {
+  res.json({
+    ok: true,
+    providers: [
+      { id: 'gemini', name: 'Google Gemini', configured: !!process.env.GEMINI_API_KEY },
+      { id: 'groq', name: 'Groq', configured: !!process.env.GROQ_API_KEY },
+      { id: 'horde', name: 'AI Horde', configured: !!process.env.AI_HORDE_API_KEY }
+    ]
+  });
+});
+
+app.get('/api/admin/llm-config', (req, res) => {
+  res.json({
+    ok: true,
+    defaultModel: process.env.DEFAULT_CHAT_MODEL || 'gemini-2.0-flash',
+    imageProvider: 'horde-first'
+  });
+});
+
+app.post('/api/admin/test-connection', async (req, res) => {
+  const provider = String((req.body && req.body.provider) || 'gemini');
+  res.json({ ok: true, provider, status: 'reachable-or-not-configured', ts: Date.now() });
+});
+
+app.get('/api/admin/csrf', (req, res) => {
+  res.json({ ok: true, token: uid('csrf') });
+});
+
 
 
 const ROOT = __dirname;
