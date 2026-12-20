@@ -902,7 +902,7 @@ app.post('/api/image', requireAuth, async (req, res) => {
 
     const errors = [];
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
-    const hfToken = process.env.HF_TOKEN || '';
+    const hfToken = process.env.HF_TOKEN || process.env.HF_API_TOKEN || '';
     const geminiKey = process.env.GEMINI_API_KEY || '';
 
     if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey) {
