@@ -1407,6 +1407,16 @@
         }
 
         try { usersDB = JSON.parse(localStorage.getItem('kavosh_users') || '[]') || []; } catch (e) { usersDB = []; }
+        // Passwords belong only on the server; scrub legacy plaintext/hash copies from browser storage.
+        try {
+            let credentialsRemoved = false;
+            if (Array.isArray(usersDB)) usersDB.forEach(function (u) {
+                if (!u || typeof u !== 'object') return;
+                if (Object.prototype.hasOwnProperty.call(u, 'password')) { delete u.password; credentialsRemoved = true; }
+                if (Object.prototype.hasOwnProperty.call(u, 'passwordHash')) { delete u.passwordHash; credentialsRemoved = true; }
+            });
+            if (credentialsRemoved) localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+        } catch (e) {}
         try { currentUser = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null'); } catch (e) { currentUser = null; }
         if (!currentUser) {
             try { currentUser = JSON.parse(localStorage.getItem('kavosh_session_backup') || 'null'); } catch (e) { currentUser = null; }
