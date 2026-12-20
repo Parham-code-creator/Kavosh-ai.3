@@ -90,8 +90,12 @@ jobs:
           SOCIAL_PROFILE_STATUS=$(curl -s -o /tmp/kavosh-profile.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"displayName":"CI Test","bio":"Integration profile"}' http://127.0.0.1:3010/api/social/profile)
           echo "social profile status=$SOCIAL_PROFILE_STATUS"; cat /tmp/kavosh-profile.json
           test "$SOCIAL_PROFILE_STATUS" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-other"}' http://127.0.0.1:3010/api/social/follow)" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"to":"ci-other","text":"private hello"}' http://127.0.0.1:3010/api/social/messages)" = "200"
+          FOLLOW_STATUS=$(curl -s -o /tmp/kavosh-follow.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-other"}' http://127.0.0.1:3010/api/social/follow)
+          echo "follow status=$FOLLOW_STATUS"; cat /tmp/kavosh-follow.json
+          test "$FOLLOW_STATUS" = "200"
+          DM_STATUS=$(curl -s -o /tmp/kavosh-send-dm.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"to":"ci-other","text":"private hello"}' http://127.0.0.1:3010/api/social/messages)
+          echo "DM send status=$DM_STATUS"; cat /tmp/kavosh-send-dm.json
+          test "$DM_STATUS" = "200"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm.json
           node -e "const x=require('/tmp/kavosh-dm.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"bad","url":"javascript:alert(1)"}' http://127.0.0.1:3010/api/videos)" = "400"
