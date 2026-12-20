@@ -70,6 +70,53 @@ const otpVerifyLimiter = new Map();
 const otpRequestIpLimiter = new Map();
 const otpVerifyIpLimiter = new Map();
 const passwordResetIpLimiter = new Map();
+function isAdminSession(auth) {
+  const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+  return !!(auth && auth.eitaaId && allow.includes(String(auth.eitaaId)));
+}
+function getUserQuotaLimits(username) {
+  const key = String(username || '').toLowerCase();
+  const activations = readActivations();
+  const activation = activations[key] || activations[username] || null;
+  const users = readUsersFile();
+  const user = users.find(x => x && String(x.username).toLowerCase() === key) || {};
+  const expiry = Number((activation && activation.planExpires) || user.planExpires || 0);
+  const tier = expiry && Date.now() > expiry ? 'رایگان' : String((activation && (activation.tier || activation.plan)) || user.tier || user.plan || 'رایگان').toLowerCase();
+  if (tier.includes('اولترا') || tier.includes('ultra')) return { messages: 350, images: 40 };
+  if (tier.includes('حرفه‌ای') || tier.includes('professional')) return { messages: 300, images: 35 };
+  if (tier.includes('پیشرفته') || tier.includes('advanced')) return { messages: 250, images: 30 };
+  if (tier.includes('پرو مکس') || tier.includes('pro max')) return { messages: 200, images: 25 };
+  if (tier.includes('پرو پریمیوم') || tier.includes('pro premium')) return { messages: 150, images: 20 };
+  if (tier.includes('پرو') || tier.includes('pro')) return { messages: 100, images: 15 };
+  if (tier.includes('پریمیوم') || tier.includes('premium')) return { messages: 50, images: 10 };
+  return { messages: 25, images: 2 };
+}
+function consumeUserQuota(auth, feature) {
+  if (isAdminSession(auth)) return { allowed: true, unlimited: true };
+  const username = String(auth && (auth.username || auth.sub) || '').slice(0, 64);
+  const day = new Date().toISOString().slice(0, 10);
+  const key = username + ':' + day;
+  const limits = getUserQuotaLimits(username);
+  const row = quotaUsage.get(key) || { messages: 0, images: 0 };
+  const field = feature === 'image' ? 'images' : 'messages';
+  const limit = limits[field];
+  if (row[field] >= limit) return { allowed: false, used: row[field], limit, feature, key, field };
+  row[field] += 1;
+  quotaUsage.set(key, row);
+  if (quotaUsage.size > 20000) {
+    for (const storedKey of quotaUsage.keys()) if (!storedKey.endsWith(':' + day)) quotaUsage.delete(storedKey);
+  }
+  return { allowed: true, key, field };
+}
+function refundUserQuota(reservation) {
+  if (!reservation || !reservation.allowed || reservation.unlimited || !reservation.key) return;
+  const row = quotaUsage.get(reservation.key);
+  if (row && row[reservation.field] > 0) {
+    row[reservation.field] -= 1;
+    quotaUsage.set(reservation.key, row);
+  }
+}
+
 function allowOtpAttempt(store, key, limit, windowMs) {
   const now = Date.now();
   const normalizedKey = String(key || 'unknown').slice(0, 180);
@@ -1738,6 +1785,7 @@ const socialFollowLimiter = new Map();
 const socialDmLimiter = new Map();
 const videoUploadLimiter = new Map();
 const videoUploadIpLimiter = new Map();
+const quotaUsage = new Map();
 function hashUserPassword(password, salt) {
   const actualSalt = salt || crypto.randomBytes(16).toString('base64url');
   const digest = crypto.scryptSync(String(password), actualSalt, 64).toString('base64url');
@@ -2784,6 +2832,7 @@ async function persistAppState() {
     settings: readSettings(),
     pendingPayments: Array.from(pendingPayments.entries()),
     imageJobs: Array.from(imageJobs.entries()),
+    quotaUsage: Array.from(quotaUsage.entries()),
     chats: (() => {
       const out = {};
       try {
@@ -2851,6 +2900,10 @@ async function initializePostgres() {
     if (Array.isArray(saved.imageJobs)) {
       imageJobs.clear();
       for (const entry of saved.imageJobs) if (Array.isArray(entry) && entry.length === 2 && entry[1] && entry[1].owner && entry[1].hordeId) imageJobs.set(entry[0], entry[1]);
+    }
+    if (Array.isArray(saved.quotaUsage)) {
+      quotaUsage.clear();
+      for (const entry of saved.quotaUsage) if (Array.isArray(entry) && entry.length === 2 && entry[1] && typeof entry[1] === 'object') quotaUsage.set(entry[0], entry[1]);
     }
     if (saved.chats && typeof saved.chats === 'object') {
       if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
