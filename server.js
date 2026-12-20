@@ -3056,7 +3056,8 @@ app.get('/api/files/:id/download', requireAuth, async (req, res) => {
     const media = result.rows[0];
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Length', media.content.length);
-    res.setHeader('Content-Disposition', 'attachment; filename="document.pdf"');
+    const downloadName = String(media.filename || item.name || 'document.pdf').replace(/[\\r\\n"]/g, '_').slice(0, 120);
+    res.setHeader('Content-Disposition', `attachment; filename="document.pdf"; filename*=UTF-8''${encodeURIComponent(downloadName)}`);
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Cache-Control', 'private, no-store');
     res.send(media.content);
