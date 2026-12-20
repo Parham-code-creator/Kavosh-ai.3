@@ -1886,6 +1886,7 @@ const v2db = {
   tickets: [],
   banks: [{ id: 'b1', name: 'بانک کاوش', balance: 0 }],
   bourse: { holdings: {}, cash: 1000000 },
+  bourseAccounts: {},
   market: [{ id: 'm1', name: 'سهام نمونه', price: 1200 }],
   shop: [{ id: 's1', name: 'پکیج پیام اضافه', price: 50000 }],
   purchases: [],
@@ -1903,6 +1904,17 @@ const v2db = {
   ktba: { status: 'idle', hp: 100 },
   files: []
 };
+
+function getBourseAccount(username) {
+  const key = String(username || '').slice(0, 64);
+  if (!key) throw new Error('Authenticated user is required');
+  if (!v2db.bourseAccounts || typeof v2db.bourseAccounts !== 'object') v2db.bourseAccounts = {};
+  if (!v2db.bourseAccounts[key]) v2db.bourseAccounts[key] = { cash: 1000000, holdings: {} };
+  const account = v2db.bourseAccounts[key];
+  if (!Number.isFinite(Number(account.cash))) account.cash = 1000000;
+  if (!account.holdings || typeof account.holdings !== 'object') account.holdings = {};
+  return account;
+}
 
 function uid(prefix) {
   return String(prefix || 'id') + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
@@ -1929,7 +1941,7 @@ app.get('/api/me', requireAuth, (req, res) => {
       id: user,
       username: user,
       tier: 'رایگان',
-      cash: v2db.bourse.cash,
+      cash: getBourseAccount(user).cash,
       notifications: (v2db.notifications || []).filter(n => !n.user || n.user === user).slice(-20)
     }
   });
@@ -2087,46 +2099,55 @@ app.get('/api/market', (req, res) => {
   res.json({ ok: true, items: v2db.market });
 });
 
-app.get('/api/bourse', (req, res) => {
-  res.json({ ok: true, cash: v2db.bourse.cash, holdings: v2db.bourse.holdings, market: v2db.market });
+app.get('/api/bourse', requireAuth, (req, res) => {
+  const account = getBourseAccount(req.auth.username || req.auth.sub);
+  res.json({ ok: true, cash: account.cash, holdings: account.holdings, market: v2db.market });
 });
 
-app.get('/api/bourse/holdings', (req, res) => {
-  res.json({ ok: true, holdings: v2db.bourse.holdings, cash: v2db.bourse.cash });
+app.get('/api/bourse/holdings', requireAuth, (req, res) => {
+  const account = getBourseAccount(req.auth.username || req.auth.sub);
+  res.json({ ok: true, holdings: account.holdings, cash: account.cash });
 });
 
 app.post('/api/bourse/grant', requireAdmin, (req, res) => {
   const amount = Number((req.body && req.body.amount) || 0);
-  v2db.bourse.cash += amount;
-  res.json({ ok: true, cash: v2db.bourse.cash });
+  const target = String((req.body && req.body.user) || req.auth.username || req.auth.sub).slice(0, 64);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 1000000000) return res.status(400).json({ ok: false, error: 'مبلغ نامعتبر است' });
+  const account = getBourseAccount(target);
+  account.cash += amount;
+  res.json({ ok: true, user: target, cash: account.cash });
 });
 
 app.post('/api/bourse/teacher-grant', requireAdmin, (req, res) => {
   const amount = Number((req.body && req.body.amount) || 0);
-  const user = String(req.auth.username || req.auth.sub);
+  const user = String((req.body && req.body.user) || '').slice(0, 64);
+  if (!user || !Number.isFinite(amount) || amount <= 0 || amount > 1000000000) return res.status(400).json({ ok: false, error: 'کاربر یا مبلغ نامعتبر است' });
+  const account = getBourseAccount(user);
+  account.cash += amount;
   v2db.notifications.push({ user, text: 'کمک‌هزینه معلم: ' + amount, ts: Date.now() });
-  v2db.bourse.cash += amount;
-  res.json({ ok: true, cash: v2db.bourse.cash });
+  res.json({ ok: true, cash: account.cash });
 });
 
 app.post('/api/bourse/transfer', requireAuth, (req, res) => {
   const symbol = String((req.body && req.body.symbol) || 'm1');
   const qty = Number((req.body && req.body.qty) || 0);
   const side = String((req.body && req.body.side) || 'buy');
-  const m = v2db.market.find(x => x.id === symbol) || v2db.market[0];
-  if (!m || !qty) return res.status(400).json({ ok: false, error: 'invalid' });
-  const cost = m.price * qty;
+  const m = v2db.market.find(x => x.id === symbol);
+  if (!m || !Number.isFinite(Number(m.price)) || Number(m.price) <= 0 || !Number.isInteger(qty) || qty <= 0 || qty > 1000000 || !['buy', 'sell'].includes(side)) return res.status(400).json({ ok: false, error: 'درخواست معامله نامعتبر است' });
+  const account = getBourseAccount(req.auth.username || req.auth.sub);
+  const cost = Number(m.price) * qty;
+  if (!Number.isFinite(cost) || cost > 1000000000000) return res.status(400).json({ ok: false, error: 'مبلغ معامله نامعتبر است' });
   if (side === 'buy') {
-    if (v2db.bourse.cash < cost) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
-    v2db.bourse.cash -= cost;
-    v2db.bourse.holdings[m.id] = (v2db.bourse.holdings[m.id] || 0) + qty;
+    if (account.cash < cost) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
+    account.cash -= cost;
+    account.holdings[m.id] = (account.holdings[m.id] || 0) + qty;
   } else {
-    const have = v2db.bourse.holdings[m.id] || 0;
+    const have = account.holdings[m.id] || 0;
     if (have < qty) return res.status(400).json({ ok: false, error: 'سهام کافی نیست' });
-    v2db.bourse.holdings[m.id] = have - qty;
-    v2db.bourse.cash += cost;
+    account.holdings[m.id] = have - qty;
+    account.cash += cost;
   }
-  res.json({ ok: true, cash: v2db.bourse.cash, holdings: v2db.bourse.holdings });
+  res.json({ ok: true, cash: account.cash, holdings: account.holdings });
 });
 
 app.get('/api/shop', (req, res) => {
@@ -2138,10 +2159,11 @@ app.post('/api/shop/buy', requireAuth, (req, res) => {
   const user = String(req.auth.username || req.auth.sub);
   const item = v2db.shop.find(s => s.id === id);
   if (!item) return res.status(404).json({ ok: false, error: 'not found' });
-  if (v2db.bourse.cash < item.price) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
-  v2db.bourse.cash -= item.price;
+  const account = getBourseAccount(user);
+  if (!Number.isFinite(Number(item.price)) || Number(item.price) < 0 || account.cash < Number(item.price)) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
+  account.cash -= Number(item.price);
   v2db.purchases.push({ id: uid('pur'), user, planId: item.id, name: item.name, price: item.price, status: 'paid', ts: Date.now() });
-  res.json({ ok: true, cash: v2db.bourse.cash });
+  res.json({ ok: true, cash: account.cash });
 });
 
 app.get('/api/notifications', requireAuth, (req, res) => {
