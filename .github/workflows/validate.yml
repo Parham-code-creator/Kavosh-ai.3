@@ -60,15 +60,16 @@ jobs:
           const users = fs.existsSync('kavosh-users.json') ? JSON.parse(fs.readFileSync('kavosh-users.json', 'utf8')) : [];
           const salt = 'kavosh-ci-fixed-salt';
           const hash = crypto.scryptSync('TestPass!123', salt, 64).toString('base64url');
-          const filtered = users.filter(u => u && !['ci-login','ci-other'].includes(u.username));
+          const filtered = users.filter(u => u && !['ci-login','ci-other','ci-admin'].includes(u.username));
           filtered.push({ username: 'ci-login', uid: 'CI-UID-1234', phone: '09123456789', passwordHash: { salt, hash }, tier: 'رایگان' });
           filtered.push({ username: 'ci-other', uid: 'CI-UID-2222', phone: '09123456780', passwordHash: { salt, hash }, tier: 'رایگان' });
+          filtered.push({ username: 'ci-admin', uid: 'CI-UID-3333', phone: '09123456781', passwordHash: { salt, hash }, tier: 'رایگان' });
           fs.writeFileSync('kavosh-users.json', JSON.stringify(filtered));
           fs.writeFileSync('kavosh-settings.json', JSON.stringify({
             discountCodes: [{ code: 'CI-FREE-100', active: true, type: 'percent', percent: 100, amount: 0, allowedPlans: ['پرو'] }]
           }));
           NODE
-          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server.log 2>&1 &
+          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters ADMIN_USERNAMES=ci-admin DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server.log 2>&1 &
           SERVER_PID=$!
           trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; echo "--- Kavosh server log ---"; cat /tmp/kavosh-server.log || true; echo "--- Kavosh restart log ---"; cat /tmp/kavosh-server-restart.log || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi; if [ -f /tmp/kavosh-settings-ci-backup.json ]; then mv /tmp/kavosh-settings-ci-backup.json kavosh-settings.json; else rm -f kavosh-settings.json; fi; if [ -f /tmp/kavosh-settings-fallback-ci-backup.json ]; then mv /tmp/kavosh-settings-fallback-ci-backup.json /tmp/kavosh-settings.json; else rm -f /tmp/kavosh-settings.json; fi; if [ -f /tmp/kavosh-activations-ci-backup.json ]; then mv /tmp/kavosh-activations-ci-backup.json kavosh-activations.json; else rm -f kavosh-activations.json; fi; if [ -f /tmp/kavosh-activations-fallback-ci-backup.json ]; then mv /tmp/kavosh-activations-fallback-ci-backup.json /tmp/kavosh-activations.json; else rm -f /tmp/kavosh-activations.json; fi; exit "$status"' EXIT
           for i in {1..30}; do
@@ -102,6 +103,12 @@ jobs:
           echo "login ok"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-session.json
           node -e "const x=require('/tmp/kavosh-session.json'); console.log('session',x); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"provider":"gemini"}' http://127.0.0.1:3010/api/admin/test-connection)" = "403"
+          curl -fsS -c /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"TestPass!123","uid":"CI-UID-3333"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-admin-login.json
+          node -e "const x=require('/tmp/kavosh-admin-login.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-admin-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-admin-session.json
+          node -e "const x=require('/tmp/kavosh-admin-session.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"provider":"gemini"}' http://127.0.0.1:3010/api/admin/test-connection)" = "200"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-quota.json
           node -e "const x=require('/tmp/kavosh-quota.json'); if (!x.ok || x.messages.limit !== 25 || x.images.limit !== 2) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"CI-FREE-100"}' http://127.0.0.1:3010/api/payment/sep/create > /tmp/kavosh-free-activation.json
