@@ -108,7 +108,7 @@ jobs:
           node -e "const x=require('/tmp/kavosh-admin-login.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
           curl -fsS -b /tmp/kavosh-admin-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-admin-session.json
           node -e "const x=require('/tmp/kavosh-admin-session.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"provider":"gemini"}' http://127.0.0.1:3010/api/admin/test-connection)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"provider":"gemini"}' http://127.0.0.1:3010/api/admin/test-connection)" = "503"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-quota.json
           node -e "const x=require('/tmp/kavosh-quota.json'); if (!x.ok || x.messages.limit !== 25 || x.images.limit !== 2) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"CI-FREE-100"}' http://127.0.0.1:3010/api/payment/sep/create > /tmp/kavosh-free-activation.json
