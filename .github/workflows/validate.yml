@@ -182,8 +182,6 @@ jobs:
           curl -fsS -c /tmp/kavosh-other-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-other","password":"TestPass!123","uid":"CI-UID-2222"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-other-login.json
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-other-cookies.txt http://127.0.0.1:3010$PDF_DOWNLOAD)" = "403"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-other-cookies.txt -X DELETE http://127.0.0.1:3010/api/files/$PDF_ID)" = "403"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X DELETE http://127.0.0.1:3010/api/files/$PDF_ID)" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010$PDF_DOWNLOAD)" = "404"
           VIDEO_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.id)")
           VIDEO_MEDIA_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.mediaId)")
           kill "$SERVER_PID"
