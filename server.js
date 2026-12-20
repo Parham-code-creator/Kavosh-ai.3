@@ -2960,8 +2960,12 @@ app.post('/api/teacher/name', requireAdmin, (req, res) => {
   res.json({ ok: true, name: v2db.teacherName });
 });
 
-app.get('/api/teacher-chat', (req, res) => {
-  res.json({ ok: true, items: v2db.teacherChat.slice(-100) });
+app.get('/api/teacher-chat', requireAuth, (req, res) => {
+  const username = String(req.auth.username || req.auth.sub);
+  const items = isAdminSession(req.auth)
+    ? v2db.teacherChat
+    : v2db.teacherChat.filter(item => item && String(item.user) === username);
+  res.json({ ok: true, items: items.slice(-100) });
 });
 
 app.post('/api/teacher-chat', requireAuth, (req, res) => {
