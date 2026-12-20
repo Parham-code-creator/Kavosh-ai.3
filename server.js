@@ -1253,6 +1253,48 @@ app.post('/api/users-sync', (req, res) => {
       }
       users.splice(idx, 1);
       writeUsersFile(users);
+
+      // Remove account-owned data across all modules and durable snapshots.
+      const activationMap = readActivations();
+      delete activationMap[username];
+      delete activationMap[username.toLowerCase()];
+      writeActivations(activationMap);
+      if (typeof memoryStore !== 'undefined') memoryStore.delete(username);
+      if (typeof knowledgeStore !== 'undefined') {
+        for (let i = knowledgeStore.length - 1; i >= 0; i--) if (knowledgeStore[i] && knowledgeStore[i].userKey === username) knowledgeStore.splice(i, 1);
+      }
+      if (typeof pendingPayments !== 'undefined') {
+        for (const [paymentId, payment] of pendingPayments.entries()) if (payment && String(payment.username).toLowerCase() === username.toLowerCase()) pendingPayments.delete(paymentId);
+      }
+      try {
+        const chatFile = path.join(CHATS_DIR, username + '.json');
+        if (fs.existsSync(chatFile)) fs.unlinkSync(chatFile);
+      } catch (_) {}
+      try {
+        const receipts = readReceiptsFile().filter(item => String(item.username || '').toLowerCase() !== username.toLowerCase());
+        writeReceiptsFile(receipts);
+      } catch (_) {}
+      if (typeof v2db !== 'undefined') {
+        const owned = key => String(key || '').toLowerCase() === username.toLowerCase();
+        v2db.grades = v2db.grades.filter(x => !owned(x.user));
+        v2db.tickets = v2db.tickets.filter(x => !owned(x.user));
+        v2db.purchases = v2db.purchases.filter(x => !owned(x.user));
+        v2db.notifications = v2db.notifications.filter(x => !owned(x.user));
+        v2db.messages = v2db.messages.filter(x => !owned(x.user));
+        v2db.videos = v2db.videos.filter(x => !owned(x.owner));
+        v2db.files = v2db.files.filter(x => !owned(x.owner));
+        v2db.teacherChat = v2db.teacherChat.filter(x => !owned(x.user));
+        if (v2db.bourseAccounts) delete v2db.bourseAccounts[username];
+        v2db.classes = v2db.classes.filter(x => !owned(x.teacher));
+        const retainedClassIds = new Set(v2db.classes.map(x => x.id));
+        v2db.classBooks = v2db.classBooks.filter(x => retainedClassIds.has(x.classId));
+        v2db.classes.forEach(cls => { cls.members = (cls.members || []).filter(member => !owned(member)); });
+        v2db.contests.forEach(contest => { contest.entries = (contest.entries || []).filter(member => !owned(member)); });
+        for (const room of Object.values(v2db.rooms || {})) {
+          if (room && room.users) delete room.users[username];
+          if (room && Array.isArray(room.chat)) room.chat = room.chat.filter(item => !owned(item.user));
+        }
+      }
       return res.json({ ok: true, deleted: true });
     }
 
