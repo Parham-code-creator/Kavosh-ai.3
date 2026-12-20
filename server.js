@@ -3001,7 +3001,7 @@ app.post('/api/files/upload', requireAuth, async (req, res) => {
   try {
     if (!dbReady || !pgPool) return res.status(503).json({ ok: false, error: 'ذخیره‌سازی فایل هنوز آماده نیست' });
     const body = req.body || {};
-    const name = path.basename(String(body.name || 'document.pdf').replace(/[\\\\/\\\\]/g, '/')).replace(/[\\x00-\\x1f\\x7f]/g, '').slice(0, 120) || 'document.pdf';
+    const name = String(body.name || 'document.pdf').split('/').pop().split(String.fromCharCode(92)).pop().split('').filter(ch => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join('').slice(0, 120) || 'document.pdf';
     const mimeType = String(body.mimeType || 'application/pdf').toLowerCase().split(';')[0].trim();
     if (mimeType !== 'application/pdf' || !name.toLowerCase().endsWith('.pdf')) {
       console.warn('Rejected PDF upload metadata:', { name, mimeType });
