@@ -1457,6 +1457,121 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
+            // early bind (functions are hoisted in this scope)
+        // expose all handlers for onclick (DOMContentLoaded scope fix)
+        try { if (typeof adminReplyTicket === 'function') window.adminReplyTicket = adminReplyTicket; } catch (e) {}
+        try { if (typeof applyDiscountCode === 'function') window.applyDiscountCode = applyDiscountCode; } catch (e) {}
+        try { if (typeof approveReceipt === 'function') window.approveReceipt = approveReceipt; } catch (e) {}
+        try { if (typeof banUser === 'function') window.banUser = banUser; } catch (e) {}
+        try { if (typeof changeDuration === 'function') window.changeDuration = changeDuration; } catch (e) {}
+        try { if (typeof clearChat === 'function') window.clearChat = clearChat; } catch (e) {}
+        try { if (typeof closeAdminChatsModal === 'function') window.closeAdminChatsModal = closeAdminChatsModal; } catch (e) {}
+        try { if (typeof closeAdminModal === 'function') window.closeAdminModal = closeAdminModal; } catch (e) {}
+        try { if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal; } catch (e) {}
+        try { if (typeof closeConfirmModal === 'function') window.closeConfirmModal = closeConfirmModal; } catch (e) {}
+        try { if (typeof closeFeedbackModal === 'function') window.closeFeedbackModal = closeFeedbackModal; } catch (e) {}
+        try { if (typeof closeInputModal === 'function') window.closeInputModal = closeInputModal; } catch (e) {}
+        try { if (typeof closeLibraryView === 'function') window.closeLibraryView = closeLibraryView; } catch (e) {}
+        try { if (typeof closeMyTicket === 'function') window.closeMyTicket = closeMyTicket; } catch (e) {}
+        try { if (typeof closePlansModal === 'function') window.closePlansModal = closePlansModal; } catch (e) {}
+        try { if (typeof closeProfileModal === 'function') window.closeProfileModal = closeProfileModal; } catch (e) {}
+        try { if (typeof closeSidebarMobile === 'function') window.closeSidebarMobile = closeSidebarMobile; } catch (e) {}
+        try { if (typeof closeTicketModal === 'function') window.closeTicketModal = closeTicketModal; } catch (e) {}
+        try { if (typeof closeV2Tools === 'function') window.closeV2Tools = closeV2Tools; } catch (e) {}
+        try { if (typeof closeWelcomeModal === 'function') window.closeWelcomeModal = closeWelcomeModal; } catch (e) {}
+        try { if (typeof confirmClearAllChats === 'function') window.confirmClearAllChats = confirmClearAllChats; } catch (e) {}
+        try { if (typeof confirmDeleteMyAccount === 'function') window.confirmDeleteMyAccount = confirmDeleteMyAccount; } catch (e) {}
+        try { if (typeof confirmDeleteSingleChat === 'function') window.confirmDeleteSingleChat = confirmDeleteSingleChat; } catch (e) {}
+        try { if (typeof confirmLogout === 'function') window.confirmLogout = confirmLogout; } catch (e) {}
+        try { if (typeof copyAccountUid === 'function') window.copyAccountUid = copyAccountUid; } catch (e) {}
+        try { if (typeof copyCodeBlock === 'function') window.copyCodeBlock = copyCodeBlock; } catch (e) {}
+        try { if (typeof copyPayCardNumber === 'function') window.copyPayCardNumber = copyPayCardNumber; } catch (e) {}
+        try { if (typeof copyProfileUid === 'function') window.copyProfileUid = copyProfileUid; } catch (e) {}
+        try { if (typeof createDiscountCode === 'function') window.createDiscountCode = createDiscountCode; } catch (e) {}
+        try { if (typeof createFolderPrompt === 'function') window.createFolderPrompt = createFolderPrompt; } catch (e) {}
+        try { if (typeof deleteDiscountCode === 'function') window.deleteDiscountCode = deleteDiscountCode; } catch (e) {}
+        try { if (typeof downloadCodeBlock === 'function') window.downloadCodeBlock = downloadCodeBlock; } catch (e) {}
+        try { if (typeof downloadGeneratedImage === 'function') window.downloadGeneratedImage = downloadGeneratedImage; } catch (e) {}
+        try { if (typeof executeConfirmAction === 'function') window.executeConfirmAction = executeConfirmAction; } catch (e) {}
+        try { if (typeof fillAndSend === 'function') window.fillAndSend = fillAndSend; } catch (e) {}
+        try { if (typeof fillDiscountCode === 'function') window.fillDiscountCode = fillDiscountCode; } catch (e) {}
+        try { if (typeof filterLibraryByFolder === 'function') window.filterLibraryByFolder = filterLibraryByFolder; } catch (e) {}
+        try { if (typeof finishUidModal === 'function') window.finishUidModal = finishUidModal; } catch (e) {}
+        try { if (typeof generateImage === 'function') window.generateImage = generateImage; } catch (e) {}
+        try { if (typeof goBack === 'function') window.goBack = goBack; } catch (e) {}
+        try { if (typeof handleLogin === 'function') window.handleLogin = handleLogin; } catch (e) {}
+        try { if (typeof handleRegister === 'function') window.handleRegister = handleRegister; } catch (e) {}
+        try { if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction; } catch (e) {}
+        try { if (typeof loadChat === 'function') window.loadChat = loadChat; } catch (e) {}
+        try { if (typeof loadChatFromLibrary === 'function') window.loadChatFromLibrary = loadChatFromLibrary; } catch (e) {}
+        try { if (typeof messageToPdf === 'function') window.messageToPdf = messageToPdf; } catch (e) {}
+        try { if (typeof moveChatToFolder === 'function') window.moveChatToFolder = moveChatToFolder; } catch (e) {}
+        try { if (typeof newChat === 'function') window.newChat = newChat; } catch (e) {}
+        try { if (typeof notifyUsersAboutDiscount === 'function') window.notifyUsersAboutDiscount = notifyUsersAboutDiscount; } catch (e) {}
+        try { if (typeof openAdminModal === 'function') window.openAdminModal = openAdminModal; } catch (e) {}
+        try { if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal; } catch (e) {}
+        try { if (typeof openLibrary === 'function') window.openLibrary = openLibrary; } catch (e) {}
+        try { if (typeof openPlansModal === 'function') window.openPlansModal = openPlansModal; } catch (e) {}
+        try { if (typeof openProfileModal === 'function') window.openProfileModal = openProfileModal; } catch (e) {}
+        try { if (typeof openReceiptLightbox === 'function') window.openReceiptLightbox = openReceiptLightbox; } catch (e) {}
+        try { if (typeof openTicketModal === 'function') window.openTicketModal = openTicketModal; } catch (e) {}
+        try { if (typeof openV2Tools === 'function') window.openV2Tools = openV2Tools; } catch (e) {}
+        try { if (typeof promptMoveToFolder === 'function') window.promptMoveToFolder = promptMoveToFolder; } catch (e) {}
+        try { if (typeof rateMessage === 'function') window.rateMessage = rateMessage; } catch (e) {}
+        try { if (typeof regenerateAccountUid === 'function') window.regenerateAccountUid = regenerateAccountUid; } catch (e) {}
+        try { if (typeof rejectReceipt === 'function') window.rejectReceipt = rejectReceipt; } catch (e) {}
+        try { if (typeof removeAttachedFile === 'function') window.removeAttachedFile = removeAttachedFile; } catch (e) {}
+        try { if (typeof renameChatPrompt === 'function') window.renameChatPrompt = renameChatPrompt; } catch (e) {}
+        try { if (typeof reportMessage === 'function') window.reportMessage = reportMessage; } catch (e) {}
+        try { if (typeof requestEitaaContact === 'function') window.requestEitaaContact = requestEitaaContact; } catch (e) {}
+        try { if (typeof saveAdminPlanPrices === 'function') window.saveAdminPlanPrices = saveAdminPlanPrices; } catch (e) {}
+        try { if (typeof saveEitaaConfig === 'function') window.saveEitaaConfig = saveEitaaConfig; } catch (e) {}
+        try { if (typeof scrollProfileModal === 'function') window.scrollProfileModal = scrollProfileModal; } catch (e) {}
+        try { if (typeof selectPlan === 'function') window.selectPlan = selectPlan; } catch (e) {}
+        try { if (typeof sendMessage === 'function') window.sendMessage = sendMessage; } catch (e) {}
+        try { if (typeof sendRecoverOtp === 'function') window.sendRecoverOtp = sendRecoverOtp; } catch (e) {}
+        try { if (typeof setAppTheme === 'function') window.setAppTheme = setAppTheme; } catch (e) {}
+        try { if (typeof setModeAndFocus === 'function') window.setModeAndFocus = setModeAndFocus; } catch (e) {}
+        try { if (typeof setPayMode === 'function') window.setPayMode = setPayMode; } catch (e) {}
+        try { if (typeof shareMessage === 'function') window.shareMessage = shareMessage; } catch (e) {}
+        try { if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess; } catch (e) {}
+        try { if (typeof submitFeedback === 'function') window.submitFeedback = submitFeedback; } catch (e) {}
+        try { if (typeof submitRecoverAccount === 'function') window.submitRecoverAccount = submitRecoverAccount; } catch (e) {}
+        try { if (typeof switchLibraryFullTab === 'function') window.switchLibraryFullTab = switchLibraryFullTab; } catch (e) {}
+        try { if (typeof switchTab === 'function') window.switchTab = switchTab; } catch (e) {}
+        try { if (typeof toggleChatMenu === 'function') window.toggleChatMenu = toggleChatMenu; } catch (e) {}
+        try { if (typeof toggleMode === 'function') window.toggleMode = toggleMode; } catch (e) {}
+        try { if (typeof toggleMsgMenu === 'function') window.toggleMsgMenu = toggleMsgMenu; } catch (e) {}
+        try { if (typeof toggleRecoverBox === 'function') window.toggleRecoverBox = toggleRecoverBox; } catch (e) {}
+        try { if (typeof toggleSidebar === 'function') window.toggleSidebar = toggleSidebar; } catch (e) {}
+        try { if (typeof toggleTheme === 'function') window.toggleTheme = toggleTheme; } catch (e) {}
+        try { if (typeof toggleVoiceInput === 'function') window.toggleVoiceInput = toggleVoiceInput; } catch (e) {}
+        try { if (typeof unbanUser === 'function') window.unbanUser = unbanUser; } catch (e) {}
+        try { if (typeof userReplyTicket === 'function') window.userReplyTicket = userReplyTicket; } catch (e) {}
+        try { if (typeof v2AddGrade === 'function') window.v2AddGrade = v2AddGrade; } catch (e) {}
+        try { if (typeof v2AdminSummary === 'function') window.v2AdminSummary = v2AdminSummary; } catch (e) {}
+        try { if (typeof v2Bourse === 'function') window.v2Bourse = v2Bourse; } catch (e) {}
+        try { if (typeof v2BourseTrade === 'function') window.v2BourseTrade = v2BourseTrade; } catch (e) {}
+        try { if (typeof v2Buy === 'function') window.v2Buy = v2Buy; } catch (e) {}
+        try { if (typeof v2Contests === 'function') window.v2Contests = v2Contests; } catch (e) {}
+        try { if (typeof v2CreateClass === 'function') window.v2CreateClass = v2CreateClass; } catch (e) {}
+        try { if (typeof v2JoinClass === 'function') window.v2JoinClass = v2JoinClass; } catch (e) {}
+        try { if (typeof v2KnowIngest === 'function') window.v2KnowIngest = v2KnowIngest; } catch (e) {}
+        try { if (typeof v2KnowSearch === 'function') window.v2KnowSearch = v2KnowSearch; } catch (e) {}
+        try { if (typeof v2Ktba === 'function') window.v2Ktba = v2Ktba; } catch (e) {}
+        try { if (typeof v2ListClasses === 'function') window.v2ListClasses = v2ListClasses; } catch (e) {}
+        try { if (typeof v2LoadModels === 'function') window.v2LoadModels = v2LoadModels; } catch (e) {}
+        try { if (typeof v2LoadNews === 'function') window.v2LoadNews = v2LoadNews; } catch (e) {}
+        try { if (typeof v2RoomChat === 'function') window.v2RoomChat = v2RoomChat; } catch (e) {}
+        try { if (typeof v2RoomJoin === 'function') window.v2RoomJoin = v2RoomJoin; } catch (e) {}
+        try { if (typeof v2RoomSaveBoard === 'function') window.v2RoomSaveBoard = v2RoomSaveBoard; } catch (e) {}
+        try { if (typeof v2Shop === 'function') window.v2Shop = v2Shop; } catch (e) {}
+        try { if (typeof v2TeacherChat === 'function') window.v2TeacherChat = v2TeacherChat; } catch (e) {}
+        try { if (typeof v2Videos === 'function') window.v2Videos = v2Videos; } catch (e) {}
+        try { if (typeof v2WebSearch === 'function') window.v2WebSearch = v2WebSearch; } catch (e) {}
+        try { if (typeof viewUserChats === 'function') window.viewUserChats = viewUserChats; } catch (e) {}
+        console.log('Kavosh buttons ready', Object.keys(window).filter(k=>typeof window[k]==='function'&&k.indexOf('open')===0).slice(0,8));
+
             applyLanguage(currentLang);
             initTheme();
             // بازیابی نشست فقط اگر کاربر اجازه ذخیره داده باشد (یا نشست ایتا)
@@ -1897,75 +2012,90 @@
             currentLang = lang;
             localStorage.setItem('kavosh_lang', lang);
             const root = document.getElementById('html-root');
-            const t = translations[lang];
-
-            if (lang === 'en') {
-                root.setAttribute('dir', 'ltr');
-                root.setAttribute('lang', 'en');
-            } else {
-                root.setAttribute('dir', 'rtl');
-                root.setAttribute('lang', 'fa');
+            const t = translations[lang] || translations.fa || {};
+            function setTxt(id, val) {
+                try {
+                    const el = document.getElementById(id);
+                    if (el && val != null) el.innerText = val;
+                } catch (e) {}
+            }
+            function setHTML(id, val) {
+                try {
+                    const el = document.getElementById(id);
+                    if (el && val != null) el.innerHTML = val;
+                } catch (e) {}
             }
 
-            document.getElementById('page-title').innerText = t.pageTitle;
-            document.getElementById('ui-brand-name').innerText = t.brandName;
-            document.getElementById('ui-warning-text').innerText = t.warningText;
-            document.getElementById('ui-copyright').innerText = t.copyright;
-            document.getElementById('ui-new-chat').innerText = t.newChat;
-            document.getElementById('ui-sub-level').innerText = t.subLevel;
-            document.getElementById('ui-daily-msg').innerText = t.dailyMsg;
-            document.getElementById('ui-daily-img').innerText = t.dailyImg;
-            document.getElementById('ui-upgrade').innerText = t.upgrade;
-            document.getElementById('ui-support').innerText = t.support;
+
+            if (root) {
+                if (lang === 'en') {
+                    root.setAttribute('dir', 'ltr');
+                    root.setAttribute('lang', 'en');
+                } else {
+                    root.setAttribute('dir', 'rtl');
+                    root.setAttribute('lang', 'fa');
+                }
+            }
+
+            setTxt('page-title', t.pageTitle);
+            setTxt('ui-brand-name', t.brandName);
+            setTxt('ui-warning-text', t.warningText);
+            setTxt('ui-copyright', t.copyright);
+            setTxt('ui-new-chat', t.newChat);
+            setTxt('ui-sub-level', t.subLevel);
+            setTxt('ui-daily-msg', t.dailyMsg);
+            setTxt('ui-daily-img', t.dailyImg);
+            setTxt('ui-upgrade', t.upgrade);
+            setTxt('ui-support', t.support);
             const _ap = document.getElementById('ui-aparat'); if (_ap) _ap.innerText = t.aparat;
             const _yt = document.getElementById('ui-youtube'); if (_yt) _yt.innerText = t.youtube;
             (document.getElementById('ui-yt-note')||{}).innerText = t.ytNote;
-            document.getElementById('ui-recent-chats').innerText = t.recentChats;
-            document.getElementById('ui-clear-all').innerText = t.clearAll;
-            document.getElementById('ui-no-chats').innerText = t.noChats;
-            document.getElementById('ui-auth-btn-text').innerText = currentUser ? currentUser.username : t.authBtn;
-            document.getElementById('user-display-name').innerText = currentUser ? currentUser.username : t.guest;
-            document.getElementById('user-status-text').innerText = currentUser ? (currentUser.isAdmin ? 'Admin' : 'User') : t.needLogin;
+            setTxt('ui-recent-chats', t.recentChats);
+            setTxt('ui-clear-all', t.clearAll);
+            setTxt('ui-no-chats', t.noChats);
+            setTxt('ui-auth-btn-text', currentUser ? currentUser.username : t.authBtn);
+            setTxt('user-display-name', currentUser ? currentUser.username : t.guest);
+            setTxt('user-status-text', currentUser ? (currentUser.isAdmin ? 'Admin' : 'User') : t.needLogin);
             document.getElementById('language-select').value = lang;
 
-            document.getElementById('ui-settings-title').innerText = t.settingsTitle;
-            document.getElementById('ui-label-lang').innerText = t.labelLang;
-            document.getElementById('ui-label-username').innerText = t.labelUsername;
-            document.getElementById('ui-label-pass').innerText = t.labelPass;
-            document.getElementById('ui-label-curr').innerText = t.labelCurr;
-            document.getElementById('ui-label-new').innerText = t.labelNew;
-            document.getElementById('ui-label-conf').innerText = t.labelConf;
-            document.getElementById('ui-save-btn').innerText = t.saveBtn;
+            setTxt('ui-settings-title', t.settingsTitle);
+            setTxt('ui-label-lang', t.labelLang);
+            setTxt('ui-label-username', t.labelUsername);
+            setTxt('ui-label-pass', t.labelPass);
+            setTxt('ui-label-curr', t.labelCurr);
+            setTxt('ui-label-new', t.labelNew);
+            setTxt('ui-label-conf', t.labelConf);
+            setTxt('ui-save-btn', t.saveBtn);
 
-            document.getElementById('tab-login-btn').innerText = t.loginTab;
-            document.getElementById('tab-register-btn').innerText = t.registerTab;
+            setTxt('tab-login-btn', t.loginTab);
+            setTxt('tab-register-btn', t.registerTab);
             document.getElementById('login-username').placeholder = t.loginPlaceholder;
             document.getElementById('login-password').placeholder = t.passPlaceholder;
-            document.getElementById('ui-login-submit').innerText = t.loginSubmit;
+            setTxt('ui-login-submit', t.loginSubmit);
 
             document.getElementById('reg-username').placeholder = t.regUserPlaceholder;
             document.getElementById('reg-password').placeholder = t.regPassPlaceholder;
             document.getElementById('reg-confirm-password').placeholder = t.regConfPlaceholder;
-            document.getElementById('ui-reg-submit').innerText = t.regSubmit;
+            setTxt('ui-reg-submit', t.regSubmit);
 
-            document.getElementById('ui-ticket-title').innerText = t.ticketTitle;
-            document.getElementById('ui-ticket-subj-label').innerText = t.ticketSubjLabel;
-            document.getElementById('ui-ticket-msg-label').innerText = t.ticketMsgLabel;
-            document.getElementById('ui-ticket-send').innerText = t.ticketSend;
+            setTxt('ui-ticket-title', t.ticketTitle);
+            setTxt('ui-ticket-subj-label', t.ticketSubjLabel);
+            setTxt('ui-ticket-msg-label', t.ticketMsgLabel);
+            setTxt('ui-ticket-send', t.ticketSend);
 
-            document.getElementById('ui-plans-title').innerText = t.plansTitle;
-            document.getElementById('ui-pay-header').innerText = t.payHeader;
-            document.getElementById('ui-card-label').innerText = t.cardLabel;
-            document.getElementById('ui-receipt-btn').innerText = t.receiptBtn;
+            setTxt('ui-plans-title', t.plansTitle);
+            setTxt('ui-pay-header', t.payHeader);
+            setTxt('ui-card-label', t.cardLabel);
+            setTxt('ui-receipt-btn', t.receiptBtn);
 
-            document.getElementById('ui-admin-title').innerText = t.adminTitle;
-            document.getElementById('ui-admin-users-title').innerText = t.adminUsersTitle;
-            document.getElementById('ui-admin-rec-title').innerText = t.adminRecTitle;
-            document.getElementById('ui-admin-tkt-title').innerText = t.adminTktTitle;
-            document.getElementById('ui-no-rec').innerText = t.noRec;
-            document.getElementById('ui-no-tkt').innerText = t.noTkt;
-            document.getElementById('ui-admin-logout').innerText = t.adminLogout;
-            document.getElementById('ui-admin-close').innerText = t.adminClose;
+            setTxt('ui-admin-title', t.adminTitle);
+            setTxt('ui-admin-users-title', t.adminUsersTitle);
+            setTxt('ui-admin-rec-title', t.adminRecTitle);
+            setTxt('ui-admin-tkt-title', t.adminTktTitle);
+            setTxt('ui-no-rec', t.noRec);
+            setTxt('ui-no-tkt', t.noTkt);
+            setTxt('ui-admin-logout', t.adminLogout);
+            setTxt('ui-admin-close', t.adminClose);
 
             const modeTextEl = document.getElementById('mode-text');
             if (modeTextEl) modeTextEl.innerText = inputMode === 'text' ? t.modeText : t.modeImage;
@@ -6419,19 +6549,119 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
     });
 
         // —— دکمه‌ها: اتصال سراسری (حتماً روی window) ——
-        window.handleSendAction = handleSendAction;
-        window.openAuthModal = openAuthModal;
-        window.closeAuthModal = closeAuthModal;
-        window.handleLogin = handleLogin;
-        window.handleRegister = handleRegister;
-        window.sendMessage = sendMessage;
-        if (typeof generateImage === 'function') window.generateImage = generateImage;
-        if (typeof switchTab === 'function') window.switchTab = switchTab;
-        if (typeof newChat === 'function') window.newChat = newChat;
-        if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess;
-        if (typeof fillAndSend === 'function') window.fillAndSend = fillAndSend;
-        if (typeof toggleMode === 'function') window.toggleMode = toggleMode;
-        console.log('Kavosh buttons ready');
+        // expose all handlers for onclick (DOMContentLoaded scope fix)
+        try { if (typeof adminReplyTicket === 'function') window.adminReplyTicket = adminReplyTicket; } catch (e) {}
+        try { if (typeof applyDiscountCode === 'function') window.applyDiscountCode = applyDiscountCode; } catch (e) {}
+        try { if (typeof approveReceipt === 'function') window.approveReceipt = approveReceipt; } catch (e) {}
+        try { if (typeof banUser === 'function') window.banUser = banUser; } catch (e) {}
+        try { if (typeof changeDuration === 'function') window.changeDuration = changeDuration; } catch (e) {}
+        try { if (typeof clearChat === 'function') window.clearChat = clearChat; } catch (e) {}
+        try { if (typeof closeAdminChatsModal === 'function') window.closeAdminChatsModal = closeAdminChatsModal; } catch (e) {}
+        try { if (typeof closeAdminModal === 'function') window.closeAdminModal = closeAdminModal; } catch (e) {}
+        try { if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal; } catch (e) {}
+        try { if (typeof closeConfirmModal === 'function') window.closeConfirmModal = closeConfirmModal; } catch (e) {}
+        try { if (typeof closeFeedbackModal === 'function') window.closeFeedbackModal = closeFeedbackModal; } catch (e) {}
+        try { if (typeof closeInputModal === 'function') window.closeInputModal = closeInputModal; } catch (e) {}
+        try { if (typeof closeLibraryView === 'function') window.closeLibraryView = closeLibraryView; } catch (e) {}
+        try { if (typeof closeMyTicket === 'function') window.closeMyTicket = closeMyTicket; } catch (e) {}
+        try { if (typeof closePlansModal === 'function') window.closePlansModal = closePlansModal; } catch (e) {}
+        try { if (typeof closeProfileModal === 'function') window.closeProfileModal = closeProfileModal; } catch (e) {}
+        try { if (typeof closeSidebarMobile === 'function') window.closeSidebarMobile = closeSidebarMobile; } catch (e) {}
+        try { if (typeof closeTicketModal === 'function') window.closeTicketModal = closeTicketModal; } catch (e) {}
+        try { if (typeof closeV2Tools === 'function') window.closeV2Tools = closeV2Tools; } catch (e) {}
+        try { if (typeof closeWelcomeModal === 'function') window.closeWelcomeModal = closeWelcomeModal; } catch (e) {}
+        try { if (typeof confirmClearAllChats === 'function') window.confirmClearAllChats = confirmClearAllChats; } catch (e) {}
+        try { if (typeof confirmDeleteMyAccount === 'function') window.confirmDeleteMyAccount = confirmDeleteMyAccount; } catch (e) {}
+        try { if (typeof confirmDeleteSingleChat === 'function') window.confirmDeleteSingleChat = confirmDeleteSingleChat; } catch (e) {}
+        try { if (typeof confirmLogout === 'function') window.confirmLogout = confirmLogout; } catch (e) {}
+        try { if (typeof copyAccountUid === 'function') window.copyAccountUid = copyAccountUid; } catch (e) {}
+        try { if (typeof copyCodeBlock === 'function') window.copyCodeBlock = copyCodeBlock; } catch (e) {}
+        try { if (typeof copyPayCardNumber === 'function') window.copyPayCardNumber = copyPayCardNumber; } catch (e) {}
+        try { if (typeof copyProfileUid === 'function') window.copyProfileUid = copyProfileUid; } catch (e) {}
+        try { if (typeof createDiscountCode === 'function') window.createDiscountCode = createDiscountCode; } catch (e) {}
+        try { if (typeof createFolderPrompt === 'function') window.createFolderPrompt = createFolderPrompt; } catch (e) {}
+        try { if (typeof deleteDiscountCode === 'function') window.deleteDiscountCode = deleteDiscountCode; } catch (e) {}
+        try { if (typeof downloadCodeBlock === 'function') window.downloadCodeBlock = downloadCodeBlock; } catch (e) {}
+        try { if (typeof downloadGeneratedImage === 'function') window.downloadGeneratedImage = downloadGeneratedImage; } catch (e) {}
+        try { if (typeof executeConfirmAction === 'function') window.executeConfirmAction = executeConfirmAction; } catch (e) {}
+        try { if (typeof fillAndSend === 'function') window.fillAndSend = fillAndSend; } catch (e) {}
+        try { if (typeof fillDiscountCode === 'function') window.fillDiscountCode = fillDiscountCode; } catch (e) {}
+        try { if (typeof filterLibraryByFolder === 'function') window.filterLibraryByFolder = filterLibraryByFolder; } catch (e) {}
+        try { if (typeof finishUidModal === 'function') window.finishUidModal = finishUidModal; } catch (e) {}
+        try { if (typeof generateImage === 'function') window.generateImage = generateImage; } catch (e) {}
+        try { if (typeof goBack === 'function') window.goBack = goBack; } catch (e) {}
+        try { if (typeof handleLogin === 'function') window.handleLogin = handleLogin; } catch (e) {}
+        try { if (typeof handleRegister === 'function') window.handleRegister = handleRegister; } catch (e) {}
+        try { if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction; } catch (e) {}
+        try { if (typeof loadChat === 'function') window.loadChat = loadChat; } catch (e) {}
+        try { if (typeof loadChatFromLibrary === 'function') window.loadChatFromLibrary = loadChatFromLibrary; } catch (e) {}
+        try { if (typeof messageToPdf === 'function') window.messageToPdf = messageToPdf; } catch (e) {}
+        try { if (typeof moveChatToFolder === 'function') window.moveChatToFolder = moveChatToFolder; } catch (e) {}
+        try { if (typeof newChat === 'function') window.newChat = newChat; } catch (e) {}
+        try { if (typeof notifyUsersAboutDiscount === 'function') window.notifyUsersAboutDiscount = notifyUsersAboutDiscount; } catch (e) {}
+        try { if (typeof openAdminModal === 'function') window.openAdminModal = openAdminModal; } catch (e) {}
+        try { if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal; } catch (e) {}
+        try { if (typeof openLibrary === 'function') window.openLibrary = openLibrary; } catch (e) {}
+        try { if (typeof openPlansModal === 'function') window.openPlansModal = openPlansModal; } catch (e) {}
+        try { if (typeof openProfileModal === 'function') window.openProfileModal = openProfileModal; } catch (e) {}
+        try { if (typeof openReceiptLightbox === 'function') window.openReceiptLightbox = openReceiptLightbox; } catch (e) {}
+        try { if (typeof openTicketModal === 'function') window.openTicketModal = openTicketModal; } catch (e) {}
+        try { if (typeof openV2Tools === 'function') window.openV2Tools = openV2Tools; } catch (e) {}
+        try { if (typeof promptMoveToFolder === 'function') window.promptMoveToFolder = promptMoveToFolder; } catch (e) {}
+        try { if (typeof rateMessage === 'function') window.rateMessage = rateMessage; } catch (e) {}
+        try { if (typeof regenerateAccountUid === 'function') window.regenerateAccountUid = regenerateAccountUid; } catch (e) {}
+        try { if (typeof rejectReceipt === 'function') window.rejectReceipt = rejectReceipt; } catch (e) {}
+        try { if (typeof removeAttachedFile === 'function') window.removeAttachedFile = removeAttachedFile; } catch (e) {}
+        try { if (typeof renameChatPrompt === 'function') window.renameChatPrompt = renameChatPrompt; } catch (e) {}
+        try { if (typeof reportMessage === 'function') window.reportMessage = reportMessage; } catch (e) {}
+        try { if (typeof requestEitaaContact === 'function') window.requestEitaaContact = requestEitaaContact; } catch (e) {}
+        try { if (typeof saveAdminPlanPrices === 'function') window.saveAdminPlanPrices = saveAdminPlanPrices; } catch (e) {}
+        try { if (typeof saveEitaaConfig === 'function') window.saveEitaaConfig = saveEitaaConfig; } catch (e) {}
+        try { if (typeof scrollProfileModal === 'function') window.scrollProfileModal = scrollProfileModal; } catch (e) {}
+        try { if (typeof selectPlan === 'function') window.selectPlan = selectPlan; } catch (e) {}
+        try { if (typeof sendMessage === 'function') window.sendMessage = sendMessage; } catch (e) {}
+        try { if (typeof sendRecoverOtp === 'function') window.sendRecoverOtp = sendRecoverOtp; } catch (e) {}
+        try { if (typeof setAppTheme === 'function') window.setAppTheme = setAppTheme; } catch (e) {}
+        try { if (typeof setModeAndFocus === 'function') window.setModeAndFocus = setModeAndFocus; } catch (e) {}
+        try { if (typeof setPayMode === 'function') window.setPayMode = setPayMode; } catch (e) {}
+        try { if (typeof shareMessage === 'function') window.shareMessage = shareMessage; } catch (e) {}
+        try { if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess; } catch (e) {}
+        try { if (typeof submitFeedback === 'function') window.submitFeedback = submitFeedback; } catch (e) {}
+        try { if (typeof submitRecoverAccount === 'function') window.submitRecoverAccount = submitRecoverAccount; } catch (e) {}
+        try { if (typeof switchLibraryFullTab === 'function') window.switchLibraryFullTab = switchLibraryFullTab; } catch (e) {}
+        try { if (typeof switchTab === 'function') window.switchTab = switchTab; } catch (e) {}
+        try { if (typeof toggleChatMenu === 'function') window.toggleChatMenu = toggleChatMenu; } catch (e) {}
+        try { if (typeof toggleMode === 'function') window.toggleMode = toggleMode; } catch (e) {}
+        try { if (typeof toggleMsgMenu === 'function') window.toggleMsgMenu = toggleMsgMenu; } catch (e) {}
+        try { if (typeof toggleRecoverBox === 'function') window.toggleRecoverBox = toggleRecoverBox; } catch (e) {}
+        try { if (typeof toggleSidebar === 'function') window.toggleSidebar = toggleSidebar; } catch (e) {}
+        try { if (typeof toggleTheme === 'function') window.toggleTheme = toggleTheme; } catch (e) {}
+        try { if (typeof toggleVoiceInput === 'function') window.toggleVoiceInput = toggleVoiceInput; } catch (e) {}
+        try { if (typeof unbanUser === 'function') window.unbanUser = unbanUser; } catch (e) {}
+        try { if (typeof userReplyTicket === 'function') window.userReplyTicket = userReplyTicket; } catch (e) {}
+        try { if (typeof v2AddGrade === 'function') window.v2AddGrade = v2AddGrade; } catch (e) {}
+        try { if (typeof v2AdminSummary === 'function') window.v2AdminSummary = v2AdminSummary; } catch (e) {}
+        try { if (typeof v2Bourse === 'function') window.v2Bourse = v2Bourse; } catch (e) {}
+        try { if (typeof v2BourseTrade === 'function') window.v2BourseTrade = v2BourseTrade; } catch (e) {}
+        try { if (typeof v2Buy === 'function') window.v2Buy = v2Buy; } catch (e) {}
+        try { if (typeof v2Contests === 'function') window.v2Contests = v2Contests; } catch (e) {}
+        try { if (typeof v2CreateClass === 'function') window.v2CreateClass = v2CreateClass; } catch (e) {}
+        try { if (typeof v2JoinClass === 'function') window.v2JoinClass = v2JoinClass; } catch (e) {}
+        try { if (typeof v2KnowIngest === 'function') window.v2KnowIngest = v2KnowIngest; } catch (e) {}
+        try { if (typeof v2KnowSearch === 'function') window.v2KnowSearch = v2KnowSearch; } catch (e) {}
+        try { if (typeof v2Ktba === 'function') window.v2Ktba = v2Ktba; } catch (e) {}
+        try { if (typeof v2ListClasses === 'function') window.v2ListClasses = v2ListClasses; } catch (e) {}
+        try { if (typeof v2LoadModels === 'function') window.v2LoadModels = v2LoadModels; } catch (e) {}
+        try { if (typeof v2LoadNews === 'function') window.v2LoadNews = v2LoadNews; } catch (e) {}
+        try { if (typeof v2RoomChat === 'function') window.v2RoomChat = v2RoomChat; } catch (e) {}
+        try { if (typeof v2RoomJoin === 'function') window.v2RoomJoin = v2RoomJoin; } catch (e) {}
+        try { if (typeof v2RoomSaveBoard === 'function') window.v2RoomSaveBoard = v2RoomSaveBoard; } catch (e) {}
+        try { if (typeof v2Shop === 'function') window.v2Shop = v2Shop; } catch (e) {}
+        try { if (typeof v2TeacherChat === 'function') window.v2TeacherChat = v2TeacherChat; } catch (e) {}
+        try { if (typeof v2Videos === 'function') window.v2Videos = v2Videos; } catch (e) {}
+        try { if (typeof v2WebSearch === 'function') window.v2WebSearch = v2WebSearch; } catch (e) {}
+        try { if (typeof viewUserChats === 'function') window.viewUserChats = viewUserChats; } catch (e) {}
+        console.log('Kavosh buttons ready', Object.keys(window).filter(k=>typeof window[k]==='function'&&k.indexOf('open')===0).slice(0,8));
 
     
         }
