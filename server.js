@@ -1300,6 +1300,8 @@ app.post('/api/users-sync', (req, res) => {
 
     // First registration: store a server-side password hash and ignore all client-supplied roles/plans.
     if (idx < 0) {
+      const registrationIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+      if (!allowOtpAttempt(registrationIpLimiter, registrationIp, 8, 60 * 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد ثبت‌نام از این اتصال بیش از حد مجاز است' });
       const authenticated = (() => {
         const cookies = parseCookieHeader(req.headers.cookie);
         const h = String(req.headers.authorization || '');
@@ -1669,6 +1671,8 @@ function buildEitaaUserPayload(u, deviceId) {
 
 
 const loginLimiter = new Map();
+const loginIpLimiter = new Map();
+const registrationIpLimiter = new Map();
 function hashUserPassword(password, salt) {
   const actualSalt = salt || crypto.randomBytes(16).toString('base64url');
   const digest = crypto.scryptSync(String(password), actualSalt, 64).toString('base64url');
@@ -1690,6 +1694,8 @@ app.post('/api/auth/login', (req, res) => {
     if (!username || !password || username.length > 64 || password.length > 128) {
       return res.status(400).json({ ok: false, error: 'نام کاربری یا رمز عبور نامعتبر است' });
     }
+    const loginIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(loginIpLimiter, loginIp, 30, 15 * 60 * 1000)) return res.status(429).json({ ok: false, error: 'تلاش‌های ورود از این اتصال بیش از حد مجاز است' });
     if (!allowOtpAttempt(loginLimiter, username.toLowerCase(), 10, 15 * 60 * 1000)) {
       return res.status(429).json({ ok: false, error: 'تعداد تلاش ورود بیش از حد مجاز است' });
     }
