@@ -49,7 +49,7 @@ jobs:
           NODE
           PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters node server.js > /tmp/kavosh-server.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi' EXIT
+          trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; echo "--- Kavosh server log ---"; cat /tmp/kavosh-server.log || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi; exit "$status"' EXIT
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:3010/api/health > /tmp/kavosh-health.json; then break; fi
             sleep 1
