@@ -1570,6 +1570,20 @@ app.post('/api/activate-subscription', requireAdmin, (req, res) => {
   }
 });
 
+app.get('/api/quota', requireAuth, (req, res) => {
+  const username = String(req.auth.username || req.auth.sub).slice(0, 64);
+  if (isAdminSession(req.auth)) return res.json({ ok: true, unlimited: true, messages: { unlimited: true }, images: { unlimited: true } });
+  const day = new Date().toISOString().slice(0, 10);
+  const row = quotaUsage.get(username + ':' + day) || { messages: 0, images: 0 };
+  const limits = getUserQuotaLimits(username);
+  const nextReset = new Date(Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 1)).getTime();
+  res.json({
+    ok: true, day, resetAt: nextReset,
+    messages: { used: row.messages, limit: limits.messages, remaining: Math.max(0, limits.messages - row.messages) },
+    images: { used: row.images, limit: limits.images, remaining: Math.max(0, limits.images - row.images) }
+  });
+});
+
 app.get('/api/user-plan', requireSelfOrAdmin, (req, res) => {
   try {
     const requested = String(req.query.username || '').trim();
