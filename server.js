@@ -1356,6 +1356,13 @@ app.post('/api/users-sync', (req, res) => {
     const current = users[idx];
     if (incoming.phone) current.phone = String(incoming.phone).replace(/\D/g, '').slice(0, 20);
     if (incoming.displayName) current.displayName = String(incoming.displayName).slice(0, 80);
+    if (incoming.uid) {
+      const nextUid = String(incoming.uid).trim().slice(0, 80);
+      if (!/^[A-Za-z0-9_-]{4,80}$/.test(nextUid)) return res.status(400).json({ ok: false, error: 'شناسه حساب نامعتبر است' });
+      const duplicateUid = users.find(u => u !== current && String(u.uid || '').toLowerCase() === nextUid.toLowerCase());
+      if (duplicateUid) return res.status(409).json({ ok: false, error: 'این شناسه قبلاً استفاده شده است' });
+      current.uid = nextUid;
+    }
     writeUsersFile(users);
     return res.json({ ok: true, username, updated: true });
   } catch (e) {
