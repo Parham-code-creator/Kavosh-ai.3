@@ -121,7 +121,7 @@
   const saveHistory=()=>{if(restoring)return;const snap=readSettings();history=history.slice(0,historyAt+1);history.push(snap);if(history.length>60)history.shift();historyAt=history.length-1;};
   const filters=()=>['brightness','contrast','saturate','sepia','hue-rotate'].map(k=>{const x=$('[data-filter="'+k+'"]',root);return k+'('+x.value+(k==='hue-rotate'?'deg':'%')+')';}).join(' ');
   function syncPreview(){video.style.filter=filters();video.style.transform='rotate('+$('#kn-rotate',root).value+'deg) scaleX('+(['horizontal','both'].includes($('#kn-mirror',root).value)?'-1':'1')+') scaleY('+(['vertical','both'].includes($('#kn-mirror',root).value)?'-1':'1')+')';video.style.clipPath='inset('+$('#kn-crop',root).value+'%)';}
-  root.querySelectorAll('[data-filter],#kn-rotate,#kn-crop,#kn-mirror,#kn-direction,#kn-speed,#kn-volume,#kn-preset,#kn-start,#kn-end,#kn-overlay,#kn-audio,#kn-quality').forEach(x=>{x.addEventListener('input',()=>{syncPreview();if(x.id==='kn-volume')video.volume=Number(x.value)/100;if(x.id==='kn-preset')applyPreset(x.value);saveHistory();});x.addEventListener('change',()=>{if(x.id==='kn-speed')video.playbackRate=Number(x.value);});});
+  root.querySelectorAll('[data-filter],#kn-rotate,#kn-crop,#kn-mirror,#kn-direction,#kn-speed,#kn-volume,#kn-preset,#kn-start,#kn-end,#kn-overlay,#kn-audio,#kn-quality').forEach(x=>{x.addEventListener('input',()=>{syncPreview();if(x.id==='kn-volume')video.volume=Number(x.value)/100;if(x.id==='kn-preset')applyPreset(x.value);saveHistory();});x.addEventListener('change',()=>{if(x.id==='kn-speed')video.playbackRate=Number(x.value);if(x.id==='kn-preset'){applyPreset(x.value);saveHistory();}});});
   function applyPreset(name){const presets={cinema:{brightness:95,contrast:120,saturate:85,sepia:8,'hue-rotate':-4},mono:{brightness:100,contrast:112,saturate:0,sepia:0,'hue-rotate':0},nostalgia:{brightness:105,contrast:92,saturate:78,sepia:35,'hue-rotate':-8},vivid:{brightness:105,contrast:115,saturate:155,sepia:0,'hue-rotate':0}};if(!presets[name])return;Object.keys(presets[name]).forEach(k=>$('[data-filter="'+k+'"]',root).value=presets[name][k]);syncPreview();}
   $('#kn-speed',root).onchange=e=>video.playbackRate=Number(e.target.value);
   $('#kn-video-file',root).onchange=e=>{
@@ -134,7 +134,7 @@
   $('#kn-reset',root).onclick=()=>{
     root.querySelectorAll('[data-filter]').forEach(x=>x.value=x.dataset.filter==='hue-rotate'?0:100);
     $('[data-filter="sepia"]',root).value=0; $('#kn-rotate',root).value='0'; $('#kn-speed',root).value='1'; $('#kn-overlay',root).value='';
-    $('#kn-start',root).value='0'; $('#kn-end',root).value=''; $('#kn-crop',root).value='0'; $('#kn-mirror',root).value='none'; $('#kn-direction',root).value='forward'; $('#kn-volume',root).value='100'; $('#kn-preset',root).value='custom'; video.playbackRate=1;video.volume=1;syncPreview();saveHistory();
+    $('#kn-start',root).value='0'; $('#kn-end',root).value=''; $('#kn-crop',root).value='0'; $('#kn-mirror',root).value='none'; $('#kn-direction',root).value='forward'; $('#kn-volume',root).value='100'; $('#kn-preset',root).value='custom'; $('#kn-audio',root).value='on'; $('#kn-quality',root).value='720'; video.playbackRate=1;video.volume=1;syncPreview();saveHistory();
   };
   saveHistory();
   function drawLoopOnce(canvas,ctx){
