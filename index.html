@@ -4410,7 +4410,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function normalizeSessionUser(u) {
             if (!u || !u.username) return u;
             // نقش‌های حساس هرگز از localStorage یا نام کاربری بازیابی نمی‌شوند.
-            u.isAdmin = false;
+            u.isAdmin = u.isAdmin === true;
             u.isVice = false;
             try {
                 const dbUser = (typeof usersDB !== 'undefined' && usersDB) ? usersDB.find(x => x.username === u.username) : null;
@@ -4670,7 +4670,20 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     deviceAccounts.push(newUser.username);
                     try { localStorage.setItem('kavosh_device_accounts', JSON.stringify(deviceAccounts.slice(-3))); } catch (e) {}
                 }
-                try { if (typeof syncUserToServer === 'function') syncUserToServer(newUser); } catch (e) {}
+                try {
+                    const registered = await syncUserToServer(newUser);
+                    if (!registered) {
+                        usersDB = usersDB.filter(u => u.username !== newUser.username);
+                        try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (_) {}
+                        showToast('ثبت حساب روی سرور انجام نشد؛ تنظیمات اتصال را بررسی کنید', 'error');
+                        return;
+                    }
+                } catch (e) {
+                    usersDB = usersDB.filter(u => u.username !== newUser.username);
+                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (_) {}
+                    showToast('ثبت حساب روی سرور ناموفق بود', 'error');
+                    return;
+                }
 
                 currentUser = newUser;
                 try { persistSession(newUser, true); } catch (e) {}
@@ -5247,78 +5260,40 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const password = document.getElementById('login-password').value;
             const uid = (document.getElementById('login-uid')?.value || '').trim();
             const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
-
-            // ورود مدیر کل (شناسه اختیاری)
-            if (username === 'parham' && password === '13951395') {
-                const adminUid = (document.getElementById('login-uid')?.value || '').trim();
-                if (adminUid && adminUid !== '139595') {
-                    showToast('شناسه مدیر نادرست است', 'error');
+            if (!username || !password) {
+                showToast('نام کاربری و رمز عبور را وارد کنید', 'error');
+                return;
+            }
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ username, password, uid })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok || !data.user) {
+                    showToast(data.error || 'ورود ناموفق بود', 'error');
                     return;
                 }
-                currentUser = {
-                    username: 'Parham Khanahmadi',
-                    isAdmin: true,
-                    uid: '139595',
-                    phone: '09965817522',
-                    tier: 'Admin',
-                    plan: 'Admin',
-                    fromEitaa: false
-                };
-                persistSession(currentUser, true);
-                updateUIForUser('parham (مدیر کل)', true, false);
-                updateQuotaUI();
-                if (typeof loadUserChats === 'function') await loadUserChats();
-                try { restoreLastChatOrNew(); } catch (e) {}
-                closeAuthModal();
-                showToast('ورود مدیر کل با موفقیت انجام شد 👑');
-                return;
-            }
-            if (username === 'radin' && password === '13951395') {
-                currentUser = { username: 'radin', isVice: true, uid: 'KV-VICE-RADIN', tier: 'Vice' };
-                persistSession(currentUser, true);
-                updateUIForUser('radin (معاون)', false, true);
-                updateQuotaUI();
-                if (typeof loadUserChats === 'function') await loadUserChats();
-                try { restoreLastChatOrNew(); } catch (e) {}
-                closeAuthModal();
-                showToast('ورود معاون انجام شد');
-                return;
-            }
-
-            if (!uid) { showToast('شناسه حساب را وارد کنید', 'error'); return; }
-
-            await pullUsersFromServer();
-            const user = usersDB.find(u => u.username === username && u.password === password);
-            if (!user) { showToast(currentLang === 'en' ? 'Invalid username or password.' : 'نام کاربری یا رمز عبور اشتباه است.', 'error'); return; }
-            if (!user.uid || String(user.uid).toUpperCase() !== String(uid).toUpperCase()) {
-                showToast('شناسه حساب نادرست است', 'error');
-                return;
-            }
-            if (user.banUntil && Date.now() < user.banUntil) {
-                showToast(currentLang === 'en' ? 'Your account is banned.' : 'حساب کاربری شما مسدود است.', 'error');
-                return;
-            }
-            const deviceId = getOrCreateDeviceId();
-            user.sessions = Array.isArray(user.sessions) ? user.sessions : [];
-            user.sessions = user.sessions.filter(s => s.until > Date.now());
-            if (!user.sessions.find(s => s.deviceId === deviceId)) {
-                if (user.sessions.length >= 3) {
-                    showToast('این حساب حداکثر توسط ۳ نفر/دستگاه همزمان قابل استفاده است', 'error');
+                const user = data.user;
+                if (user.banUntil && Date.now() < user.banUntil) {
+                    showToast('حساب کاربری شما مسدود است', 'error');
                     return;
                 }
-                user.sessions.push({ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+                currentUser = normalizeSessionUser(user);
+                persistSession(currentUser, remember);
+                updateUIForUser(currentUser.username, !!currentUser.isAdmin, false);
+                try { await refreshMyPlanFromServer(); } catch (_) {}
+                updateQuotaUI();
+                await loadUserChats();
+                restoreLastChatOrNew();
+                closeAuthModal();
+                showToast(remember ? 'با موفقیت وارد شدید و نشست ذخیره شد' : 'با موفقیت وارد شدید');
+            } catch (err) {
+                console.error('login error', err);
+                showToast('ارتباط با سرور برقرار نشد', 'error');
             }
-            try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
-            syncUserToServer(user);
-            currentUser = normalizeSessionUser(user);
-            persistSession(currentUser, true);
-            updateUIForUser(user.username, !!currentUser.isAdmin, !!currentUser.isVice);
-            try { await refreshMyPlanFromServer(); } catch (e) {}
-            updateQuotaUI();
-            await loadUserChats();
-            restoreLastChatOrNew();
-            closeAuthModal();
-            showToast((currentLang === 'en' ? 'Logged in successfully.' : 'با موفقیت وارد شدید.') + (remember ? (currentLang === 'en' ? ' Saved in this browser.' : ' در این مرورگر ذخیره شد.') : ''));
         }
 
         function getOrCreateDeviceId() {
@@ -5491,8 +5466,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             if (remote.tier) currentUser.tier = remote.tier;
             if (remote.plan) currentUser.plan = remote.plan;
             if (remote.planExpires) currentUser.planExpires = remote.planExpires;
-            if (typeof remote.isAdmin !== 'undefined') currentUser.isAdmin = !!remote.isAdmin;
-            if (typeof remote.isVice !== 'undefined') currentUser.isVice = !!remote.isVice;
             try {
                 persistSession(currentUser, true);
                 localStorage.setItem('kavosh_tier_' + currentUser.username, JSON.stringify({
