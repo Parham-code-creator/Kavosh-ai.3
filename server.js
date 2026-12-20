@@ -1082,11 +1082,14 @@ app.get('/api/receipts-sync', requireAdmin, (req, res) => {
   }
 });
 
-app.post('/api/receipts-sync', requireAdmin, (req, res) => {
+app.post('/api/receipts-sync', requireAuth, (req, res) => {
   try {
     const body = req.body || {};
-    // جایگزینی کامل لیست یا یک رسید
+    const adminIds = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+    const isAdmin = !!(req.auth.eitaaId && adminIds.includes(String(req.auth.eitaaId)));
+    // Bulk synchronization is reserved for verified administrators.
     if (Array.isArray(body.receipts)) {
+      if (!isAdmin) return res.status(403).json({ ok: false, error: 'دسترسی مدیر لازم است' });
       // ادغام بر اساس id
       let list = readReceiptsFile();
       const map = new Map(list.map(r => [r.id, r]));
@@ -1103,6 +1106,12 @@ app.post('/api/receipts-sync', requireAdmin, (req, res) => {
     const idx = list.findIndex(r => r.id === rec.id);
     // تصویر خیلی بزرگ را نگه ندار اگر بیش از حد است
     const copy = { ...rec };
+    const owner = String(req.auth.username || req.auth.sub);
+    if (idx >= 0 && !isAdmin && String(list[idx].username || '') !== owner) {
+      return res.status(403).json({ ok: false, error: 'این رسید متعلق به حساب شما نیست' });
+    }
+    copy.username = isAdmin ? String(copy.username || owner) : owner;
+    if (!isAdmin) copy.status = 'pending';
     if (copy.image && String(copy.image).length > 900000) {
       copy.imageTooLarge = true;
       // نگه داشتن نسخه کوتاه‌شده برای پیش‌نمایش؟ خیر — فقط فلگ
@@ -1135,6 +1144,21 @@ app.post('/api/users-sync', (req, res) => {
     if (!/^[\\p{L}\\p{N}_-]{2,64}$/u.test(username)) return res.status(400).json({ ok: false, error: 'نام کاربری نامعتبر است' });
     let users = readUsersFile();
     let idx = users.findIndex(u => String(u.username).toLowerCase() === username.toLowerCase());
+    if (incoming.deleted) {
+      const cookies = parseCookieHeader(req.headers.cookie);
+      const h = String(req.headers.authorization || '');
+      const session = verifySessionToken(cookies.kavosh_session || (h.startsWith('Bearer ') ? h.slice(7) : ''));
+      if (!session || (String(session.username || '') !== username && String(session.sub || '') !== username)) {
+        return res.status(401).json({ ok: false, error: 'برای حذف حساب باید وارد همان حساب شوید' });
+      }
+      if (idx < 0) return res.json({ ok: true, deleted: true });
+      if (users[idx].eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(users[idx].eitaaId))) {
+        return res.status(403).json({ ok: false, error: 'حساب مدیر قابل حذف نیست' });
+      }
+      users.splice(idx, 1);
+      writeUsersFile(users);
+      return res.json({ ok: true, deleted: true });
+    }
 
     // First registration: store a server-side password hash and ignore all client-supplied roles/plans.
     if (idx < 0) {
