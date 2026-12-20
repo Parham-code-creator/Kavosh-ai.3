@@ -27,7 +27,7 @@
 - Restricted cross-origin access and same-origin API handling.
 - PostgreSQL JSONB snapshot persistence for application state, including users, receipts, plans, chats, memory, knowledge, and V2 module data.
 - Per-user simulated-market balances and validation of trade inputs.
-- Server-enforced plan-based daily message/image quotas, persisted in PostgreSQL, plus per-user/per-IP rate limits for AI chat and image generation and per-user web-search throttling.
+- Server-enforced plan-based daily message/image quotas, persisted in PostgreSQL; guest AI access is limited to 8 messages and 2 images per IP per UTC day. Per-user/per-IP rate limits also protect AI chat, image generation, web search, and video uploads.
 - Image-generation jobs are owner-bound and their ownership mapping is included in PostgreSQL snapshots.
 - Optional long-term chat memory is opt-in, shared across new chats, stored in PostgreSQL snapshots, and can be cleared from the chat UI.
 - Chat composer model selection routes Gemini and Groq requests to their respective providers.
