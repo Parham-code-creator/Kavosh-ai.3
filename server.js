@@ -1951,11 +1951,17 @@ function getBourseAccount(username) {
   const key = String(username || '').slice(0, 64);
   if (!key) throw new Error('Authenticated user is required');
   if (!v2db.bourseAccounts || typeof v2db.bourseAccounts !== 'object') v2db.bourseAccounts = {};
-  if (!v2db.bourseAccounts[key]) v2db.bourseAccounts[key] = { cash: 1000000, holdings: {} };
+  if (!Object.prototype.hasOwnProperty.call(v2db.bourseAccounts, key) || !v2db.bourseAccounts[key] || typeof v2db.bourseAccounts[key] !== 'object' || Array.isArray(v2db.bourseAccounts[key])) v2db.bourseAccounts[key] = { cash: 1000000, holdings: {} };
   const account = v2db.bourseAccounts[key];
   if (!Number.isFinite(Number(account.cash))) account.cash = 1000000;
   if (!account.holdings || typeof account.holdings !== 'object') account.holdings = {};
   return account;
+}
+
+function normalizeRoomName(value) {
+  const room = String(value || 'lobby').trim().replace(/[^a-zA-Z0-9_\-]/g, '').slice(0, 64) || 'lobby';
+  if (['__proto__', 'prototype', 'constructor'].includes(room.toLowerCase())) return 'lobby';
+  return room;
 }
 
 function uid(prefix) {
@@ -2247,7 +2253,7 @@ app.post('/api/messages', requireAuth, (req, res) => {
 });
 
 app.post('/api/room/join', requireAuth, (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
+  const room = normalizeRoomName(req.body && req.body.room);
   const user = String(req.auth.username || req.auth.sub);
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
   v2db.rooms[room].users[user] = Date.now();
@@ -2255,7 +2261,7 @@ app.post('/api/room/join', requireAuth, (req, res) => {
 });
 
 app.post('/api/room/heartbeat', requireAuth, (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
+  const room = normalizeRoomName(req.body && req.body.room);
   const user = String(req.auth.username || req.auth.sub);
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
   v2db.rooms[room].users[user] = Date.now();
@@ -2267,32 +2273,35 @@ app.post('/api/room/heartbeat', requireAuth, (req, res) => {
 });
 
 app.get('/api/room/board', (req, res) => {
-  const room = String(req.query.room || 'lobby');
+  const room = normalizeRoomName(req.query.room);
   const r = v2db.rooms[room] || { board: '' };
   res.json({ ok: true, board: r.board || '' });
 });
 
 app.post('/api/room/board', requireAuth, (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
+  const room = normalizeRoomName(req.body && req.body.room);
   const board = String((req.body && req.body.board) || '').slice(0, 20000);
-  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
+  const user = String(req.auth.username || req.auth.sub);
+  if (!v2db.rooms[room] || !v2db.rooms[room].users || !v2db.rooms[room].users[user]) return res.status(403).json({ ok: false, error: 'ابتدا باید عضو اتاق شوید' });
   v2db.rooms[room].board = board;
   res.json({ ok: true });
 });
 
 app.get('/api/room/chat', (req, res) => {
-  const room = String(req.query.room || 'lobby');
+  const room = normalizeRoomName(req.query.room);
   const r = v2db.rooms[room] || { chat: [] };
   res.json({ ok: true, items: (r.chat || []).slice(-100) });
 });
 
 app.post('/api/room/chat', requireAuth, (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
+  const room = normalizeRoomName(req.body && req.body.room);
   const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 1000);
-  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
+  if (!text.trim()) return res.status(400).json({ ok: false, error: 'متن پیام خالی است' });
+  if (!v2db.rooms[room] || !v2db.rooms[room].users || !v2db.rooms[room].users[user]) return res.status(403).json({ ok: false, error: 'ابتدا باید عضو اتاق شوید' });
   const item = { user, text, ts: Date.now() };
   v2db.rooms[room].chat.push(item);
+  v2db.rooms[room].chat = v2db.rooms[room].chat.slice(-500);
   res.json({ ok: true, item });
 });
 
