@@ -122,6 +122,11 @@ jobs:
           MEMORY_STATUS=$(curl -s -o /tmp/kavosh-memory.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"role":"user","content":"remember this"}' http://127.0.0.1:3010/api/memory)
           echo "memory status=$MEMORY_STATUS"; cat /tmp/kavosh-memory.json
           test "$MEMORY_STATUS" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/teacher-chat)" = "401"
+          TEACHER_CHAT_STATUS=$(curl -s -o /tmp/kavosh-teacher-chat-post.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"text":"private teacher note"}' http://127.0.0.1:3010/api/teacher-chat)
+          test "$TEACHER_CHAT_STATUS" = "200"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/teacher-chat > /tmp/kavosh-teacher-chat-get.json
+          node -e "const x=require('/tmp/kavosh-teacher-chat-get.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'private teacher note')) process.exit(1)"
           SOCIAL_PROFILE_STATUS=$(curl -s -o /tmp/kavosh-profile.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"displayName":"CI Test","bio":"Integration profile"}' http://127.0.0.1:3010/api/social/profile)
           echo "social profile status=$SOCIAL_PROFILE_STATUS"; cat /tmp/kavosh-profile.json
           test "$SOCIAL_PROFILE_STATUS" = "200"
