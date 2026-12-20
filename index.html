@@ -4587,7 +4587,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function normalizeSessionUser(u) {
             if (!u || !u.username) return u;
             // نقش‌های حساس هرگز از localStorage یا نام کاربری بازیابی نمی‌شوند.
-            u.isAdmin = u.isAdmin === true;
+            u.isAdmin = false;
             u.isVice = false;
             try {
                 const dbUser = (typeof usersDB !== 'undefined' && usersDB) ? usersDB.find(x => x.username === u.username) : null;
