@@ -2242,18 +2242,19 @@ app.post('/api/notifications', requireAuth, (req, res) => {
 });
 
 app.get('/api/messages', (req, res) => {
-  const room = String(req.query.room || 'global');
+  const room = normalizeRoomName(req.query.room || 'global');
   const items = v2db.messages.filter(m => m.room === room).slice(-100);
   res.json({ ok: true, items });
 });
 
 app.post('/api/messages', requireAuth, (req, res) => {
-  const room = String((req.body && req.body.room) || 'global');
+  const room = normalizeRoomName(req.body && req.body.room || 'global');
   const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 1000);
   if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
   const item = { id: uid('msg'), room, user, text, ts: Date.now() };
   v2db.messages.push(item);
+  v2db.messages = v2db.messages.slice(-1000);
   res.json({ ok: true, item });
 });
 
