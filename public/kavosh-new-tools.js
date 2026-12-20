@@ -3,7 +3,7 @@
   const $ = (s, r=document) => r.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const style = document.createElement('style');
-  style.textContent = \`
+  style.textContent = `
   #kavosh-new-tools{position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.82);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:12px;color:#e2e8f0;font-family:inherit}
   #kavosh-new-tools.open{display:flex} #kavosh-new-tools .kn-panel{width:min(960px,100%);max-height:92vh;overflow:auto;background:#0f172a;border:1px solid #334155;border-radius:18px;box-shadow:0 24px 80px #0009}
   #kavosh-new-tools .kn-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #334155}
@@ -21,11 +21,11 @@
   #kavosh-new-tools .kn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   #kavosh-new-tools .kn-muted{color:#94a3b8;font-size:12px}
   @media(max-width:600px){#kavosh-new-tools .kn-body{padding:10px}#kavosh-new-tools .kn-panel{max-height:96vh}}
-  \`;
+  `;
   document.head.appendChild(style);
   const root = document.createElement('div');
   root.id = 'kavosh-new-tools';
-  root.innerHTML = \`<section class="kn-panel" role="dialog" aria-modal="true" aria-label="ابزارهای کاوش">
+  root.innerHTML = `<section class="kn-panel" role="dialog" aria-modal="true" aria-label="ابزارهای کاوش">
     <header class="kn-head"><strong>ابزارهای کاوش</strong><button type="button" data-close>بستن ✕</button></header>
     <div class="kn-body">
       <nav class="kn-tabs"><button class="active" data-tab="calc">ماشین‌حساب</button><button data-tab="notice">اعلان‌ها</button><button data-tab="video">کاوش ویدیو</button></nav>
@@ -56,7 +56,7 @@
         <div class="kn-row" style="margin-top:14px"><button id="kn-reset">بازنشانی تنظیمات</button><button class="primary" id="kn-export">پردازش و دانلود ویدیو</button><span id="kn-export-status" class="kn-muted" aria-live="polite">فایل فقط در مرورگر شما پردازش می‌شود.</span></div>
         <p class="kn-muted" style="margin-top:8px">پیش‌نمایش فیلترها و چرخش زنده است. خروجی از قابلیت ضبط تصویر مرورگر استفاده می‌کند؛ پشتیبانی فرمت به مرورگر بستگی دارد. برای فایل‌های بزرگ، دستگاه باید توان پردازش کافی داشته باشد.</p>
       </div></section>
-    </div></section>\`;
+    </div></section>`;
   document.body.appendChild(root);
   const open = () => { root.classList.add('open'); refreshNotices(); };
   const close = () => root.classList.remove('open');
