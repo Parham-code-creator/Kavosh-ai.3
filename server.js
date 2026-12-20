@@ -325,6 +325,7 @@ app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
     gemini: !!(process.env.GEMINI_API_KEY && String(process.env.GEMINI_API_KEY).length > 10),
+    groq: !!(process.env.GROQ_API_KEY && String(process.env.GROQ_API_KEY).length > 10),
     horde: !!(process.env.AI_HORDE_API_KEY && String(process.env.AI_HORDE_API_KEY).length > 5 && process.env.AI_HORDE_API_KEY !== '0000000000'),
     hf: !!(process.env.HF_TOKEN && String(process.env.HF_TOKEN).length > 5)
   });
@@ -332,14 +333,14 @@ app.get('/api/health', (req, res) => {
 
 app.post('/api/groq', requireAuth, async (req, res) => {
   try {
+    const requestedModel = String((req.body && req.body.model) || 'auto').trim();
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
+    if (!apiKey && requestedModel !== 'llama-3.3-70b-versatile') {
+      return res.status(503).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
     }
 
     const messages = Array.isArray(req.body && req.body.messages) ? req.body.messages : [];
     if (!messages.length || messages.length > 50) return res.status(400).json({ error: { message: 'messages must contain between 1 and 50 items' } });
-    const requestedModel = String((req.body && req.body.model) || 'auto').trim();
     const contents = [];
     let systemText = '';
     const bodyImages = Array.isArray(req.body.images) ? req.body.images : [];
