@@ -333,6 +333,11 @@ app.get('/api/health', (req, res) => {
 
 app.post('/api/groq', requireAuth, async (req, res) => {
   try {
+    const aiUser = String(req.auth.username || req.auth.sub);
+    const aiIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(aiUserLimiter, aiUser, 30, 60 * 1000) || !allowOtpAttempt(aiIpLimiter, aiIp, 90, 60 * 1000)) {
+      return res.status(429).json({ error: { message: 'تعداد درخواست‌های هوش مصنوعی بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.' } });
+    }
     const requestedModel = String((req.body && req.body.model) || 'auto').trim();
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey && requestedModel !== 'llama-3.3-70b-versatile') {
@@ -764,6 +769,11 @@ app.get('/api/payment/sep/status', requireAuth, (req, res) => {
 
 app.post('/api/image', requireAuth, async (req, res) => {
   try {
+    const imageUser = String(req.auth.username || req.auth.sub);
+    const imageIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(imageUserLimiter, imageUser, 8, 10 * 60 * 1000) || !allowOtpAttempt(imageIpLimiter, imageIp, 20, 10 * 60 * 1000)) {
+      return res.status(429).json({ error: 'تعداد درخواست‌های تصویرسازی بیش از حد مجاز است؛ کمی بعد دوباره تلاش کنید.' });
+    }
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
@@ -1696,6 +1706,11 @@ function buildEitaaUserPayload(u, deviceId) {
 const loginLimiter = new Map();
 const loginIpLimiter = new Map();
 const registrationIpLimiter = new Map();
+const aiUserLimiter = new Map();
+const aiIpLimiter = new Map();
+const imageUserLimiter = new Map();
+const imageIpLimiter = new Map();
+const webSearchUserLimiter = new Map();
 function hashUserPassword(password, salt) {
   const actualSalt = salt || crypto.randomBytes(16).toString('base64url');
   const digest = crypto.scryptSync(String(password), actualSalt, 64).toString('base64url');
@@ -1981,6 +1996,8 @@ app.get('/api/news', async (req, res) => {
 
 app.post('/api/web-search', requireAuth, async (req, res) => {
   try {
+    const searchUser = String(req.auth.username || req.auth.sub);
+    if (!allowOtpAttempt(webSearchUserLimiter, searchUser, 30, 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد جستجوها بیش از حد مجاز است' });
     const q = String((req.body && req.body.q) || req.query.q || '').trim().slice(0, 200);
     if (!q) return res.status(400).json({ ok: false, error: 'q required' });
     // جستجوی سبک از طریق DuckDuckGo instant answer (عمومی)
