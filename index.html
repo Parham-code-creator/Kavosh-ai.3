@@ -1522,6 +1522,7 @@
                         if (currentUser) await refreshAuthSession();
                         await handlePaymentRedirect();
                         if (currentUser) await refreshServerQuota();
+                        if (currentUser) await refreshPurchaseHistoryFromServer();
                         if (currentUser && currentUser.isAdmin) {
                             await pullUsersFromServer();
                             await pullReceiptsFromServer();
@@ -4037,6 +4038,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     showToast('پرداخت با موفقیت تأیید شد');
                     if (currentUser) {
                         try { await refreshMyPlanFromServer(); } catch (_) {}
+                        try { await refreshPurchaseHistoryFromServer(); } catch (_) {}
                         try { renderProfileSubscription(); } catch (_) {}
                         updateQuotaUI();
                         await refreshServerQuota();
@@ -4055,6 +4057,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         if (data.status === 'paid') {
                             showToast('پرداخت با موفقیت تأیید شد');
                             try { await refreshMyPlanFromServer(); } catch (_) {}
+                            try { await refreshPurchaseHistoryFromServer(); } catch (_) {}
                             try { renderProfileSubscription(); } catch (_) {}
                             updateQuotaUI();
                             await refreshServerQuota();
@@ -4209,6 +4212,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
                 if (data.free) {
                     try { await refreshMyPlanFromServer(); } catch (_) {}
+                    try { await refreshPurchaseHistoryFromServer(); } catch (_) {}
                     try { renderProfileSubscription(); } catch (_) {}
                     updateQuotaUI();
                     await refreshServerQuota();
@@ -5985,6 +5989,38 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }, extra || {}));
             }
             savePurchaseHistory(username, list);
+        }
+
+        async function refreshPurchaseHistoryFromServer() {
+            if (!currentUser) return false;
+            try {
+                const response = await fetch('/api/purchases', { credentials: 'same-origin' });
+                if (!response.ok) return false;
+                const data = await response.json();
+                if (!data.ok || !Array.isArray(data.items)) return false;
+                const username = currentUser.username;
+                const list = loadPurchaseHistory(username);
+                data.items.forEach(function (purchase) {
+                    const receiptId = String(purchase.receiptId || purchase.id || '');
+                    if (!receiptId) return;
+                    const existing = list.find(item => item && (item.receiptId === receiptId || item.id === receiptId || item.id === 'rec_' + receiptId));
+                    const normalized = {
+                        id: 'rec_' + receiptId,
+                        receiptId: receiptId,
+                        planName: purchase.planName || purchase.plan || '',
+                        price: Number(purchase.amountToman != null ? purchase.amountToman : purchase.amount) || 0,
+                        status: purchase.status === 'paid' ? 'تأیید شده' : (purchase.status === 'failed' ? 'رد شده' : 'در انتظار تأیید'),
+                        months: Number(purchase.months) || 1,
+                        at: Number(purchase.ts || purchase.createdAt) || Date.now(),
+                        expiresAt: Number(purchase.expiresAt) || 0
+                    };
+                    if (existing) Object.assign(existing, normalized);
+                    else list.push(normalized);
+                });
+                savePurchaseHistory(username, list);
+                renderProfileSubscription();
+                return true;
+            } catch (_) { return false; }
         }
 
         function renderProfileSubscription() {
