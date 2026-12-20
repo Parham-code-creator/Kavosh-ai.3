@@ -727,6 +727,11 @@
                             <option value="groq">Llama 3.3 70B · Groq</option>
                             <option value="auto">انتخاب خودکار</option>
                         </select>
+                        <label class="flex items-center gap-1.5 text-[10px] text-slate-400 whitespace-nowrap">
+                            <input type="checkbox" id="long-memory-toggle" class="accent-sky-500" onchange="localStorage.setItem('kavosh_long_memory',this.checked?'true':'false')">
+                            حافظه بلندمدت
+                        </label>
+                        <button type="button" onclick="window.clearLongTermMemory&&window.clearLongTermMemory()" class="text-[10px] text-rose-400 hover:text-rose-300 whitespace-nowrap">پاک‌کردن حافظه</button>
                     </div>
                     <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[45%] text-left"></div>
                 </div>
@@ -2635,6 +2640,8 @@
             if (!Object.prototype.hasOwnProperty.call(AI_MODEL_MAP, selectedAiModel)) selectedAiModel = 'fast';
             const picker = document.getElementById('ai-model-select');
             if (picker) picker.value = selectedAiModel;
+            const memoryToggle = document.getElementById('long-memory-toggle');
+            if (memoryToggle) memoryToggle.checked = localStorage.getItem('kavosh_long_memory') === 'true';
             const label = document.getElementById('model-picker-label');
             if (label) label.textContent = selectedAiModel.charAt(0).toUpperCase() + selectedAiModel.slice(1);
             document.querySelectorAll('.model-check').forEach(el => {
@@ -2895,6 +2902,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     },
                     body: JSON.stringify({ 
                         model: ((hasImg && selectedAiModel === 'groq') ? 'gemini-2.5-flash' : (AI_MODEL_MAP[selectedAiModel] || 'gemini-2.5-flash')),
+                        remember: !!document.getElementById('long-memory-toggle')?.checked,
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
                         images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 2).map(f => ({
                             mimeType: f.type || 'image/jpeg',
@@ -4650,6 +4658,21 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         }
 
+        async function clearLongTermMemory() {
+            if (!currentUser) { showToast('ابتدا وارد حساب شوید', 'error'); return false; }
+            if (!confirm('حافظه بلندمدت این حساب پاک شود؟')) return false;
+            try {
+                const response = await fetch('/api/memory', { method: 'DELETE', credentials: 'same-origin' });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) throw new Error(data.error || 'پاک‌کردن حافظه ناموفق بود');
+                showToast('حافظه بلندمدت پاک شد');
+                return true;
+            } catch (error) {
+                showToast(error.message || 'خطا در پاک‌کردن حافظه', 'error');
+                return false;
+            }
+        }
+
         async function sendRegisterOtp() {
             const phone = (document.getElementById('reg-phone')?.value || '').trim();
             const btn = document.getElementById('btn-reg-otp');
@@ -6395,7 +6418,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         });
 
             // FINAL BIND — always runs
-            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'sendRegisterOtp', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectAiModel', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
+            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'clearLongTermMemory', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'sendRegisterOtp', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectAiModel', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
             __bindNames.forEach(function(n){
                 try {
                     var fn = eval(n);
