@@ -8,6 +8,9 @@
 ## Required server environment
 - `DATABASE_URL`: Render PostgreSQL internal connection string.
 - `EITAA_BOT_TOKEN`: required to validate Eitaa Mini App initData. Eitaa sign-in now fails closed if this is missing or the initData signature/time window is invalid.
+- `SESSION_SECRET`: required; generate a random secret of at least 32 characters. It signs HttpOnly session cookies.
+- `ADMIN_EITAA_IDS`: comma-separated Eitaa numeric IDs allowed to administer the application. Do not use phone numbers or display names for authorization.
+- `CORS_ORIGINS`: comma-separated exact origins allowed to call the API cross-origin. Leave unset if the frontend and API are same-origin.
 - `ADMIN_EITAA_IDS`: planned server-side allowlist for administrator identities; do not rely on browser-side `isAdmin` flags.
 - Provider credentials (Gemini, image, email/SMS, payment) must be configured only as Render environment variables. Never commit secrets.
 
