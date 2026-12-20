@@ -1361,7 +1361,8 @@ app.post('/api/activate-subscription', requireAdmin, (req, res) => {
 
 app.get('/api/user-plan', requireSelfOrAdmin, (req, res) => {
   try {
-    const username = String(req.query.username || '').trim();
+    const requested = String(req.query.username || '').trim();
+    const username = req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)) && requested ? requested : String(req.auth.username || req.auth.sub);
     if (!username) return res.status(400).json({ error: 'username required' });
     const acts = readActivations();
     let act = acts[username] || acts[username.toLowerCase()] || null;
@@ -1392,7 +1393,9 @@ app.get('/api/user-plan', requireSelfOrAdmin, (req, res) => {
 
 app.get('/api/user-chats', requireSelfOrAdmin, (req, res) => {
   try {
-    const username = String(req.query.username || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
+    const requested = String(req.query.username || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
+    const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+    const username = isAdmin && requested ? requested : String(req.auth.username || req.auth.sub).replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
     if (!username) return res.status(400).json({ error: 'username required' });
     const file = path.join(CHATS_DIR, username + '.json');
     if (!fs.existsSync(file)) return res.json({ chats: [] });
@@ -1405,7 +1408,9 @@ app.get('/api/user-chats', requireSelfOrAdmin, (req, res) => {
 
 app.post('/api/user-chats', requireSelfOrAdmin, (req, res) => {
   try {
-    const username = String((req.body && req.body.username) || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
+    const requested = String((req.body && req.body.username) || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
+    const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+    const username = isAdmin && requested ? requested : String(req.auth.username || req.auth.sub).replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
     const chats = (req.body && req.body.chats) || [];
     if (!username) return res.status(400).json({ error: 'username required' });
     if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
@@ -1790,7 +1795,7 @@ app.post('/api/knowledge/ingest', requireSelfOrAdmin, (req, res) => {
 
 app.get('/api/knowledge/search', requireSelfOrAdmin, (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
-  const userKey = String(req.query.user || req.query.uid || '').slice(0, 64);
+  const userKey = String(req.auth.username || req.auth.sub).slice(0, 64);
   if (!q) return res.json({ ok: true, items: [] });
   const hits = knowledgeStore.filter(function (it) {
     if (userKey && it.userKey !== userKey && it.userKey !== 'guest') return false;
@@ -1966,7 +1971,7 @@ app.get('/api/classes', (req, res) => {
 
 app.post('/api/classes', requireAuth, (req, res) => {
   const name = String((req.body && req.body.name) || 'کلاس جدید').slice(0, 80);
-  const teacher = String((req.body && req.body.teacher) || 'معلم').slice(0, 40);
+  const teacher = String(req.auth.username || req.auth.sub).slice(0, 40);
   const item = { id: uid('cls'), name, teacher, members: [], ts: Date.now() };
   v2db.classes.push(item);
   res.json({ ok: true, item });
@@ -2042,7 +2047,7 @@ app.post('/api/contests', requireAdmin, (req, res) => {
 
 app.post('/api/contests/join', requireAuth, (req, res) => {
   const id = String((req.body && req.body.id) || '');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const c = v2db.contests.find(x => x.id === id);
   if (!c) return res.status(404).json({ ok: false, error: 'not found' });
   if (!c.entries.includes(user)) c.entries.push(user);
@@ -2130,7 +2135,7 @@ app.get('/api/shop', (req, res) => {
 
 app.post('/api/shop/buy', requireAuth, (req, res) => {
   const id = String((req.body && req.body.id) || '');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const item = v2db.shop.find(s => s.id === id);
   if (!item) return res.status(404).json({ ok: false, error: 'not found' });
   if (v2db.bourse.cash < item.price) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
@@ -2139,14 +2144,14 @@ app.post('/api/shop/buy', requireAuth, (req, res) => {
   res.json({ ok: true, cash: v2db.bourse.cash });
 });
 
-app.get('/api/notifications', (req, res) => {
-  const user = String(req.query.user || '');
-  const items = user ? v2db.notifications.filter(n => !n.user || n.user === user) : v2db.notifications;
+app.get('/api/notifications', requireAuth, (req, res) => {
+  const user = String(req.auth.username || req.auth.sub);
+  const items = v2db.notifications.filter(n => !n.user || n.user === user);
   res.json({ ok: true, items: items.slice(-50) });
 });
 
 app.post('/api/notifications', requireAuth, (req, res) => {
-  const user = String((req.body && req.body.user) || '');
+  const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 500);
   const item = { id: uid('nt'), user, text, ts: Date.now() };
   v2db.notifications.push(item);
@@ -2171,7 +2176,7 @@ app.post('/api/messages', requireAuth, (req, res) => {
 
 app.post('/api/room/join', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'lobby');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
   v2db.rooms[room].users[user] = Date.now();
   res.json({ ok: true, room, users: Object.keys(v2db.rooms[room].users) });
@@ -2211,7 +2216,7 @@ app.get('/api/room/chat', (req, res) => {
 
 app.post('/api/room/chat', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'lobby');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 1000);
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
   const item = { user, text, ts: Date.now() };
