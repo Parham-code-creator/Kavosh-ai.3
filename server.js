@@ -1733,6 +1733,8 @@ const aiIpLimiter = new Map();
 const imageUserLimiter = new Map();
 const imageIpLimiter = new Map();
 const webSearchUserLimiter = new Map();
+const socialFollowLimiter = new Map();
+const socialDmLimiter = new Map();
 function hashUserPassword(password, salt) {
   const actualSalt = salt || crypto.randomBytes(16).toString('base64url');
   const digest = crypto.scryptSync(String(password), actualSalt, 64).toString('base64url');
@@ -2428,6 +2430,7 @@ app.post('/api/social/profile', requireAuth, (req, res) => {
 
 app.post('/api/social/follow', requireAuth, (req, res) => {
   const follower = String(req.auth.username || req.auth.sub).slice(0, 64);
+  if (!allowOtpAttempt(socialFollowLimiter, follower, 30, 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد درخواست‌های دنبال‌کردن بیش از حد مجاز است' });
   const following = String((req.body && req.body.username) || '').trim().slice(0, 64);
   if (!following || !/^[\\p{L}\\p{N}_-]{2,64}$/u.test(following) || following.toLowerCase() === follower.toLowerCase()) return res.status(400).json({ ok: false, error: 'نام کاربری مقصد معتبر نیست' });
   if (!socialUserExists(following)) return res.status(404).json({ ok: false, error: 'کاربر پیدا نشد' });
@@ -2450,6 +2453,7 @@ app.get('/api/social/following/:username', (req, res) => {
 
 app.post('/api/social/messages', requireAuth, (req, res) => {
   const from = String(req.auth.username || req.auth.sub).slice(0, 64);
+  if (!allowOtpAttempt(socialDmLimiter, from, 20, 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد پیام‌های خصوصی بیش از حد مجاز است' });
   const to = String((req.body && req.body.to) || '').trim().slice(0, 64);
   const message = String((req.body && req.body.text) || '').trim().slice(0, 2000);
   if (!to || to.toLowerCase() === from.toLowerCase() || !socialUserExists(to)) return res.status(404).json({ ok: false, error: 'گیرنده معتبر پیدا نشد' });
