@@ -86,6 +86,7 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/notifications)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/groq)" = "503"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/image/job/unknown)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/image/edit)" = "503"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/room/join)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-user","phone":"09123456789","password":"TestPass!123"}}' http://127.0.0.1:3010/api/users-sync)" = "403"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"phone":"09123456789","newPassword":"TestPass!123"}' http://127.0.0.1:3010/api/password/reset)" = "401"
