@@ -4034,10 +4034,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         async function handlePaymentRedirect() {
             try {
                 const params = new URLSearchParams(window.location.search || '');
-                const payment = params.get('payment') || '';
+                let payment = params.get('payment') || '';
                 const pay = params.get('pay') || '';
-                const resNum = params.get('resNum') || '';
-                if (!payment && !pay) return false;
+                let resNum = params.get('resNum') || '';
+                if (!payment && !pay) {
+                    try {
+                        resNum = localStorage.getItem('kavosh_pending_payment') || '';
+                        if (resNum) payment = 'pending';
+                    } catch (_) {}
+                    if (!payment && !pay) return false;
+                }
                 const clean = new URLSearchParams(window.location.search || '');
                 ['payment','pay','plan','months','user','resNum'].forEach(key => clean.delete(key));
                 const cleanUrl = window.location.pathname + (clean.toString() ? '?' + clean.toString() : '') + (window.location.hash || '');
@@ -4055,10 +4061,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
 
                 if (payment === 'failed') {
+                    try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
                     showToast('پرداخت تأیید نشد. اگر مبلغ کسر شده، وضعیت تراکنش را پیگیری کنید.', 'error');
                     return false;
                 }
                 if (payment === 'success' || pay === 'ok') {
+                    try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
                     showToast('پرداخت با موفقیت تأیید شد');
                     if (currentUser) {
                         try { await refreshMyPlanFromServer(); } catch (_) {}
@@ -4070,6 +4078,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     return true;
                 }
                 if (payment === 'pending' && resNum) {
+                    try { localStorage.setItem('kavosh_pending_payment', resNum); } catch (_) {}
                     if (!currentUser) {
                         showToast('پرداخت در حال بررسی است؛ برای مشاهده وضعیت وارد حساب شوید', 'warning');
                         return false;
@@ -4079,6 +4088,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         const response = await fetch('/api/payment/sep/status?resNum=' + encodeURIComponent(resNum), { credentials: 'same-origin' });
                         const data = await response.json().catch(() => ({}));
                         if (data.status === 'paid') {
+                            try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
                             showToast('پرداخت با موفقیت تأیید شد');
                             try { await refreshMyPlanFromServer(); } catch (_) {}
                             try { await refreshPurchaseHistoryFromServer(); } catch (_) {}
@@ -4087,7 +4097,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                             await refreshServerQuota();
                             return true;
                         }
-                        if (data.status === 'failed' || data.status === 'expired') {
+                        if (data.status === 'failed' || data.status === 'expired' || data.status === 'not_found') {
+                            try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
                             showToast('تراکنش تأیید نشد', 'error');
                             return false;
                         }
