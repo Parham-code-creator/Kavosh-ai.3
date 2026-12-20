@@ -15,6 +15,10 @@ jobs:
         with:
           node-version: 20
       - run: npm install
+      - name: Report production dependency vulnerabilities
+        run: |
+          npm audit --omit=dev --json > /tmp/kavosh-audit.json || true
+          node -e "const a=require('/tmp/kavosh-audit.json'); for (const [name,v] of Object.entries(a.vulnerabilities||{})) console.log(name, v.severity, 'fixAvailable='+JSON.stringify(v.fixAvailable)); console.log('metadata', JSON.stringify(a.metadata?.vulnerabilities||{}))"
       - run: node --check server.js
       - name: Check inline JavaScript in index.html
         run: |
