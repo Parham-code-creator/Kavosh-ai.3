@@ -1491,12 +1491,14 @@
             function runBackgroundSync() {
                 setTimeout(async function () {
                     try {
-                        await pullUsersFromServer();
+                        if (currentUser && currentUser.isAdmin) {
+                            await pullUsersFromServer();
+                            await pullReceiptsFromServer();
+                        }
                         applyServerPlanToCurrentUser();
-                        await refreshMyPlanFromServer();
+                        if (currentUser) await refreshMyPlanFromServer();
                         updateQuotaUI();
                     } catch (e) {}
-                    try { await pullReceiptsFromServer(); } catch (e) {}
                 }, 50);
             }
             if (typeof requestIdleCallback === 'function') {
@@ -4463,6 +4465,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 sessionStorage.removeItem('kavosh_session_backup');
                 sessionStorage.removeItem('kavosh_username_plain');
             } catch (e) {}
+            try { fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); } catch (e) {}
         }
 
         function confirmDeleteMyAccount() {
