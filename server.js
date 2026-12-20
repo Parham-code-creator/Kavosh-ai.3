@@ -1217,7 +1217,16 @@ app.post('/api/users-sync', (req, res) => {
       if (!authenticated) user.passwordHash = hashUserPassword(password);
       users.push(user);
       writeUsersFile(users);
-      return res.json({ ok: true, username, created: true });
+      if (!sessionSecret()) return res.status(503).json({ ok: false, error: 'SESSION_SECRET is not configured on the server' });
+      const token = signSession({
+        sub: username, username,
+        exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60
+      });
+      res.cookie('kavosh_session', token, {
+        httpOnly: true, secure: process.env.NODE_ENV !== 'development',
+        sameSite: 'lax', path: '/', maxAge: 7 * 24 * 60 * 60 * 1000
+      });
+      return res.json({ ok: true, username, created: true, authenticated: true });
     }
 
     // Existing accounts may only update their own basic profile when authenticated.
