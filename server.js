@@ -1265,7 +1265,13 @@ app.post('/api/receipts-sync', requireAuth, (req, res) => {
 
 
 app.get('/api/users-sync', requireAdmin, (req, res) => {
-  res.json({ users: readUsersFile() });
+  const users = readUsersFile().map(user => {
+    const safe = { ...user };
+    delete safe.password;
+    delete safe.passwordHash;
+    return safe;
+  });
+  res.json({ users });
 });
 
 app.post('/api/users-sync', (req, res) => {
