@@ -1280,6 +1280,7 @@ app.post('/api/users-sync', (req, res) => {
     if (!incoming || !incoming.username) return res.status(400).json({ ok: false, error: 'user required' });
     const username = String(incoming.username).trim().slice(0, 64);
     if (!/^[\p{L}\p{N}_-]{2,64}$/u.test(username)) return res.status(400).json({ ok: false, error: 'نام کاربری نامعتبر است' });
+    if (['__proto__', 'prototype', 'constructor'].includes(username.toLowerCase())) return res.status(400).json({ ok: false, error: 'این نام کاربری مجاز نیست' });
     let users = readUsersFile();
     let idx = users.findIndex(u => String(u.username).toLowerCase() === username.toLowerCase());
     if (incoming.deleted) {
@@ -1705,6 +1706,7 @@ function buildEitaaUserPayload(u, deviceId) {
     username = String(u.first_name).trim().replace(/[^\u0600-\u06FFa-zA-Z0-9_]/g, '').slice(0, 24);
   }
   if (!username) username = 'eitaa' + eitaaId.replace(/\D/g, '').slice(-6);
+  if (['__proto__', 'prototype', 'constructor'].includes(username.toLowerCase())) username = 'eitaa' + eitaaId.replace(/\D/g, '').slice(-6);
   const displayName = [u.first_name, u.last_name].filter(Boolean).join(' ') || username;
   const phone = String(u.phone_number || u.phone || u.mobile || '').replace(/\D/g, '');
   return {
