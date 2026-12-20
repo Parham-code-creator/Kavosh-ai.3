@@ -1761,7 +1761,7 @@ app.post('/api/auth/login', (req, res) => {
     if (user.passwordHash) valid = verifyUserPassword(password, user.passwordHash);
     else if (typeof user.password === 'string') valid = user.password === password;
     if (!valid) return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور اشتباه است' });
-    if (uidValue && user.uid && String(user.uid).toUpperCase() !== uidValue.toUpperCase()) {
+    if (user.uid && String(user.uid).toUpperCase() !== uidValue.toUpperCase()) {
       return res.status(401).json({ ok: false, error: 'شناسه حساب نادرست است' });
     }
     if (user.password && !user.passwordHash) {
