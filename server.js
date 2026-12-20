@@ -6,9 +6,32 @@ const fs = require('fs');
 let nodemailer = null;
 try { nodemailer = require('nodemailer'); } catch (e) { console.warn('nodemailer not installed — email OTP disabled until npm install'); }
 const app = express();
+const { Pool } = require('pg');
+const pgPool = process.env.DATABASE_URL ? new Pool({
+  connectionString: process.env.DATABASE_URL,
+  // Render internal database URLs generally use TLS only when explicitly requested.
+  ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: false } : undefined,
+  max: 5,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 10000
+}) : null;
+let dbReady = false;
+let persistQueue = Promise.resolve();
 
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
+// Save successful write requests after their handlers have updated application state.
+app.use((req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = (body) => {
+    const result = originalJson(body);
+    if (dbReady && /^\/api\//.test(req.path) && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && res.statusCode < 400) {
+      persistQueue = persistQueue.then(() => persistAppState()).catch(err => console.error('PostgreSQL persistence failed:', err.message));
+    }
+    return result;
+  };
+  next();
+});
 
 // ذخیره موقت کدهای OTP در حافظه سرور (کلید = ایمیل)
 const otpStore = new Map(); // email -> { code, expires }
@@ -1971,8 +1994,67 @@ app.get('/api/admin/csrf', (req, res) => {
 
 
 
+
+// PostgreSQL-backed durable state for prototype modules, memory and knowledge.
+async function persistAppState() {
+  if (!pgPool || !dbReady) return;
+  const snapshot = {
+    v2db,
+    memory: Array.from(memoryStore.entries()),
+    knowledge: knowledgeStore
+  };
+  await pgPool.query(
+    `INSERT INTO kavosh_app_state (state_key, state_value, updated_at)
+     VALUES ($1, $2::jsonb, NOW())
+     ON CONFLICT (state_key) DO UPDATE SET state_value = EXCLUDED.state_value, updated_at = NOW()`,
+    ['main', JSON.stringify(snapshot)]
+  );
+}
+
+async function initializePostgres() {
+  if (!pgPool) {
+    console.warn('DATABASE_URL is not configured; PostgreSQL persistence is disabled.');
+    return;
+  }
+  await pgPool.query(`CREATE TABLE IF NOT EXISTS kavosh_app_state (
+    state_key TEXT PRIMARY KEY,
+    state_value JSONB NOT NULL,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  const result = await pgPool.query('SELECT state_value FROM kavosh_app_state WHERE state_key = $1', ['main']);
+  if (result.rows.length) {
+    const saved = result.rows[0].state_value || {};
+    if (saved.v2db && typeof saved.v2db === 'object') {
+      for (const key of Object.keys(v2db)) {
+        if (Object.prototype.hasOwnProperty.call(saved.v2db, key)) v2db[key] = saved.v2db[key];
+      }
+    }
+    if (Array.isArray(saved.memory)) {
+      memoryStore.clear();
+      for (const entry of saved.memory) if (Array.isArray(entry) && entry.length === 2) memoryStore.set(entry[0], entry[1]);
+    }
+    if (Array.isArray(saved.knowledge)) {
+      knowledgeStore.splice(0, knowledgeStore.length, ...saved.knowledge);
+    }
+  }
+  dbReady = true;
+  console.log('PostgreSQL connected; persistent application state loaded.');
+  // Create initial durable snapshot if this is a fresh database.
+  if (!result.rows.length) await persistAppState();
+}
+
 const ROOT = __dirname;
 const INDEX_HTML = path.join(ROOT, 'index.html');
+
+app.get('/api/db-status', async (req, res) => {
+  if (!pgPool) return res.status(503).json({ ok: false, configured: false, connected: false });
+  try {
+    await pgPool.query('SELECT 1');
+    return res.json({ ok: true, configured: true, connected: true, persistence: dbReady });
+  } catch (e) {
+    return res.status(503).json({ ok: false, configured: true, connected: false, error: 'database connection failed' });
+  }
+});
 
 // فایل‌های استاتیک (index.html، txt اینماد، و ...)
 app.use(express.static(ROOT, { index: 'index.html' }));
@@ -1996,8 +2078,23 @@ app.get('*', (req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => {
-  console.log(`Server running on port ${PORT}`);
-  console.log('ROOT:', ROOT);
-  console.log('index.html exists:', fs.existsSync(INDEX_HTML));
+(async () => {
+  try {
+    await initializePostgres();
+  } catch (err) {
+    console.error('PostgreSQL initialization failed:', err.message);
+    // Fail fast when a DATABASE_URL was supplied but the database cannot initialize.
+    if (process.env.DATABASE_URL) process.exit(1);
+  }
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`Server running on port ${PORT}`);
+    console.log('ROOT:', ROOT);
+    console.log('index.html exists:', fs.existsSync(INDEX_HTML));
+  });
+})();
+
+process.on('SIGTERM', async () => {
+  try { await persistQueue; } catch (_) {}
+  if (pgPool) await pgPool.end().catch(() => {});
+  process.exit(0);
 });
