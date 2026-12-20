@@ -211,6 +211,8 @@ jobs:
           node -e "const x=require('/tmp/kavosh-admin-session-restart.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/user-plan > /tmp/kavosh-plan-restart.json
           node -e "const x=require('/tmp/kavosh-plan-restart.json'); if (!x.ok || !x.plan || x.plan.tier !== 'پرو' || !x.plan.active) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/purchases > /tmp/kavosh-purchases-restart.json
+          node -e "const x=require('/tmp/kavosh-purchases-restart.json'); if (!x.ok || !x.items || !x.items.some(p => p.plan === 'پرو' && p.status === 'paid' && p.amount === 0)) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm-restart.json
           node -e "const x=require('/tmp/kavosh-dm-restart.json'); if (!x.ok || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/memory > /tmp/kavosh-memory-restart.json
