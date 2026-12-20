@@ -718,8 +718,17 @@
         <!-- Input Box (Grok-style large centered) -->
         <div id="chat-input-area" class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
             <div class="max-w-3xl mx-auto space-y-3">
-                <div class="flex items-center justify-end gap-2 px-1">
-                    <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[80%]"></div>
+                <div class="flex items-center justify-between gap-2 px-1">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <label for="ai-model-select" class="text-[10px] text-slate-400 shrink-0">مدل هوش مصنوعی</label>
+                        <select id="ai-model-select" onchange="window.selectAiModel&&window.selectAiModel(this.value)" class="max-w-[220px] bg-slate-800/80 border border-slate-700/60 rounded-lg px-2 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-sky-500">
+                            <option value="fast">سریع · Gemini 2.5 Flash</option>
+                            <option value="expert">پیشرفته · Gemini 3.5 Flash</option>
+                            <option value="groq">Llama 3.3 70B · Groq</option>
+                            <option value="auto">انتخاب خودکار</option>
+                        </select>
+                    </div>
+                    <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[45%] text-left"></div>
                 </div>
 
                 <div class="relative glass-strong border border-slate-700/50 rounded-full shadow-2xl input-glow transition-all duration-300 flex items-center px-2 py-1.5 gap-1">
@@ -2509,12 +2518,13 @@
         const kavoshFileCache = {};
 
         const AI_MODEL_MAP = {
-            fast: 'gemini-3.5-flash-lite',
-            build: 'gemini-3.5-flash-lite',
+            fast: 'gemini-2.5-flash',
+            build: 'gemini-2.5-flash',
             auto: 'auto',
             expert: 'gemini-3.5-flash',
             heavy: 'gemini-3.5-flash',
-            premium: 'gemini-3.5-flash'
+            premium: 'gemini-3.5-flash',
+            groq: 'llama-3.3-70b-versatile'
         };
 
         function toggleModelPicker() {
@@ -2524,8 +2534,11 @@
         }
 
         function selectAiModel(key) {
+            if (!Object.prototype.hasOwnProperty.call(AI_MODEL_MAP, key)) key = 'fast';
             selectedAiModel = key;
             localStorage.setItem('kavosh_ai_model', key);
+            const select = document.getElementById('ai-model-select');
+            if (select) select.value = key;
             const label = document.getElementById('model-picker-label');
             if (label) label.textContent = key.charAt(0).toUpperCase() + key.slice(1);
             document.querySelectorAll('.model-check').forEach(el => {
@@ -2619,6 +2632,9 @@
         // init label
         document.addEventListener('DOMContentLoaded', () => {
             try { applyAppTheme(localStorage.getItem('kavosh_app_theme') || 'default'); } catch(e) {}
+            if (!Object.prototype.hasOwnProperty.call(AI_MODEL_MAP, selectedAiModel)) selectedAiModel = 'fast';
+            const picker = document.getElementById('ai-model-select');
+            if (picker) picker.value = selectedAiModel;
             const label = document.getElementById('model-picker-label');
             if (label) label.textContent = selectedAiModel.charAt(0).toUpperCase() + selectedAiModel.slice(1);
             document.querySelectorAll('.model-check').forEach(el => {
@@ -2878,7 +2894,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ 
-                        model: 'gemini-3.5-flash-lite',
+                        model: ((hasImg && selectedAiModel === 'groq') ? 'gemini-2.5-flash' : (AI_MODEL_MAP[selectedAiModel] || 'gemini-2.5-flash')),
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
                         images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 2).map(f => ({
                             mimeType: f.type || 'image/jpeg',
@@ -6379,7 +6395,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         });
 
             // FINAL BIND — always runs
-            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'sendRegisterOtp', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
+            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'sendRegisterOtp', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectAiModel', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
             __bindNames.forEach(function(n){
                 try {
                     var fn = eval(n);
