@@ -65,6 +65,7 @@
     </div></section>`;
   document.body.appendChild(root);
   const open = () => { root.classList.add('open'); refreshNotices(); };
+  window.openKavoshNewTools = open;
   const close = () => root.classList.remove('open');
   root.addEventListener('click', e => { if(e.target===root || e.target.closest('[data-close]')) close(); });
   root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{
