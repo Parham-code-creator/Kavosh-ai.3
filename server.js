@@ -504,16 +504,19 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
       return res.status(500).json({ error: 'SEP_TERMINAL_ID در سرور تنظیم نشده است' });
     }
 
-    const { amountToman, planName, username, months, cellNumber } = req.body || {};
-    const amount = Math.round(Number(amountToman) || 0);
-    if (!amount || amount < 1000) {
-      return res.status(400).json({ error: 'مبلغ نامعتبر است (حداقل ۱۰۰۰ تومان)' });
-    }
-    if (!username || !planName) {
-      return res.status(400).json({ error: 'username و planName الزامی است' });
+    const { planName, months, cellNumber } = req.body || {};
+    const authenticatedUsername = String(req.auth.username || req.auth.sub);
+    const safePlanName = String(planName || '').trim();
+    const settings = readSettings();
+    const configuredPrice = Number(settings.planPrices && settings.planPrices[safePlanName]);
+    const amount = Math.round(configuredPrice);
+    const duration = Math.max(1, Math.min(12, parseInt(months || '1', 10) || 1));
+    if (!safePlanName || !Number.isFinite(amount) || amount < 1000) {
+      return res.status(400).json({ error: 'پلن انتخابی یا قیمت آن معتبر نیست' });
     }
 
-    // مبلغ درگاه سپ معمولاً به ریال است
+    // قیمت و هویت خریدار فقط از سرور تعیین می‌شوند؛ مبلغ ارسالی مرورگر قابل اعتماد نیست.
+
     const amountRial = amount * 10;
     const resNum = 'KAV' + Date.now() + Math.floor(Math.random() * 900 + 100);
     const redirectUrl = getPublicBaseUrl(req) + '/api/payment/sep/callback';
@@ -547,9 +550,9 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
     }
 
     pendingPayments.set(resNum, {
-      username,
-      planName,
-      months: Number(months) || 1,
+      username: authenticatedUsername,
+      planName: safePlanName,
+      months: duration,
       amountToman: amount,
       amountRial,
       createdAt: Date.now(),
@@ -622,6 +625,27 @@ app.all('/api/payment/sep/callback', async (req, res) => {
       pendingPayments.set(resNum, meta);
     }
 
+    if (verified && meta) {
+      const expires = Date.now() + Number(meta.months || 1) * 30 * 24 * 60 * 60 * 1000;
+      const activation = {
+        username: meta.username, tier: meta.planName, plan: meta.planName,
+        planExpires: expires, months: Number(meta.months || 1),
+        receiptId: resNum, activatedAt: Date.now(), paymentRef: refNum
+      };
+      const activations = readActivations();
+      activations[meta.username] = activation;
+      activations[String(meta.username).toLowerCase()] = activation;
+      writeActivations(activations);
+      const users = readUsersFile();
+      const userIndex = users.findIndex(u => String(u.username).toLowerCase() === String(meta.username).toLowerCase());
+      if (userIndex >= 0) {
+        users[userIndex].tier = meta.planName;
+        users[userIndex].plan = meta.planName;
+        users[userIndex].planExpires = expires;
+        writeUsersFile(users);
+      }
+    }
+
     // صفحه نتیجه ساده + هدایت به سایت
     const site = (process.env.PUBLIC_BASE_URL || 'https://kavosh-ai-3.ir').replace(/\/$/, '');
     if (verified && meta) {
@@ -641,10 +665,13 @@ app.all('/api/payment/sep/callback', async (req, res) => {
   }
 });
 
-app.get('/api/payment/sep/status', (req, res) => {
+app.get('/api/payment/sep/status', requireAuth, (req, res) => {
   const resNum = String(req.query.resNum || '');
   const meta = pendingPayments.get(resNum);
   if (!meta) return res.json({ ok: false, status: 'not_found' });
+  const isOwner = String(meta.username) === String(req.auth.username || req.auth.sub);
+  const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+  if (!isOwner && !isAdmin) return res.status(403).json({ ok: false, error: 'دسترسی به این پرداخت مجاز نیست' });
   res.json({
     ok: true,
     status: meta.status,
@@ -2293,6 +2320,7 @@ async function persistAppState() {
     receipts: readReceiptsFile(),
     activations: readActivations(),
     settings: readSettings(),
+    pendingPayments: Array.from(pendingPayments.entries()),
     chats: (() => {
       const out = {};
       try {
@@ -2344,6 +2372,10 @@ async function initializePostgres() {
     if (Array.isArray(saved.receipts)) writeReceiptsFile(saved.receipts);
     if (saved.activations && typeof saved.activations === 'object') writeActivations(saved.activations);
     if (saved.settings && typeof saved.settings === 'object') writeSettings(saved.settings);
+    if (Array.isArray(saved.pendingPayments)) {
+      pendingPayments.clear();
+      for (const entry of saved.pendingPayments) if (Array.isArray(entry) && entry.length === 2) pendingPayments.set(entry[0], entry[1]);
+    }
     if (saved.chats && typeof saved.chats === 'object') {
       if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
       for (const [name, chats] of Object.entries(saved.chats)) {
