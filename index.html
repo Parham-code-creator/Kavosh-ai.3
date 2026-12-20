@@ -1520,6 +1520,7 @@
                 setTimeout(async function () {
                     try {
                         if (currentUser) await refreshAuthSession();
+                        await handlePaymentRedirect();
                         if (currentUser) await refreshServerQuota();
                         if (currentUser && currentUser.isAdmin) {
                             await pullUsersFromServer();
@@ -4003,6 +4004,62 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const remImg = Math.max(0, limits.img - (data.imgCount || 0));
             imgQuotaText.innerText = `${remImg} / ${limits.img}`;
             imgQuotaBar.style.width = limits.img > 0 ? `${(remImg / limits.img)*100}%` : "0%";
+        }
+
+        async function handlePaymentRedirect() {
+            try {
+                const params = new URLSearchParams(window.location.search || '');
+                const payment = params.get('payment') || '';
+                const pay = params.get('pay') || '';
+                const resNum = params.get('resNum') || '';
+                if (!payment && !pay) return false;
+                const clean = new URLSearchParams(window.location.search || '');
+                ['payment','pay','plan','months','user','resNum'].forEach(key => clean.delete(key));
+                const cleanUrl = window.location.pathname + (clean.toString() ? '?' + clean.toString() : '') + (window.location.hash || '');
+                window.history.replaceState({}, document.title, cleanUrl);
+
+                if (payment === 'failed') {
+                    showToast('پرداخت تأیید نشد. اگر مبلغ کسر شده، وضعیت تراکنش را پیگیری کنید.', 'error');
+                    return false;
+                }
+                if (payment === 'success' || pay === 'ok') {
+                    showToast('پرداخت با موفقیت تأیید شد');
+                    if (currentUser) {
+                        try { await refreshMyPlanFromServer(); } catch (_) {}
+                        updateQuotaUI();
+                        await refreshServerQuota();
+                    }
+                    return true;
+                }
+                if (payment === 'pending' && resNum) {
+                    if (!currentUser) {
+                        showToast('پرداخت در حال بررسی است؛ برای مشاهده وضعیت وارد حساب شوید', 'warning');
+                        return false;
+                    }
+                    for (let attempt = 0; attempt < 8; attempt++) {
+                        await new Promise(resolve => setTimeout(resolve, 2500));
+                        const response = await fetch('/api/payment/sep/status?resNum=' + encodeURIComponent(resNum), { credentials: 'same-origin' });
+                        const data = await response.json().catch(() => ({}));
+                        if (data.status === 'paid') {
+                            showToast('پرداخت با موفقیت تأیید شد');
+                            try { await refreshMyPlanFromServer(); } catch (_) {}
+                            updateQuotaUI();
+                            await refreshServerQuota();
+                            return true;
+                        }
+                        if (data.status === 'failed' || data.status === 'expired') {
+                            showToast('تراکنش تأیید نشد', 'error');
+                            return false;
+                        }
+                    }
+                    showToast('تأیید پرداخت هنوز در حال انجام است؛ کمی بعد وضعیت را بررسی کنید', 'warning');
+                    return false;
+                }
+                return false;
+            } catch (error) {
+                console.warn('payment redirect handler', error);
+                return false;
+            }
         }
 
         async function refreshServerQuota() {
