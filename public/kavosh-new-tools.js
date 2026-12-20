@@ -170,7 +170,8 @@
     const canvas=document.createElement('canvas'), rot=Number($('#kn-rotate',root).value);
     const sw=Math.round(video.videoWidth*factor), sh=Math.round(video.videoHeight*factor);
     canvas.width=rot%180?sh:sw;canvas.height=rot%180?sw:sh;
-    const ctx=canvas.getContext('2d');const stream=canvas.captureStream(30);
+    const ctx=canvas.getContext('2d');if(!ctx){status.textContent='ساخت بوم پردازش ویدیو در این مرورگر ممکن نشد.';return;}
+    let stream;try{stream=canvas.captureStream(30);}catch(err){status.textContent='آغاز ضبط تصویر ممکن نشد: '+err.message;return;}
     let sourceStream=null;
     try{sourceStream=video.captureStream?video.captureStream():null;}catch(_){}
     if($('#kn-audio',root).value==='on'&&$('#kn-direction',root).value!=='reverse'&&sourceStream)sourceStream.getAudioTracks().forEach(t=>stream.addTrack(t));
