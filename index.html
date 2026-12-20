@@ -1520,6 +1520,7 @@
                 setTimeout(async function () {
                     try {
                         if (currentUser) await refreshAuthSession();
+                        if (currentUser) await refreshServerQuota();
                         if (currentUser && currentUser.isAdmin) {
                             await pullUsersFromServer();
                             await pullReceiptsFromServer();
@@ -3996,6 +3997,35 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const remImg = Math.max(0, limits.img - (data.imgCount || 0));
             imgQuotaText.innerText = `${remImg} / ${limits.img}`;
             imgQuotaBar.style.width = limits.img > 0 ? `${(remImg / limits.img)*100}%` : "0%";
+        }
+
+        async function refreshServerQuota() {
+            if (!currentUser) return false;
+            try {
+                const response = await fetch('/api/quota', { credentials: 'same-origin' });
+                if (!response.ok) return false;
+                const data = await response.json();
+                const quotaText = document.getElementById('quota-text');
+                const quotaBar = document.getElementById('quota-bar');
+                const imgQuotaText = document.getElementById('img-quota-text');
+                const imgQuotaBar = document.getElementById('img-quota-bar');
+                if (data.unlimited) {
+                    if (quotaText) quotaText.innerText = translations[currentLang].unlimited;
+                    if (quotaBar) quotaBar.style.width = '100%';
+                    if (imgQuotaText) imgQuotaText.innerText = translations[currentLang].unlimited;
+                    if (imgQuotaBar) imgQuotaBar.style.width = '100%';
+                    return true;
+                }
+                if (data.messages && quotaText) {
+                    quotaText.innerText = data.messages.remaining + ' / ' + data.messages.limit;
+                    if (quotaBar) quotaBar.style.width = (data.messages.limit ? (data.messages.remaining / data.messages.limit * 100) : 0) + '%';
+                }
+                if (data.images && imgQuotaText) {
+                    imgQuotaText.innerText = data.images.remaining + ' / ' + data.images.limit;
+                    if (imgQuotaBar) imgQuotaBar.style.width = (data.images.limit ? (data.images.remaining / data.images.limit * 100) : 0) + '%';
+                }
+                return true;
+            } catch (_) { return false; }
         }
 
         function openPlansModal() {
