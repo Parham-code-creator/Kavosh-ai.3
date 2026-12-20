@@ -6545,6 +6545,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         </div>
         <div class="mt-3 border-t border-slate-700 pt-3 space-y-2">
           <div class="text-sm font-bold text-slate-200">شبکه اجتماعی و پیام خصوصی</div>
+          <input id="v2-social-display" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="نام نمایشی پروفایل خودتان" />
+          <input id="v2-social-bio" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="درباره من" maxlength="280" />
+          <button type="button" onclick="v2SaveProfile()" class="px-3 py-2 rounded-lg bg-indigo-700 text-xs">ذخیره پروفایل خودم</button>
           <input id="v2-social-user" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="نام کاربری مقصد" dir="auto" />
           <div class="flex flex-wrap gap-2">
             <button type="button" onclick="v2LoadProfile()" class="px-3 py-2 rounded-lg bg-slate-700 text-xs">نمایش پروفایل</button>
@@ -6774,6 +6777,17 @@ async function v2TeacherChat(){
   var d=await (await fetch('/api/teacher-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:v2User(),text:'سلام استاد'})})).json();
   out.textContent=d.item? (d.item.reply||'ارسال شد'):'خطا';
 }
+async function v2SaveProfile(){
+  var displayName=(document.getElementById('v2-social-display')||{}).value||'';
+  var bio=(document.getElementById('v2-social-bio')||{}).value||'';
+  var out=document.getElementById('v2-social-out');
+  try{
+    var r=await fetch('/api/social/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:displayName,bio:bio})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'ذخیره پروفایل ناموفق بود');
+    if(out) out.textContent='پروفایل ذخیره شد';
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
+}
 async function v2LoadProfile(){
   var username=(document.getElementById('v2-social-user')||{}).value||'';
   var out=document.getElementById('v2-social-out');
@@ -6881,6 +6895,7 @@ window.v2LoadModels=v2LoadModels;
 window.v2Contests=v2Contests;
 window.v2JoinContest=v2JoinContest;
 window.v2TeacherChat=v2TeacherChat;
+window.v2SaveProfile=v2SaveProfile;
 window.v2LoadProfile=v2LoadProfile;
 window.v2FollowUser=v2FollowUser;
 window.v2SendDm=v2SendDm;
