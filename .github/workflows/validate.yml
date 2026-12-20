@@ -83,7 +83,7 @@ jobs:
           ROOM_CHAT_STATUS=$(curl -s -o /tmp/kavosh-room-chat.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"hello"}' http://127.0.0.1:3010/api/room/chat)
           echo "room chat status=$ROOM_CHAT_STATUS"; cat /tmp/kavosh-room-chat.json
           test "$ROOM_CHAT_STATUS" = "200"
-          MEMORY_STATUS=$(curl -s -o /tmp/kavosh-memory.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"remember this"}' http://127.0.0.1:3010/api/memory)
+          MEMORY_STATUS=$(curl -s -o /tmp/kavosh-memory.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"role":"user","content":"remember this"}' http://127.0.0.1:3010/api/memory)
           echo "memory status=$MEMORY_STATUS"; cat /tmp/kavosh-memory.json
           test "$MEMORY_STATUS" = "200"
           echo "Server smoke and authenticated integration tests passed."
