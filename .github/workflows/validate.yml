@@ -1,0 +1,235 @@
+name: Validate Kavosh AI3
+
+on:
+  push:
+    branches: [next-v2-all-phases]
+  pull_request:
+    branches: [next-v2-all-phases]
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kavosh_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kavosh_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - name: Enforce production dependency audit
+        run: npm audit --omit=dev
+      - run: node --check server.js
+      - name: Check inline JavaScript in index.html
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)];
+          if (!scripts.length) throw new Error('No inline scripts found');
+          scripts.forEach((match, index) => {
+            const file = `/tmp/kavosh-inline-${index}.js`;
+            fs.writeFileSync(file, match[1]);
+            require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+          });
+          console.log(`Validated ${scripts.length} inline scripts.`);
+          NODE
+      - name: Smoke-test server routes and auth boundaries
+        run: |
+          set -e
+          if [ -f kavosh-users.json ]; then cp kavosh-users.json /tmp/kavosh-users-ci-backup.json; fi
+          if [ -f /tmp/kavosh-users.json ]; then cp /tmp/kavosh-users.json /tmp/kavosh-users-fallback-ci-backup.json; fi
+          if [ -f kavosh-settings.json ]; then cp kavosh-settings.json /tmp/kavosh-settings-ci-backup.json; fi
+          if [ -f /tmp/kavosh-settings.json ]; then cp /tmp/kavosh-settings.json /tmp/kavosh-settings-fallback-ci-backup.json; fi
+          if [ -f kavosh-activations.json ]; then cp kavosh-activations.json /tmp/kavosh-activations-ci-backup.json; fi
+          if [ -f /tmp/kavosh-activations.json ]; then cp /tmp/kavosh-activations.json /tmp/kavosh-activations-fallback-ci-backup.json; fi
+          node <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const users = fs.existsSync('kavosh-users.json') ? JSON.parse(fs.readFileSync('kavosh-users.json', 'utf8')) : [];
+          const salt = 'kavosh-ci-fixed-salt';
+          const hash = crypto.scryptSync('TestPass!123', salt, 64).toString('base64url');
+          const filtered = users.filter(u => u && !['ci-login','ci-other','ci-admin'].includes(u.username));
+          filtered.push({ username: 'ci-login', uid: 'CI-UID-1234', phone: '09123456789', passwordHash: { salt, hash }, tier: 'رایگان' });
+          filtered.push({ username: 'ci-other', uid: 'CI-UID-2222', phone: '09123456780', passwordHash: { salt, hash }, tier: 'رایگان' });
+          filtered.push({ username: 'ci-admin', uid: 'CI-UID-3333', phone: '09123456781', passwordHash: { salt, hash }, tier: 'رایگان' });
+          fs.writeFileSync('kavosh-users.json', JSON.stringify(filtered));
+          fs.writeFileSync('kavosh-settings.json', JSON.stringify({
+            discountCodes: [{ code: 'CI-FREE-100', active: true, type: 'percent', percent: 100, amount: 0, allowedPlans: ['پرو'] }]
+          }));
+          NODE
+          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters ADMIN_USERNAMES=ci-admin DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; echo "--- Kavosh server log ---"; cat /tmp/kavosh-server.log || true; echo "--- Kavosh restart log ---"; cat /tmp/kavosh-server-restart.log || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi; if [ -f /tmp/kavosh-settings-ci-backup.json ]; then mv /tmp/kavosh-settings-ci-backup.json kavosh-settings.json; else rm -f kavosh-settings.json; fi; if [ -f /tmp/kavosh-settings-fallback-ci-backup.json ]; then mv /tmp/kavosh-settings-fallback-ci-backup.json /tmp/kavosh-settings.json; else rm -f /tmp/kavosh-settings.json; fi; if [ -f /tmp/kavosh-activations-ci-backup.json ]; then mv /tmp/kavosh-activations-ci-backup.json kavosh-activations.json; else rm -f kavosh-activations.json; fi; if [ -f /tmp/kavosh-activations-fallback-ci-backup.json ]; then mv /tmp/kavosh-activations-fallback-ci-backup.json /tmp/kavosh-activations.json; else rm -f /tmp/kavosh-activations.json; fi; exit "$status"' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3010/api/health > /tmp/kavosh-health.json; then break; fi
+            sleep 1
+          done
+          node -e "const h=require('/tmp/kavosh-health.json'); if (!h.ok) process.exit(1)"
+          echo "health ok"
+          curl -fsS http://127.0.0.1:3010/api/ready > /tmp/kavosh-ready.json
+          node -e "const x=require('/tmp/kavosh-ready.json'); if (!x.ok || !x.checks.sessionSecret || !x.checks.databaseConnected || !x.checks.persistenceReady) process.exit(1)"
+          curl -fsS http://127.0.0.1:3010/api/db-status > /tmp/kavosh-db-status.json
+          node -e "const x=require('/tmp/kavosh-db-status.json'); if (!x.ok || !x.connected || !x.persistence) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/)" = "200"
+          echo "root ok"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/me)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/admin/summary)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/notifications)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/groq)" = "503"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/image/job/unknown)" = "404"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/image/edit)" = "503"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/room/join)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3010/api/room/board?room=ci-room')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3010/api/room/chat?room=ci-room')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-user","phone":"09123456789","password":"TestPass!123"}}' http://127.0.0.1:3010/api/users-sync)" = "403"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"phone":"09123456789","newPassword":"TestPass!123"}' http://127.0.0.1:3010/api/password/reset)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:3010/api/health)" = "403"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/v2-features)" = "200"
+          echo "public and unauthenticated route checks ok"
+          curl -fsS -c /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-login","password":"TestPass!123","uid":"CI-UID-1234"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-login.json
+          node -e "const x=require('/tmp/kavosh-login.json'); console.log('login',x); if (!x.ok || !x.user || x.user.username !== 'ci-login') process.exit(1)"
+          echo "login ok"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-session.json
+          node -e "const x=require('/tmp/kavosh-session.json'); console.log('session',x); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"provider":"gemini"}' http://127.0.0.1:3010/api/admin/test-connection)" = "403"
+          curl -fsS -c /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"TestPass!123","uid":"CI-UID-3333"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-admin-login.json
+          node -e "const x=require('/tmp/kavosh-admin-login.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-admin-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-admin-session.json
+          node -e "const x=require('/tmp/kavosh-admin-session.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"provider":"gemini"}' http://127.0.0.1:3010/api/admin/test-connection)" = "503"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"name":"CI Classroom"}' http://127.0.0.1:3010/api/classes > /tmp/kavosh-class.json
+          CLASS_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-class.json').item.id)")
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d "{\"id\":\"$CLASS_ID\"}" http://127.0.0.1:3010/api/classes/join > /tmp/kavosh-class-join.json
+          node -e "const x=require('/tmp/kavosh-class-join.json'); if (!x.ok || !x.item.members.includes('ci-login')) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"CI Contest"}' http://127.0.0.1:3010/api/contests > /tmp/kavosh-contest.json
+          CONTEST_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-contest.json').item.id)")
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d "{\"id\":\"$CONTEST_ID\"}" http://127.0.0.1:3010/api/contests/join > /tmp/kavosh-contest-join.json
+          node -e "const x=require('/tmp/kavosh-contest-join.json'); if (!x.ok || !x.item.entries.includes('ci-login')) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-quota.json
+          node -e "const x=require('/tmp/kavosh-quota.json'); if (!x.ok || x.messages.limit !== 25 || x.images.limit !== 2) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"CI-FREE-100"}' http://127.0.0.1:3010/api/payment/sep/create > /tmp/kavosh-free-activation.json
+          node -e "const x=require('/tmp/kavosh-free-activation.json'); if (!x.ok || !x.free || x.amountToman !== 0 || x.months !== 3) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-upgraded-quota.json
+          node -e "const x=require('/tmp/kavosh-upgraded-quota.json'); if (!x.ok || x.messages.limit !== 100 || x.images.limit !== 15) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/purchases > /tmp/kavosh-purchases.json
+          node -e "const x=require('/tmp/kavosh-purchases.json'); if (!x.ok || !x.items || !x.items.some(p => p.plan === 'پرو' && p.status === 'paid' && p.amount === 0)) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"NOT-A-REAL-CODE"}' http://127.0.0.1:3010/api/payment/sep/create)" = "400"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me.json
+          node -e "const x=require('/tmp/kavosh-me.json'); console.log('me',x); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-login","uid":"CI-UID-5678"}}' http://127.0.0.1:3010/api/users-sync > /tmp/kavosh-sync.json
+          node -e "const x=require('/tmp/kavosh-sync.json'); console.log('sync',x); if (!x.ok || !x.updated) process.exit(1)"
+          ROOM_JOIN_STATUS=$(curl -s -o /tmp/kavosh-room-join.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room"}' http://127.0.0.1:3010/api/room/join)
+          echo "room join status=$ROOM_JOIN_STATUS"; cat /tmp/kavosh-room-join.json
+          test "$ROOM_JOIN_STATUS" = "200"
+          curl -fsS -b /tmp/kavosh-cookies.txt 'http://127.0.0.1:3010/api/room/board?room=ci-room' > /tmp/kavosh-room-board.json
+          node -e "const x=require('/tmp/kavosh-room-board.json'); if (!x.ok) process.exit(1)"
+          ROOM_CHAT_STATUS=$(curl -s -o /tmp/kavosh-room-chat.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"hello"}' http://127.0.0.1:3010/api/room/chat)
+          echo "room chat status=$ROOM_CHAT_STATUS"; cat /tmp/kavosh-room-chat.json
+          test "$ROOM_CHAT_STATUS" = "200"
+          MEMORY_STATUS=$(curl -s -o /tmp/kavosh-memory.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"role":"user","content":"remember this"}' http://127.0.0.1:3010/api/memory)
+          echo "memory status=$MEMORY_STATUS"; cat /tmp/kavosh-memory.json
+          test "$MEMORY_STATUS" = "200"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"text":"CI persistent support ticket"}' http://127.0.0.1:3010/api/tickets > /tmp/kavosh-ticket.json
+          TICKET_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-ticket.json').item.id)")
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/tickets > /tmp/kavosh-tickets.json
+          node -e "const x=require('/tmp/kavosh-tickets.json'); if (!x.ok || !x.items || !x.items.some(t => t.text === 'CI persistent support ticket')) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/teacher-chat)" = "401"
+          TEACHER_CHAT_STATUS=$(curl -s -o /tmp/kavosh-teacher-chat-post.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"text":"private teacher note"}' http://127.0.0.1:3010/api/teacher-chat)
+          test "$TEACHER_CHAT_STATUS" = "200"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/teacher-chat > /tmp/kavosh-teacher-chat-get.json
+          node -e "const x=require('/tmp/kavosh-teacher-chat-get.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'private teacher note')) process.exit(1)"
+          SOCIAL_PROFILE_STATUS=$(curl -s -o /tmp/kavosh-profile.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"displayName":"CI Test","bio":"Integration profile"}' http://127.0.0.1:3010/api/social/profile)
+          echo "social profile status=$SOCIAL_PROFILE_STATUS"; cat /tmp/kavosh-profile.json
+          test "$SOCIAL_PROFILE_STATUS" = "200"
+          FOLLOW_STATUS=$(curl -s -o /tmp/kavosh-follow.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-other"}' http://127.0.0.1:3010/api/social/follow)
+          echo "follow status=$FOLLOW_STATUS"; cat /tmp/kavosh-follow.json
+          test "$FOLLOW_STATUS" = "200"
+          DM_STATUS=$(curl -s -o /tmp/kavosh-send-dm.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"to":"ci-other","text":"private hello"}' http://127.0.0.1:3010/api/social/messages)
+          echo "DM send status=$DM_STATUS"; cat /tmp/kavosh-send-dm.json
+          test "$DM_STATUS" = "200"
+          DM_READ_STATUS=$(curl -sS -b /tmp/kavosh-cookies.txt -o /tmp/kavosh-dm.json -w '%{http_code}' http://127.0.0.1:3010/api/social/messages/ci-other)
+          echo "DM read status=$DM_READ_STATUS"; cat /tmp/kavosh-dm.json
+          test "$DM_READ_STATUS" = "200"
+          node -e "const x=require('/tmp/kavosh-dm.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"bad","url":"javascript:alert(1)"}' http://127.0.0.1:3010/api/videos)" = "400"
+          node <<'NODE'
+          const fs = require('fs');
+          const bytes = Buffer.from([0,0,0,16,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d,0,0,0,0]);
+          fs.writeFileSync('/tmp/kavosh-video-original.bin', bytes);
+          fs.writeFileSync('/tmp/kavosh-video-upload.json', JSON.stringify({
+            title: 'CI uploaded video', filename: 'ci.mp4',
+            mimeType: 'video/mp4', dataBase64: bytes.toString('base64')
+          }));
+          NODE
+          VIDEO_UPLOAD_STATUS=$(curl -sS -b /tmp/kavosh-cookies.txt -o /tmp/kavosh-video.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-video-upload.json http://127.0.0.1:3010/api/videos/upload)
+          echo "video upload status=$VIDEO_UPLOAD_STATUS"; cat /tmp/kavosh-video.json
+          test "$VIDEO_UPLOAD_STATUS" = "200"
+          node <<'NODE'
+          const fs = require('fs');
+          const bytes = Buffer.from([0x25,0x50,0x44,0x46,0x2d,0x31,0x2e,0x34,0x0a,0x25,0x20,0x43,0x49,0x0a]);
+          fs.writeFileSync('/tmp/kavosh-pdf-original.bin', bytes);
+          fs.writeFileSync('/tmp/kavosh-pdf-upload.json', JSON.stringify({
+            name: 'ci.pdf', mimeType: 'application/pdf', dataBase64: bytes.toString('base64')
+          }));
+          NODE
+          PDF_UPLOAD_STATUS=$(curl -sS -o /tmp/kavosh-pdf-response.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-pdf-upload.json http://127.0.0.1:3010/api/files/upload)
+          echo "PDF upload status=$PDF_UPLOAD_STATUS"; cat /tmp/kavosh-pdf-response.json
+          echo "PDF upload status=$PDF_UPLOAD_STATUS"; cat /tmp/kavosh-pdf-response.json
+          test "$PDF_UPLOAD_STATUS" = "200"
+          cp /tmp/kavosh-pdf-response.json /tmp/kavosh-pdf.json
+          PDF_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-pdf.json').item.id)")
+          PDF_DOWNLOAD=$(node -e "process.stdout.write(require('/tmp/kavosh-pdf.json').downloadUrl)")
+          curl -fsS -c /tmp/kavosh-other-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-other","password":"TestPass!123","uid":"CI-UID-2222"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-other-login.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-other-cookies.txt http://127.0.0.1:3010$PDF_DOWNLOAD)" = "403"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-other-cookies.txt -X DELETE http://127.0.0.1:3010/api/files/$PDF_ID)" = "403"
+          VIDEO_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.id)")
+          VIDEO_MEDIA_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.mediaId)")
+          kill "$SERVER_PID"
+          wait "$SERVER_PID" || true
+          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters ADMIN_USERNAMES=ci-admin DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server-restart.log 2>&1 &
+          SERVER_PID=$!
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3010/api/db-status > /tmp/kavosh-db-restart.json; then break; fi
+            sleep 1
+          done
+          node -e "const x=require('/tmp/kavosh-db-restart.json'); if (!x.ok || !x.connected || !x.persistence) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me-restart.json
+          node -e "const x=require('/tmp/kavosh-me-restart.json'); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
+          curl -fsS -b /tmp/kavosh-admin-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-admin-session-restart.json
+          node -e "const x=require('/tmp/kavosh-admin-session-restart.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/user-plan > /tmp/kavosh-plan-restart.json
+          node -e "const x=require('/tmp/kavosh-plan-restart.json'); if (!x.ok || !x.plan || x.plan.tier !== 'پرو' || !x.plan.active) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/purchases > /tmp/kavosh-purchases-restart.json
+          node -e "const x=require('/tmp/kavosh-purchases-restart.json'); if (!x.ok || !x.items || !x.items.some(p => p.plan === 'پرو' && p.status === 'paid' && p.amount === 0)) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm-restart.json
+          node -e "const x=require('/tmp/kavosh-dm-restart.json'); if (!x.ok || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/memory > /tmp/kavosh-memory-restart.json
+          node -e "const x=require('/tmp/kavosh-memory-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.content === 'remember this')) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/tickets > /tmp/kavosh-tickets-restart.json
+          node -e "const x=require('/tmp/kavosh-tickets-restart.json'); if (!x.ok || !x.items || !x.items.some(t => t.id === process.env.TICKET_ID || t.text === 'CI persistent support ticket')) process.exit(1)"
+          curl -fsS http://127.0.0.1:3010/api/classes > /tmp/kavosh-classes-restart.json
+          node -e "const x=require('/tmp/kavosh-classes-restart.json'); if (!x.ok || !x.items || !x.items.some(c => c.name === 'CI Classroom' && c.members.includes('ci-login'))) process.exit(1)"
+          curl -fsS http://127.0.0.1:3010/api/contests > /tmp/kavosh-contests-restart.json
+          node -e "const x=require('/tmp/kavosh-contests-restart.json'); if (!x.ok || !x.items || !x.items.some(c => c.title === 'CI Contest' && c.entries.includes('ci-login'))) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt 'http://127.0.0.1:3010/api/room/chat?room=ci-room' > /tmp/kavosh-room-restart.json
+          node -e "const x=require('/tmp/kavosh-room-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'hello')) process.exit(1)"
+          curl -fsS http://127.0.0.1:3010/api/videos/$VIDEO_MEDIA_ID/stream -o /tmp/kavosh-video-downloaded.bin
+          cmp /tmp/kavosh-video-original.bin /tmp/kavosh-video-downloaded.bin
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/files/$PDF_ID/download -o /tmp/kavosh-pdf-downloaded.bin
+          cmp /tmp/kavosh-pdf-original.bin /tmp/kavosh-pdf-downloaded.bin
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X DELETE http://127.0.0.1:3010/api/files/$PDF_ID)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X DELETE http://127.0.0.1:3010/api/videos/$VIDEO_ID)" = "200"
+          echo "Server, PostgreSQL persistence, social and media integration tests passed."
+      - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"

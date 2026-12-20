@@ -718,8 +718,22 @@
         <!-- Input Box (Grok-style large centered) -->
         <div id="chat-input-area" class="p-3 md:p-4 bg-gradient-to-t from-slate-950 via-slate-950/95 to-transparent shrink-0">
             <div class="max-w-3xl mx-auto space-y-3">
-                <div class="flex items-center justify-end gap-2 px-1">
-                    <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[80%]"></div>
+                <div class="flex items-center justify-between gap-2 px-1">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <label for="ai-model-select" class="text-[10px] text-slate-400 shrink-0">مدل هوش مصنوعی</label>
+                        <select id="ai-model-select" onchange="window.selectAiModel&&window.selectAiModel(this.value)" class="max-w-[220px] bg-slate-800/80 border border-slate-700/60 rounded-lg px-2 py-1.5 text-[11px] text-slate-200 focus:outline-none focus:border-sky-500">
+                            <option value="fast">سریع · Gemini 2.5 Flash</option>
+                            <option value="expert">پیشرفته · Gemini 3.5 Flash</option>
+                            <option value="groq">Llama 3.3 70B · Groq</option>
+                            <option value="auto">انتخاب خودکار</option>
+                        </select>
+                        <label class="flex items-center gap-1.5 text-[10px] text-slate-400 whitespace-nowrap">
+                            <input type="checkbox" id="long-memory-toggle" class="accent-sky-500" onchange="localStorage.setItem('kavosh_long_memory',this.checked?'true':'false')">
+                            حافظه بلندمدت
+                        </label>
+                        <button type="button" onclick="window.clearLongTermMemory&&window.clearLongTermMemory()" class="text-[10px] text-rose-400 hover:text-rose-300 whitespace-nowrap">پاک‌کردن حافظه</button>
+                    </div>
+                    <div id="attach-preview" class="text-[10px] text-slate-400 truncate max-w-[45%] text-left"></div>
                 </div>
 
                 <div class="relative glass-strong border border-slate-700/50 rounded-full shadow-2xl input-glow transition-all duration-300 flex items-center px-2 py-1.5 gap-1">
@@ -1057,7 +1071,8 @@
                             <input type="text" id="recover-otp" maxlength="6" placeholder="کد تأیید" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                             <button type="button" id="btn-recover-otp" onclick="window.sendRecoverOtp&&window.sendRecoverOtp();return false;" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                         </div>
-                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount();return false;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
+                        <input type="password" id="recover-new-password" minlength="8" maxlength="30" placeholder="رمز عبور جدید (۸ تا ۳۰ کاراکتر)" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr" autocomplete="new-password">
+                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount();return false;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید کد و تغییر رمز</button>
                         <div id="recover-result" style="display:none;" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-slate-200 space-y-1"></div>
                     </div>
                 </div>
@@ -1066,7 +1081,11 @@
                 <input type="text" id="reg-username" required placeholder="نام کاربری جدید" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
                 <div class="space-y-1">
                     <input type="tel" id="reg-phone" required placeholder="شماره تلفن" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr">
-                    <p class="text-[11px] text-amber-300/90 leading-relaxed">نکته: شماره تلفن خودتان را وارد کنید؛ چون در بازیابی حساب به کار می‌آید.</p>
+                    <p class="text-[11px] text-amber-300/90 leading-relaxed">نکته: شماره تلفن خودتان را وارد کنید؛ چون برای تأیید ثبت‌نام و بازیابی حساب استفاده می‌شود.</p>
+                    <div class="flex gap-2">
+                        <input type="text" id="reg-otp" maxlength="6" inputmode="numeric" placeholder="کد پیامک" class="min-w-0 flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr" autocomplete="one-time-code">
+                        <button type="button" id="btn-reg-otp" onclick="window.sendRegisterOtp&&window.sendRegisterOtp();return false;" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
+                    </div>
                 </div>
                 <div class="space-y-1.5">
                     <input type="password" id="reg-password" required minlength="8" maxlength="30" placeholder="رمز عبور (۸ تا ۳۰ کاراکتر)" oninput="updatePasswordStrength(this.value)" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="new-password">
@@ -1406,6 +1425,16 @@
         }
 
         try { usersDB = JSON.parse(localStorage.getItem('kavosh_users') || '[]') || []; } catch (e) { usersDB = []; }
+        // Passwords belong only on the server; scrub legacy plaintext/hash copies from browser storage.
+        try {
+            let credentialsRemoved = false;
+            if (Array.isArray(usersDB)) usersDB.forEach(function (u) {
+                if (!u || typeof u !== 'object') return;
+                if (Object.prototype.hasOwnProperty.call(u, 'password')) { delete u.password; credentialsRemoved = true; }
+                if (Object.prototype.hasOwnProperty.call(u, 'passwordHash')) { delete u.passwordHash; credentialsRemoved = true; }
+            });
+            if (credentialsRemoved) localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
+        } catch (e) {}
         try { currentUser = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null'); } catch (e) { currentUser = null; }
         if (!currentUser) {
             try { currentUser = JSON.parse(localStorage.getItem('kavosh_session_backup') || 'null'); } catch (e) { currentUser = null; }
@@ -1490,12 +1519,18 @@
             function runBackgroundSync() {
                 setTimeout(async function () {
                     try {
-                        await pullUsersFromServer();
+                        if (currentUser) await refreshAuthSession();
+                        await handlePaymentRedirect();
+                        if (currentUser) await refreshServerQuota();
+                        if (currentUser) await refreshPurchaseHistoryFromServer();
+                        if (currentUser && currentUser.isAdmin) {
+                            await pullUsersFromServer();
+                            await pullReceiptsFromServer();
+                        }
                         applyServerPlanToCurrentUser();
-                        await refreshMyPlanFromServer();
+                        if (currentUser) await refreshMyPlanFromServer();
                         updateQuotaUI();
                     } catch (e) {}
-                    try { await pullReceiptsFromServer(); } catch (e) {}
                 }, 50);
             }
             if (typeof requestIdleCallback === 'function') {
@@ -1592,9 +1627,7 @@
             wa = wa || getEitaaWebApp();
             if (!wa) return;
 
-            // فوری از کلاینت
-            tryEitaaClientFallback(wa);
-
+            // اطلاعات initDataUnsafe فقط برای نمایش است و هرگز مبنای ورود معتبر نیست.
             const initData = wa.initData ? String(wa.initData) : '';
             if (!initData) return;
 
@@ -1610,47 +1643,14 @@
                     eitaaAuthDone = true;
                     loginFromEitaaUser(data.user);
                 } else {
-                    console.warn('eitaa-auth soft fail', data);
-                    tryEitaaClientFallback(wa);
+                    console.warn('eitaa-auth rejected; no client-side identity fallback is permitted', data);
                 }
             })
             .catch(function (err) {
-                console.warn('eitaa-auth network', err);
-                tryEitaaClientFallback(wa);
+                console.warn('eitaa-auth network error', err);
             });
         }
 
-        function tryEitaaClientFallback(wa) {
-            try {
-                /* always re-auth on open */
-                wa = wa || getEitaaWebApp();
-                if (!wa) return;
-                const unsafe = wa.initDataUnsafe || {};
-                const eu = unsafe.user;
-                if (!eu || !eu.id) return;
-                const eitaaId = String(eu.id);
-                eitaaAuthDone = true;
-                const uname = buildEitaaUsername(eitaaId, eu.first_name, eu.username);
-                loginFromEitaaUser({
-                    username: uname,
-                    eitaaId: eitaaId,
-                    displayName: [eu.first_name, eu.last_name].filter(Boolean).join(' ') || uname,
-                    phone: pickEitaaPhone(eu, unsafe),
-                    fromEitaa: true,
-                    tier: 'رایگان'
-                });
-            } catch (e) {
-                console.warn('eitaa fallback', e);
-            }
-        }
-
-
-        window.__kavoshEitaaBoot = true;
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', function () { try { initEitaaWebApp(); } catch (e) {} });
-        } else {
-            try { initEitaaWebApp(); } catch (e) {}
-        }
 
         function buildEitaaUsername(eitaaId, firstName, eitaaUname) {
             // دیگر user_53676 ساخته نمی‌شود
@@ -1737,27 +1737,6 @@
             try { persistSession(currentUser, true); } catch (e) {}
             const phoneEl = document.getElementById('profile-phone');
             if (phoneEl) phoneEl.value = d;
-            // اگر شماره مدیر است، دسترسی مدیر بده
-            if (isMasterAdminPhone(d)) {
-                currentUser.isAdmin = true;
-                currentUser.username = 'Parham Khanahmadi';
-                currentUser.displayName = 'Parham Khanahmadi';
-                currentUser.tier = 'Admin';
-                try {
-                    const idx = usersDB.findIndex(u => u.eitaaId === currentUser.eitaaId || u.username === currentUser.username);
-                    if (idx >= 0) {
-                        usersDB[idx].isAdmin = true;
-                        usersDB[idx].username = 'Parham Khanahmadi';
-                        usersDB[idx].displayName = 'Parham Khanahmadi';
-                        usersDB[idx].phone = d;
-                        usersDB[idx].tier = 'Admin';
-                        localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                    }
-                } catch (e) {}
-                try { updateUIForUser('Parham Khanahmadi (مدیر کل)', true, false); } catch (e) {}
-                try { persistSession(currentUser, true); } catch (e) {}
-                return true;
-            }
             return true;
         }
 
@@ -1857,23 +1836,9 @@
                     try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
                 }
             }
-            // مدیر کل از ایتا: شماره 09965817522 یا نام Parham Khanahmadi
-            const phoneNow = currentUser.phone || user.phone || '';
-            const disp = (currentUser.displayName || user.displayName || '').toLowerCase().replace(/\s+/g, '');
-            const unameLow = (currentUser.username || '').toLowerCase().replace(/\s+/g, '');
-            if (isMasterAdminPhone(phoneNow) || disp.includes('parhamkhanahmadi') || unameLow.includes('parhamkhanahmadi') || disp.includes('پرهام') && disp.includes('احمدی')) {
-                currentUser.isAdmin = true;
-                currentUser.username = 'Parham Khanahmadi';
-                currentUser.displayName = 'Parham Khanahmadi';
-                currentUser.tier = 'Admin';
-                currentUser.plan = 'Admin';
-                existing.isAdmin = true;
-                existing.username = 'Parham Khanahmadi';
-                existing.displayName = 'Parham Khanahmadi';
-                existing.tier = 'Admin';
-                if (phoneNow) existing.phone = String(phoneNow).replace(/\D/g, '');
-                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
-            }
+            // سطح دسترسی مدیر فقط از پاسخ امضاشده سرور می‌آید؛ نام و شماره قابل جعل‌اند.
+            currentUser.isAdmin = user.isAdmin === true;
+            currentUser.isVice = false;
             try {
                 localStorage.setItem('kavosh_eitaa_session', 'true');
                 localStorage.setItem('kavosh_remember', 'true');
@@ -2089,6 +2054,30 @@
                     <button onclick="selectPlan('${displayName} (${durationText})', ${finalPrice})" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-2.5 rounded-xl text-xs transition shadow-md shadow-sky-500/15">${currentLang === 'en' ? 'Select & Pay' : 'انتخاب و پرداخت'}</button>
                 </div>`;
             }).join('');
+        }
+
+        function speakText(encodedText) {
+            try {
+                if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
+                    showToast('پخش صوتی در این مرورگر پشتیبانی نمی‌شود', 'error');
+                    return false;
+                }
+                const text = decodeURIComponent(String(encodedText || ''));
+                if (!text.trim()) return false;
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = currentLang === 'en' ? 'en-US' : 'fa-IR';
+                utterance.rate = 1;
+                utterance.pitch = 1;
+                utterance.volume = 1;
+                utterance.onerror = function () { showToast('پخش صوتی ناموفق بود', 'error'); };
+                window.speechSynthesis.speak(utterance);
+                return true;
+            } catch (error) {
+                console.warn('speech synthesis failed', error);
+                showToast('پخش صوتی در این دستگاه در دسترس نیست', 'error');
+                return false;
+            }
         }
 
         function initSpeechRecognition() {
@@ -2376,12 +2365,14 @@
                 let imageUrl = imgData.url || imgData.image || null;
                 if (imageUrl) {
                     try { incrementQuota('img'); } catch (e) {}
+                    refreshServerQuota();
                     return imageUrl;
                 }
                 if (imgData.status === 'pending' && imgData.jobId) {
                     imageUrl = await pollJob(imgData.jobId);
                     if (imageUrl) {
                         try { incrementQuota('img'); } catch (e) {}
+                        refreshServerQuota();
                         return imageUrl;
                     }
                     return null;
@@ -2561,12 +2552,13 @@
         const kavoshFileCache = {};
 
         const AI_MODEL_MAP = {
-            fast: 'gemini-3.5-flash-lite',
-            build: 'gemini-3.5-flash-lite',
+            fast: 'gemini-2.5-flash',
+            build: 'gemini-2.5-flash',
             auto: 'auto',
             expert: 'gemini-3.5-flash',
             heavy: 'gemini-3.5-flash',
-            premium: 'gemini-3.5-flash'
+            premium: 'gemini-3.5-flash',
+            groq: 'llama-3.3-70b-versatile'
         };
 
         function toggleModelPicker() {
@@ -2576,8 +2568,11 @@
         }
 
         function selectAiModel(key) {
+            if (!Object.prototype.hasOwnProperty.call(AI_MODEL_MAP, key)) key = 'fast';
             selectedAiModel = key;
             localStorage.setItem('kavosh_ai_model', key);
+            const select = document.getElementById('ai-model-select');
+            if (select) select.value = key;
             const label = document.getElementById('model-picker-label');
             if (label) label.textContent = key.charAt(0).toUpperCase() + key.slice(1);
             document.querySelectorAll('.model-check').forEach(el => {
@@ -2671,6 +2666,15 @@
         // init label
         document.addEventListener('DOMContentLoaded', () => {
             try { applyAppTheme(localStorage.getItem('kavosh_app_theme') || 'default'); } catch(e) {}
+            if (!Object.prototype.hasOwnProperty.call(AI_MODEL_MAP, selectedAiModel)) selectedAiModel = 'fast';
+            const picker = document.getElementById('ai-model-select');
+            if (picker) picker.value = selectedAiModel;
+            const memoryToggle = document.getElementById('long-memory-toggle');
+            if (memoryToggle) {
+                memoryToggle.checked = !!currentUser && localStorage.getItem('kavosh_long_memory') === 'true';
+                memoryToggle.disabled = !currentUser;
+                memoryToggle.title = currentUser ? 'ذخیره اختیاری گفتگوهای آینده در حافظه حساب' : 'برای استفاده از حافظه بلندمدت وارد حساب شوید';
+            }
             const label = document.getElementById('model-picker-label');
             if (label) label.textContent = selectedAiModel.charAt(0).toUpperCase() + selectedAiModel.slice(1);
             document.querySelectorAll('.model-check').forEach(el => {
@@ -2930,7 +2934,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         'Content-Type': 'application/json'
                     },
                     body: JSON.stringify({ 
-                        model: 'gemini-3.5-flash-lite',
+                        model: ((hasImg && selectedAiModel === 'groq') ? 'gemini-2.5-flash' : (AI_MODEL_MAP[selectedAiModel] || 'gemini-2.5-flash')),
+                        remember: !!document.getElementById('long-memory-toggle')?.checked,
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
                         images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 2).map(f => ({
                             mimeType: f.type || 'image/jpeg',
@@ -3870,9 +3875,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const quotaKey = `kavosh_quota_${userId}`;
             let data = null;
             try { data = JSON.parse(localStorage.getItem(quotaKey)); } catch(e) {}
-            const now = Date.now();
-            if (!data || (now - data.startTime) > 24*60*60*1000) {
-                data = { count: 0, imgCount: 0, startTime: now };
+            const today = new Date().toISOString().slice(0, 10);
+            if (!data || data.day !== today) {
+                data = { count: 0, imgCount: 0, day: today };
                 try { localStorage.setItem(quotaKey, JSON.stringify(data)); } catch(e) {}
             }
             return { data, quotaKey };
@@ -4026,6 +4031,122 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             imgQuotaBar.style.width = limits.img > 0 ? `${(remImg / limits.img)*100}%` : "0%";
         }
 
+        async function handlePaymentRedirect() {
+            try {
+                const params = new URLSearchParams(window.location.search || '');
+                let payment = params.get('payment') || '';
+                const pay = params.get('pay') || '';
+                let resNum = params.get('resNum') || '';
+                if (!payment && !pay) {
+                    try {
+                        resNum = localStorage.getItem('kavosh_pending_payment') || '';
+                        if (resNum) payment = 'pending';
+                    } catch (_) {}
+                    if (!payment && !pay) return false;
+                }
+                const clean = new URLSearchParams(window.location.search || '');
+                ['payment','pay','plan','months','user','resNum'].forEach(key => clean.delete(key));
+                const cleanUrl = window.location.pathname + (clean.toString() ? '?' + clean.toString() : '') + (window.location.hash || '');
+                window.history.replaceState({}, document.title, cleanUrl);
+                if (!currentUser) {
+                    try {
+                        const authResponse = await fetch('/api/auth/session', { credentials: 'same-origin' });
+                        const authData = await authResponse.json().catch(() => ({}));
+                        if (authResponse.ok && authData.user) {
+                            currentUser = normalizeSessionUser(authData.user);
+                            persistSession(currentUser, true);
+                            updateUIForUser(currentUser.username, !!currentUser.isAdmin, false);
+                        }
+                    } catch (_) {}
+                }
+
+                if (payment === 'failed') {
+                    try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
+                    showToast('پرداخت تأیید نشد. اگر مبلغ کسر شده، وضعیت تراکنش را پیگیری کنید.', 'error');
+                    return false;
+                }
+                if (payment === 'success' || pay === 'ok') {
+                    try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
+                    showToast('پرداخت با موفقیت تأیید شد');
+                    if (currentUser) {
+                        try { await refreshMyPlanFromServer(); } catch (_) {}
+                        try { await refreshPurchaseHistoryFromServer(); } catch (_) {}
+                        try { renderProfileSubscription(); } catch (_) {}
+                        updateQuotaUI();
+                        await refreshServerQuota();
+                    }
+                    return true;
+                }
+                if (payment === 'pending' && resNum) {
+                    try { localStorage.setItem('kavosh_pending_payment', resNum); } catch (_) {}
+                    if (!currentUser) {
+                        showToast('پرداخت در حال بررسی است؛ برای مشاهده وضعیت وارد حساب شوید', 'warning');
+                        return false;
+                    }
+                    for (let attempt = 0; attempt < 8; attempt++) {
+                        await new Promise(resolve => setTimeout(resolve, 2500));
+                        const response = await fetch('/api/payment/sep/status?resNum=' + encodeURIComponent(resNum), { credentials: 'same-origin' });
+                        const data = await response.json().catch(() => ({}));
+                        if (response.status === 403 || data.status === 'not_found') {
+                            try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
+                            showToast('این پرداخت به حساب فعلی تعلق ندارد یا پیدا نشد', 'error');
+                            return false;
+                        }
+                        if (data.status === 'paid') {
+                            try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
+                            showToast('پرداخت با موفقیت تأیید شد');
+                            try { await refreshMyPlanFromServer(); } catch (_) {}
+                            try { await refreshPurchaseHistoryFromServer(); } catch (_) {}
+                            try { renderProfileSubscription(); } catch (_) {}
+                            updateQuotaUI();
+                            await refreshServerQuota();
+                            return true;
+                        }
+                        if (data.status === 'failed' || data.status === 'expired' || data.status === 'not_found') {
+                            try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
+                            showToast('تراکنش تأیید نشد', 'error');
+                            return false;
+                        }
+                    }
+                    showToast('تأیید پرداخت هنوز در حال انجام است؛ کمی بعد وضعیت را بررسی کنید', 'warning');
+                    return false;
+                }
+                return false;
+            } catch (error) {
+                console.warn('payment redirect handler', error);
+                return false;
+            }
+        }
+
+        async function refreshServerQuota() {
+            if (!currentUser) return false;
+            try {
+                const response = await fetch('/api/quota', { credentials: 'same-origin' });
+                if (!response.ok) return false;
+                const data = await response.json();
+                const quotaText = document.getElementById('quota-text');
+                const quotaBar = document.getElementById('quota-bar');
+                const imgQuotaText = document.getElementById('img-quota-text');
+                const imgQuotaBar = document.getElementById('img-quota-bar');
+                if (data.unlimited) {
+                    if (quotaText) quotaText.innerText = translations[currentLang].unlimited;
+                    if (quotaBar) quotaBar.style.width = '100%';
+                    if (imgQuotaText) imgQuotaText.innerText = translations[currentLang].unlimited;
+                    if (imgQuotaBar) imgQuotaBar.style.width = '100%';
+                    return true;
+                }
+                if (data.messages && quotaText) {
+                    quotaText.innerText = data.messages.remaining + ' / ' + data.messages.limit;
+                    if (quotaBar) quotaBar.style.width = (data.messages.limit ? (data.messages.remaining / data.messages.limit * 100) : 0) + '%';
+                }
+                if (data.images && imgQuotaText) {
+                    imgQuotaText.innerText = data.images.remaining + ' / ' + data.images.limit;
+                    if (imgQuotaBar) imgQuotaBar.style.width = (data.images.limit ? (data.images.remaining / data.images.limit * 100) : 0) + '%';
+                }
+                return true;
+            } catch (_) { return false; }
+        }
+
         function openPlansModal() {
             if (!currentUser) { showToast(currentLang === 'en' ? 'Please login first.' : 'لطفاً ابتدا وارد شوید.', 'error'); openAuthModal(); return; }
             document.getElementById('payment-box').style.display = 'none';
@@ -4111,6 +4232,57 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             applyDiscountCode();
         }
 
+        async function startSepPayment(planName, displayedPrice) {
+            if (!currentUser) { showToast('برای پرداخت ابتدا وارد حساب شوید', 'error'); return false; }
+            try {
+                showToast('در حال ایجاد درخواست پرداخت...');
+                const response = await fetch('/api/payment/sep/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        planName: planName,
+                        months: selectedDuration || '1',
+                        discountCode: appliedDiscount && appliedDiscount.code ? appliedDiscount.code : '',
+                        cellNumber: currentUser.phone || ''
+                    })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) throw new Error(data.error || 'ایجاد درخواست پرداخت ناموفق بود');
+
+                if (data.free) {
+                    try { await refreshMyPlanFromServer(); } catch (_) {}
+                    try { await refreshPurchaseHistoryFromServer(); } catch (_) {}
+                    try { renderProfileSubscription(); } catch (_) {}
+                    updateQuotaUI();
+                    await refreshServerQuota();
+                    closePlansModal();
+                    showToast('اشتراک با تخفیف معتبر روی حساب شما فعال شد');
+                    return true;
+                }
+
+                if (!data.token || !data.paymentUrl) throw new Error('اطلاعات انتقال به درگاه ناقص است');
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = data.paymentUrl;
+                form.target = '_self';
+                form.style.display = 'none';
+                const tokenInput = document.createElement('input');
+                tokenInput.type = 'hidden';
+                tokenInput.name = 'Token';
+                tokenInput.value = data.token;
+                form.appendChild(tokenInput);
+                document.body.appendChild(form);
+                showToast('در حال انتقال به درگاه امن سامان...');
+                form.submit();
+                return true;
+            } catch (error) {
+                console.error('SEP payment start failed', error);
+                showToast(error.message || 'خطا در اتصال به درگاه پرداخت', 'error');
+                return false;
+            }
+        }
+
         async function handleReceiptSubmit(e) {
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
@@ -4121,20 +4293,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             // تخفیف ۱۰۰٪ / قیمت صفر: فعال‌سازی فوری بدون تأیید مدیر
             // خرید عادی با رسید: فقط pending تا مدیر تأیید کند (پایین‌تر)
             if (isFree) {
-                activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration || '1');
-                try {
-                    addPurchaseHistory({
-                        planName: selectedPlan.name,
-                        price: 0,
-                        status: 'تأیید شده',
-                        expiresAt: (currentUser && currentUser.planExpires) || 0,
-                        note: 'فعال‌سازی با تخفیف ۱۰۰٪'
-                    });
-                } catch (e) {}
-                closePlansModal();
-                showToast('اشتراک با تخفیف ۱۰۰٪ فعال شد');
-                try { renderProfileSubscription(); } catch (e) {}
-                try { updateQuotaUI(); } catch (e) {}
+                await startSepPayment(selectedPlan.name, finalPrice);
                 return;
             }
 
@@ -4427,20 +4586,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         function normalizeSessionUser(u) {
             if (!u || !u.username) return u;
-            // بازیابی دسترسی مدیر/معاون بعد از رفرش
-            if (u.username === 'parham') {
-                u.isAdmin = true;
-                u.tier = u.tier || 'Admin';
-                u.plan = u.plan || 'Admin';
-            }
-            if (u.username === 'radin') {
-                u.isVice = true;
-            }
+            // نقش‌های حساس هرگز از localStorage یا نام کاربری بازیابی نمی‌شوند.
+            u.isAdmin = false;
+            u.isVice = false;
             try {
                 const dbUser = (typeof usersDB !== 'undefined' && usersDB) ? usersDB.find(x => x.username === u.username) : null;
                 if (dbUser) {
-                    if (dbUser.isAdmin) u.isAdmin = true;
-                    if (dbUser.isVice) u.isVice = true;
                     // اشتراک و انقضا از بانک کاربران (منبع اصلی)
                     if (dbUser.tier) u.tier = dbUser.tier;
                     if (dbUser.plan) u.plan = dbUser.plan;
@@ -4487,8 +4638,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         u.planExpires = bak.planExpires || u.planExpires;
                     }
                 }
-                if (bak && bak.isAdmin) u.isAdmin = true;
-                if (bak && bak.isVice) u.isVice = true;
             } catch (e) {}
             return u;
         }
@@ -4513,20 +4662,38 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     } catch (e) { u = null; }
                 }
             }
-            // آخرین راه: فقط نام کاربری ذخیره شده
-            if ((!u || !u.username)) {
-                try {
-                    const uname = localStorage.getItem('kavosh_username_plain') || sessionStorage.getItem('kavosh_username_plain');
-                    if (uname) {
-                        u = { username: uname };
-                        if (uname === 'parham') { u.isAdmin = true; u.tier = 'Admin'; }
-                    }
-                } catch (e) {}
-            }
             if (!u || !u.username) return null;
+            // Client storage is never authoritative for privileged roles.
+            u.isAdmin = false;
+            u.isVice = false;
             u = normalizeSessionUser(u);
             try { persistSession(u, true); } catch (e) {}
             return u;
+        }
+
+        async function refreshAuthSession() {
+            if (!currentUser || !currentUser.username) return false;
+            try {
+                const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
+                if (!response.ok) {
+                    currentUser.isAdmin = false;
+                    currentUser.isVice = false;
+                    updateUIForUser(currentUser.username, false, false);
+                    return false;
+                }
+                const data = await response.json().catch(() => ({}));
+                if (!data.ok || !data.user || data.user.username !== currentUser.username) return false;
+                currentUser.isAdmin = data.user.isAdmin === true;
+                currentUser.isVice = false;
+                persistSession(currentUser, true);
+                const label = currentUser.isAdmin ? (currentUser.username + ' (مدیر)') : currentUser.username;
+                updateUIForUser(label, currentUser.isAdmin, false);
+                return true;
+            } catch (_) {
+                currentUser.isAdmin = false;
+                currentUser.isVice = false;
+                return false;
+            }
         }
 
         function clearSessionUser() {
@@ -4540,6 +4707,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 sessionStorage.removeItem('kavosh_session_backup');
                 sessionStorage.removeItem('kavosh_username_plain');
             } catch (e) {}
+            try { fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {}); } catch (e) {}
         }
 
         function confirmDeleteMyAccount() {
@@ -4635,6 +4803,98 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             showWelcomeModal(uname);
         }
 
+        async function handleLogin(e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            const username = (document.getElementById('login-username')?.value || '').trim();
+            const password = document.getElementById('login-password')?.value || '';
+            const uid = (document.getElementById('login-uid')?.value || '').trim();
+            const remember = !!document.getElementById('login-remember')?.checked;
+            if (!username || !password || !uid) {
+                showToast('نام کاربری، رمز عبور و شناسه حساب را وارد کنید', 'error');
+                return false;
+            }
+            const button = document.getElementById('ui-login-submit');
+            if (button) { button.disabled = true; button.textContent = 'در حال ورود...'; }
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ username, password, uid })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok || !data.user) {
+                    showToast(data.error || 'ورود ناموفق بود', 'error');
+                    return false;
+                }
+                currentUser = normalizeSessionUser(data.user);
+                persistSession(currentUser, remember);
+                updateUIForUser(currentUser.username, !!currentUser.isAdmin, false);
+                try { updateQuotaUI(); } catch (_) {}
+                try { await loadUserChats(); } catch (_) {}
+                try { newChat(); } catch (_) {}
+                closeAuthModal();
+                showToast('با موفقیت وارد حساب شدید');
+                return true;
+            } catch (error) {
+                console.error('login failed', error);
+                showToast('ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید', 'error');
+                return false;
+            } finally {
+                if (button) { button.disabled = false; button.textContent = 'ورود به حساب'; }
+            }
+        }
+
+        async function clearLongTermMemory() {
+            if (!currentUser) { showToast('ابتدا وارد حساب شوید', 'error'); return false; }
+            if (!confirm('حافظه بلندمدت این حساب پاک شود؟')) return false;
+            try {
+                const response = await fetch('/api/memory', { method: 'DELETE', credentials: 'same-origin' });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) throw new Error(data.error || 'پاک‌کردن حافظه ناموفق بود');
+                showToast('حافظه بلندمدت پاک شد');
+                return true;
+            } catch (error) {
+                showToast(error.message || 'خطا در پاک‌کردن حافظه', 'error');
+                return false;
+            }
+        }
+
+        async function sendRegisterOtp() {
+            const phone = (document.getElementById('reg-phone')?.value || '').trim();
+            const btn = document.getElementById('btn-reg-otp');
+            if (phone.replace(/\\D/g, '').length < 10) {
+                showToast('ابتدا شماره تلفن معتبر وارد کنید', 'error');
+                return false;
+            }
+            if (btn) { btn.disabled = true; btn.textContent = '...'; }
+            try {
+                const response = await fetch('/api/send-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ phone })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) throw new Error(data.error || data.message || 'ارسال پیامک ناموفق بود');
+                showToast(data.message || 'کد تأیید ارسال شد');
+                let remaining = 60;
+                if (window.__regOtpTimer) clearInterval(window.__regOtpTimer);
+                window.__regOtpTimer = setInterval(() => {
+                    remaining--;
+                    if (btn) btn.textContent = remaining > 0 ? (remaining + 'ث') : 'ارسال کد';
+                    if (remaining <= 0) {
+                        clearInterval(window.__regOtpTimer);
+                        if (btn) btn.disabled = false;
+                    }
+                }, 1000);
+                return true;
+            } catch (error) {
+                if (btn) { btn.disabled = false; btn.textContent = 'ارسال کد'; }
+                showToast(error.message || 'ارسال کد ناموفق بود', 'error');
+                return false;
+            }
+        }
+
         async function handleRegister(e) {
             e.preventDefault();
             try {
@@ -4664,6 +4924,23 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
                 if (!strength.onlyAllowed) {
                     showToast('فقط حروف انگلیسی، عدد و علامت‌های @#$%!&* مجاز است.', 'error');
+                    return;
+                }
+
+                const registerOtp = (document.getElementById('reg-otp')?.value || '').trim();
+                if (!/^\\d{6}$/.test(registerOtp)) {
+                    showToast('کد شش‌رقمی پیامک را وارد کنید', 'error');
+                    return;
+                }
+                const otpResponse = await fetch('/api/verify-otp', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ phone: phoneDigits, code: registerOtp })
+                });
+                const otpResult = await otpResponse.json().catch(() => ({}));
+                if (!otpResponse.ok || !otpResult.verified) {
+                    showToast(otpResult.error || 'تأیید شماره تلفن ناموفق بود', 'error');
                     return;
                 }
 
@@ -4698,7 +4975,22 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     deviceAccounts.push(newUser.username);
                     try { localStorage.setItem('kavosh_device_accounts', JSON.stringify(deviceAccounts.slice(-3))); } catch (e) {}
                 }
-                try { if (typeof syncUserToServer === 'function') syncUserToServer(newUser); } catch (e) {}
+                try {
+                    const registered = await syncUserToServer(newUser);
+                    if (!registered) {
+                        usersDB = usersDB.filter(u => u.username !== newUser.username);
+                        try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (_) {}
+                        showToast('ثبت حساب روی سرور انجام نشد؛ تنظیمات اتصال را بررسی کنید', 'error');
+                        return;
+                    }
+                } catch (e) {
+                    usersDB = usersDB.filter(u => u.username !== newUser.username);
+                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (_) {}
+                    showToast('ثبت حساب روی سرور ناموفق بود', 'error');
+                    return;
+                }
+                delete newUser.password;
+                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (_) {}
 
                 currentUser = newUser;
                 try { persistSession(newUser, true); } catch (e) {}
@@ -5100,28 +5392,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const btn = document.getElementById('btn-login-otp');
 
-            // فقط مدیر: کد سیستمی
-            const isAdminCreds = username === 'parham' && password === '13951395';
-            if (isAdminCreds) {
-                const otpInput = document.getElementById('login-otp');
-                if (otpInput) otpInput.value = '139595';
-                const emailInput = document.getElementById('login-email');
-                if (emailInput) emailInput.value = email || 'parham@kavosh.ir';
-                showToast('کد تأیید ثبت شد');
-                if (btn) {
-                    btn.disabled = true;
-                    let left = 60;
-                    btn.textContent = left + 'ث';
-                    if (loginOtpTimer) clearInterval(loginOtpTimer);
-                    loginOtpTimer = setInterval(() => {
-                        left--;
-                        btn.textContent = left > 0 ? (left + 'ث') : 'ارسال کد';
-                        if (left <= 0) { clearInterval(loginOtpTimer); btn.disabled = false; }
-                    }, 1000);
-                }
-                return;
-            }
-
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('ایمیل معتبر وارد کنید', 'error'); return; }
             if (btn) { btn.disabled = true; btn.textContent = '...'; }
             try {
@@ -5199,154 +5469,48 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         async function submitRecoverAccount() {
             const phone = (document.getElementById('recover-phone')?.value || '').trim();
             const code = (document.getElementById('recover-otp')?.value || '').trim();
-            if (!phone || !code) { showToast('شماره و کد تأیید را وارد کنید', 'error'); return; }
+            const newPassword = document.getElementById('recover-new-password')?.value || '';
+            if (!phone || !code || newPassword.length < 8 || newPassword.length > 30) {
+                showToast('شماره، کد تأیید و رمز جدید معتبر را وارد کنید', 'error');
+                return;
+            }
             try {
-                const res = await fetch('/api/verify-otp', {
+                const verifyRes = await fetch('/api/verify-otp', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ phone, code })
                 });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) { showToast(data.error || 'کد نادرست است', 'error'); return; }
+                const verifyData = await verifyRes.json().catch(() => ({}));
+                if (!verifyRes.ok || !verifyData.verified) {
+                    showToast(verifyData.error || 'کد تأیید نادرست است', 'error');
+                    return;
+                }
+                const resetRes = await fetch('/api/password/reset', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ phone, newPassword })
+                });
+                const data = await resetRes.json().catch(() => ({}));
+                if (!resetRes.ok || !data.ok || !data.user) {
+                    showToast(data.error || 'تغییر رمز انجام نشد', 'error');
+                    return;
+                }
+                currentUser = normalizeSessionUser(data.user);
+                persistSession(currentUser, true);
+                const box = document.getElementById('recover-result');
+                if (box) {
+                    box.style.display = 'block';
+                    box.textContent = 'رمز عبور با موفقیت تغییر کرد و وارد حساب شدید.';
+                }
+                updateUIForUser(currentUser.username, !!currentUser.isAdmin, false);
+                updateQuotaUI();
+                await loadUserChats();
+                restoreLastChatOrNew();
+                showToast('رمز عبور تغییر کرد و ورود انجام شد');
             } catch (e) {
-                showToast('خطا در بررسی کد', 'error');
-                return;
+                showToast('ارتباط با سرور برقرار نشد', 'error');
             }
-
-            await pullUsersFromServer();
-            const norm = (p) => String(p || '').replace(/\D/g, '').replace(/^98/, '0');
-            const p = norm(phone);
-            let user = usersDB.find(u => norm(u.phone) === p);
-            // مدیر با شماره خاص
-            if (!user && (p === '09000000000' || p.endsWith('000000000'))) {
-                user = {
-                    username: 'parham',
-                    password: '13951395',
-                    uid: '139595',
-                    phone: '09000000000',
-                    isAdmin: true,
-                    tier: 'Admin',
-                    plan: 'Admin'
-                };
-            }
-            if (!user) {
-                showToast('حسابی با این شماره یافت نشد', 'error');
-                return;
-            }
-            // اگر uid نداشت بساز
-            if (!user.uid) {
-                user.uid = generateAccountUid(user);
-                const idx = usersDB.findIndex(u => u.username === user.username);
-                if (idx >= 0) {
-                    usersDB[idx].uid = user.uid;
-                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
-                }
-            }
-
-            const box = document.getElementById('recover-result');
-            if (box) {
-                box.style.display = 'block';
-                box.innerHTML = `
-                    <div><b>نام کاربری:</b> <span dir="ltr">${escapeHtml(user.username)}</span></div>
-                    <div><b>رمز عبور:</b> <span dir="ltr">${escapeHtml(user.password || '—')}</span></div>
-                    <div><b>شناسه:</b> <span dir="ltr">${escapeHtml(user.uid || '—')}</span></div>
-                    <div class="text-[10px] text-emerald-300/90 pt-1">در حال ورود خودکار...</div>`;
-            }
-
-            currentUser = normalizeSessionUser(user);
-            persistSession(currentUser, true);
-            updateUIForUser(
-                currentUser.isAdmin ? (user.username + ' (مدیر کل)') : user.username,
-                !!currentUser.isAdmin,
-                !!currentUser.isVice
-            );
-            updateQuotaUI();
-            await loadUserChats();
-            restoreLastChatOrNew();
-            setTimeout(() => {
-                closeAuthModal();
-                showToast('حساب بازیابی و وارد شدید');
-            }, 1200);
-        }
-
-        async function handleLogin(e) {
-            e.preventDefault();
-            const username = document.getElementById('login-username').value.trim();
-            const password = document.getElementById('login-password').value;
-            const uid = (document.getElementById('login-uid')?.value || '').trim();
-            const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
-
-            // ورود مدیر کل (شناسه اختیاری)
-            if (username === 'parham' && password === '13951395') {
-                const adminUid = (document.getElementById('login-uid')?.value || '').trim();
-                if (adminUid && adminUid !== '139595') {
-                    showToast('شناسه مدیر نادرست است', 'error');
-                    return;
-                }
-                currentUser = {
-                    username: 'Parham Khanahmadi',
-                    isAdmin: true,
-                    uid: '139595',
-                    phone: '09965817522',
-                    tier: 'Admin',
-                    plan: 'Admin',
-                    fromEitaa: false
-                };
-                persistSession(currentUser, true);
-                updateUIForUser('parham (مدیر کل)', true, false);
-                updateQuotaUI();
-                if (typeof loadUserChats === 'function') await loadUserChats();
-                try { restoreLastChatOrNew(); } catch (e) {}
-                closeAuthModal();
-                showToast('ورود مدیر کل با موفقیت انجام شد 👑');
-                return;
-            }
-            if (username === 'radin' && password === '13951395') {
-                currentUser = { username: 'radin', isVice: true, uid: 'KV-VICE-RADIN', tier: 'Vice' };
-                persistSession(currentUser, true);
-                updateUIForUser('radin (معاون)', false, true);
-                updateQuotaUI();
-                if (typeof loadUserChats === 'function') await loadUserChats();
-                try { restoreLastChatOrNew(); } catch (e) {}
-                closeAuthModal();
-                showToast('ورود معاون انجام شد');
-                return;
-            }
-
-            if (!uid) { showToast('شناسه حساب را وارد کنید', 'error'); return; }
-
-            await pullUsersFromServer();
-            const user = usersDB.find(u => u.username === username && u.password === password);
-            if (!user) { showToast(currentLang === 'en' ? 'Invalid username or password.' : 'نام کاربری یا رمز عبور اشتباه است.', 'error'); return; }
-            if (!user.uid || String(user.uid).toUpperCase() !== String(uid).toUpperCase()) {
-                showToast('شناسه حساب نادرست است', 'error');
-                return;
-            }
-            if (user.banUntil && Date.now() < user.banUntil) {
-                showToast(currentLang === 'en' ? 'Your account is banned.' : 'حساب کاربری شما مسدود است.', 'error');
-                return;
-            }
-            const deviceId = getOrCreateDeviceId();
-            user.sessions = Array.isArray(user.sessions) ? user.sessions : [];
-            user.sessions = user.sessions.filter(s => s.until > Date.now());
-            if (!user.sessions.find(s => s.deviceId === deviceId)) {
-                if (user.sessions.length >= 3) {
-                    showToast('این حساب حداکثر توسط ۳ نفر/دستگاه همزمان قابل استفاده است', 'error');
-                    return;
-                }
-                user.sessions.push({ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 });
-            }
-            try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
-            syncUserToServer(user);
-            currentUser = normalizeSessionUser(user);
-            persistSession(currentUser, true);
-            updateUIForUser(user.username, !!currentUser.isAdmin, !!currentUser.isVice);
-            try { await refreshMyPlanFromServer(); } catch (e) {}
-            updateQuotaUI();
-            await loadUserChats();
-            restoreLastChatOrNew();
-            closeAuthModal();
-            showToast((currentLang === 'en' ? 'Logged in successfully.' : 'با موفقیت وارد شدید.') + (remember ? (currentLang === 'en' ? ' Saved in this browser.' : ' در این مرورگر ذخیره شد.') : ''));
         }
 
         function getOrCreateDeviceId() {
@@ -5519,8 +5683,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             if (remote.tier) currentUser.tier = remote.tier;
             if (remote.plan) currentUser.plan = remote.plan;
             if (remote.planExpires) currentUser.planExpires = remote.planExpires;
-            if (typeof remote.isAdmin !== 'undefined') currentUser.isAdmin = !!remote.isAdmin;
-            if (typeof remote.isVice !== 'undefined') currentUser.isVice = !!remote.isVice;
             try {
                 persistSession(currentUser, true);
                 localStorage.setItem('kavosh_tier_' + currentUser.username, JSON.stringify({
@@ -5868,10 +6030,39 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
             savePurchaseHistory(username, list);
         }
-        function isMasterAdminPhone(phone) {
-            const d = String(phone || '').replace(/\D/g, '');
-            return d === '09965817522' || d === '989965817522' || d.endsWith('9965817522');
+
+        async function refreshPurchaseHistoryFromServer() {
+            if (!currentUser) return false;
+            try {
+                const response = await fetch('/api/purchases', { credentials: 'same-origin' });
+                if (!response.ok) return false;
+                const data = await response.json();
+                if (!data.ok || !Array.isArray(data.items)) return false;
+                const username = currentUser.username;
+                const list = loadPurchaseHistory(username);
+                data.items.forEach(function (purchase) {
+                    const receiptId = String(purchase.receiptId || purchase.id || '');
+                    if (!receiptId) return;
+                    const existing = list.find(item => item && (item.receiptId === receiptId || item.id === receiptId || item.id === 'rec_' + receiptId));
+                    const normalized = {
+                        id: 'rec_' + receiptId,
+                        receiptId: receiptId,
+                        planName: purchase.planName || purchase.plan || '',
+                        price: Number(purchase.amountToman != null ? purchase.amountToman : purchase.amount) || 0,
+                        status: purchase.status === 'paid' ? 'تأیید شده' : (purchase.status === 'failed' ? 'رد شده' : 'در انتظار تأیید'),
+                        months: Number(purchase.months) || 1,
+                        at: Number(purchase.ts || purchase.createdAt) || Date.now(),
+                        expiresAt: Number(purchase.expiresAt) || 0
+                    };
+                    if (existing) Object.assign(existing, normalized);
+                    else list.push(normalized);
+                });
+                savePurchaseHistory(username, list);
+                renderProfileSubscription();
+                return true;
+            } catch (_) { return false; }
         }
+
         function renderProfileSubscription() {
             if (!currentUser) return;
             const st = getSubscriptionStatus(currentUser);
@@ -5974,7 +6165,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try { await refreshMyPlanFromServer(); } catch (e) {}
             try { renderProfileSubscription(); } catch (e) {}
             const uidEl = document.getElementById('profile-uid');
-            if (uidEl) uidEl.value = currentUser.uid || (currentUser.username === 'parham' ? '139595' : '');
+            if (uidEl) uidEl.value = currentUser.uid || '';
             const eitaaBox = document.getElementById('eitaa-contact-box');
             if (eitaaBox) {
                 const inEitaa = !!(currentUser.fromEitaa || (window.Eitaa && window.Eitaa.WebApp));
@@ -5989,35 +6180,32 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             navigator.clipboard.writeText(el.value).then(() => showToast('شناسه کپی شد'));
         }
 
-        function regenerateAccountUid() {
+        async function regenerateAccountUid() {
             if (!currentUser) { showToast('لطفاً وارد شوید', 'error'); return; }
-            if (currentUser.isAdmin && currentUser.username === 'parham') {
-                showToast('شناسه مدیر ثابت است', 'error');
-                return;
-            }
             if (!confirm('شناسه جدید ساخته شود؟ شناسه قبلی دیگر برای ورود کار نمی‌کند.')) return;
+            const previousUid = currentUser.uid || '';
             const newUid = generateAccountUid({
                 username: currentUser.username,
                 phone: currentUser.phone || '',
-                password: currentUser.password || '',
                 createdAt: Date.now()
             });
             currentUser.uid = newUid;
+            const synced = await syncUserToServer(currentUser);
+            if (!synced) {
+                currentUser.uid = previousUid;
+                showToast('ذخیره شناسه جدید روی سرور ناموفق بود؛ شناسه قبلی حفظ شد', 'error');
+                return;
+            }
             try {
                 const idx = usersDB.findIndex(u => u.username === currentUser.username);
-                if (idx >= 0) {
-                    usersDB[idx].uid = newUid;
-                    localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                } else {
-                    usersDB.push({ ...currentUser, uid: newUid });
-                    localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                }
+                if (idx >= 0) usersDB[idx].uid = newUid;
+                else usersDB.push({ ...currentUser, uid: newUid });
+                localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
             } catch (e) {}
-            try { if (typeof syncUserToServer === 'function') syncUserToServer(currentUser); } catch (e) {}
             persistSession(currentUser, true);
             const uidEl = document.getElementById('profile-uid');
             if (uidEl) uidEl.value = newUid;
-            showToast('شناسه جدید ساخته شد — آن را کپی و ذخیره کنید');
+            showToast('شناسه جدید روی سرور ذخیره شد — آن را کپی و نگهداری کنید');
         }
         function closeProfileModal() { document.getElementById('profile-modal').style.display = 'none'; }
         function scrollProfileModal(dir) {
@@ -6450,7 +6638,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         });
 
             // FINAL BIND — always runs
-            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
+            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'clearLongTermMemory', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'sendRegisterOtp', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectAiModel', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
             __bindNames.forEach(function(n){
                 try {
                     var fn = eval(n);
@@ -6519,6 +6707,19 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
       <div class="v2panel hidden" data-panel="know">
         <input id="v2-know-title" class="w-full mb-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="عنوان" />
         <textarea id="v2-know-text" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" rows="3" placeholder="متن دانش"></textarea>
+        <div class="mt-3 p-2 rounded-lg border border-slate-700 space-y-2">
+          <div class="text-slate-300">ویرایش تصویر با هوش مصنوعی (حداکثر ۸ مگابایت)</div>
+          <input id="v2-edit-image-file" type="file" accept="image/png,image/jpeg,image/webp" class="w-full text-xs text-slate-300" />
+          <textarea id="v2-edit-image-prompt" rows="2" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="تغییر موردنظر را توضیح دهید؛ مثلاً پس‌زمینه را به ساحل تبدیل کن"></textarea>
+          <button type="button" onclick="v2EditImage()" class="px-3 py-2 rounded-lg bg-fuchsia-700">ویرایش تصویر</button>
+          <div id="v2-edit-image-out" class="text-xs space-y-2"></div>
+        </div>
+        <div class="mt-3 p-2 rounded-lg border border-slate-700 space-y-2">
+          <div class="text-slate-300">آپلود PDF خصوصی (حداکثر ۶ مگابایت)</div>
+          <input id="v2-pdf-file" type="file" accept="application/pdf,.pdf" class="w-full text-xs text-slate-300" />
+          <button type="button" onclick="v2UploadPdf()" class="px-3 py-2 rounded-lg bg-violet-700">آپلود و ذخیره PDF</button>
+          <div id="v2-pdf-out" class="text-xs"></div>
+        </div>
         <div class="flex gap-2 mt-1">
           <button type="button" onclick="v2KnowIngest()" class="px-3 py-2 rounded-lg bg-emerald-600">ذخیره</button>
           <button type="button" onclick="v2KnowSearch()" class="px-3 py-2 rounded-lg bg-slate-700">جستجو</button>
@@ -6574,6 +6775,28 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
           <button type="button" onclick="v2Ktba()" class="px-3 py-2 rounded-lg bg-slate-700">وضعیت KTBA</button>
           <button type="button" onclick="v2AdminSummary()" class="px-3 py-2 rounded-lg bg-slate-700">خلاصه ادمین</button>
         </div>
+        <div class="mt-3 border-t border-slate-700 pt-3 space-y-2">
+          <div class="text-sm font-bold text-slate-200">شبکه اجتماعی و پیام خصوصی</div>
+          <input id="v2-social-display" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="نام نمایشی پروفایل خودتان" />
+          <input id="v2-social-bio" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="درباره من" maxlength="280" />
+          <button type="button" onclick="v2SaveProfile()" class="px-3 py-2 rounded-lg bg-indigo-700 text-xs">ذخیره پروفایل خودم</button>
+          <input id="v2-social-user" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="نام کاربری مقصد" dir="auto" />
+          <div class="flex flex-wrap gap-2">
+            <button type="button" onclick="v2LoadProfile()" class="px-3 py-2 rounded-lg bg-slate-700 text-xs">نمایش پروفایل</button>
+            <button type="button" onclick="v2FollowUser()" class="px-3 py-2 rounded-lg bg-sky-700 text-xs">دنبال‌کردن / لغو</button>
+            <button type="button" onclick="v2LoadDm()" class="px-3 py-2 rounded-lg bg-violet-700 text-xs">پیام‌ها</button>
+          </div>
+          <textarea id="v2-dm-text" rows="2" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="پیام خصوصی"></textarea>
+          <button type="button" onclick="v2SendDm()" class="px-3 py-2 rounded-lg bg-emerald-700 text-xs">ارسال پیام خصوصی</button>
+          <div id="v2-social-out" class="text-sm space-y-1"></div>
+        </div>
+        <div class="mt-3 grid gap-2">
+          <input id="v2-video-title" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="عنوان ویدئو" />
+          <input id="v2-video-url" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2 text-sm" placeholder="لینک ویدئو (HTTP/HTTPS)" dir="ltr" />
+          <button type="button" onclick="v2PublishVideo()" class="px-3 py-2 rounded-lg bg-emerald-700">انتشار لینک ویدئو</button>
+          <input id="v2-video-file" type="file" accept="video/mp4,video/webm,video/ogg" class="w-full text-xs text-slate-300" />
+          <button type="button" onclick="v2UploadVideoFile()" class="px-3 py-2 rounded-lg bg-violet-700">آپلود فایل ویدئو (حداکثر ۱۰ مگابایت)</button>
+        </div>
         <div id="v2-more-out" class="mt-2 space-y-1"></div>
       </div>
     </div>
@@ -6609,7 +6832,7 @@ window.closeV2Tools=closeV2Tools;
 })();
 function v2User(){
   try{
-    var u=JSON.parse(localStorage.getItem('kavosh_user')||localStorage.getItem('currentUser')||'null');
+    var u=JSON.parse(localStorage.getItem('kavosh_current_user')||localStorage.getItem('kavosh_user')||localStorage.getItem('currentUser')||'null');
     return (u && (u.username||u.id)) || 'guest';
   }catch(e){ return 'guest'; }
 }
@@ -6629,6 +6852,67 @@ async function v2LoadNews(){
     var d=await (await fetch('/api/news')).json();
     out.innerHTML=(d.items||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80">'+String(x.title||'').replace(/</g,'&lt;')+'</div>';}).join('')||'خالی';
   }catch(e){ out.textContent='خطا'; }
+}
+async function v2EditImage(){
+  var fileInput=document.getElementById('v2-edit-image-file');
+  var file=fileInput&&fileInput.files&&fileInput.files[0];
+  var prompt=(document.getElementById('v2-edit-image-prompt')||{}).value||'';
+  var out=document.getElementById('v2-edit-image-out');
+  if(!file){if(out)out.textContent='ابتدا تصویر را انتخاب کنید';return;}
+  if(file.size>8*1024*1024){if(out)out.textContent='حداکثر حجم تصویر ۸ مگابایت است';return;}
+  if(!['image/png','image/jpeg','image/webp'].includes(file.type)){if(out)out.textContent='فرمت مجاز: PNG، JPEG یا WebP';return;}
+  if(!prompt.trim()){if(out)out.textContent='توضیح ویرایش را بنویسید';return;}
+  try{
+    if(out)out.textContent='در حال ویرایش تصویر با هوش مصنوعی...';
+    var dataUrl=await new Promise(function(resolve,reject){
+      var reader=new FileReader();reader.onload=function(){resolve(String(reader.result||''));};reader.onerror=function(){reject(new Error('خواندن تصویر ناموفق بود'));};reader.readAsDataURL(file);
+    });
+    var response=await fetch('/api/image/edit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,imageData:dataUrl,mimeType:file.type})});
+    var data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||'ویرایش تصویر ناموفق بود');
+    try { incrementQuota('img'); } catch (_) {}
+    updateQuotaUI();
+    refreshServerQuota();
+    if(out){
+      out.textContent='';
+      var image=document.createElement('img');image.src=data.imageData;image.alt='تصویر ویرایش‌شده';image.className='w-full max-h-80 object-contain rounded-lg';out.appendChild(image);
+      var download=document.createElement('a');download.href=data.imageData;download.download='kavosh-edited-image.'+(data.mimeType==='image/jpeg'?'jpg':data.mimeType==='image/webp'?'webp':'png');download.textContent='ذخیره تصویر ویرایش‌شده';download.className='text-sky-400 underline';out.appendChild(download);
+    }
+    if(fileInput)fileInput.value='';
+  }catch(error){if(out)out.textContent=error.message||'خطا در ویرایش تصویر';}
+}
+async function v2UploadPdf(){
+  var input=document.getElementById('v2-pdf-file');
+  var file=input&&input.files&&input.files[0];
+  var out=document.getElementById('v2-pdf-out');
+  if(!file){if(out)out.textContent='ابتدا فایل PDF را انتخاب کنید';return;}
+  if(file.size>6*1024*1024){if(out)out.textContent='حداکثر حجم فایل ۶ مگابایت است';return;}
+  if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){if(out)out.textContent='فقط فایل PDF مجاز است';return;}
+  try{
+    if(out)out.textContent='در حال آپلود امن فایل...';
+    var dataUrl=await new Promise(function(resolve,reject){
+      var reader=new FileReader();reader.onload=function(){resolve(String(reader.result||''));};reader.onerror=function(){reject(new Error('خواندن فایل ناموفق بود'));};reader.readAsDataURL(file);
+    });
+    var response=await fetch('/api/files/upload',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:file.name,mimeType:'application/pdf',dataBase64:dataUrl})});
+    var data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||'آپلود PDF ناموفق بود');
+    if(input)input.value='';
+    if(out){
+      out.textContent='';
+      var link=document.createElement('a');link.href=data.downloadUrl;link.textContent='دانلود فایل ذخیره‌شده: '+file.name;link.className='text-sky-400 underline';out.appendChild(link);
+      var remove=document.createElement('button');remove.type='button';remove.textContent='حذف فایل';remove.className='text-rose-400 underline mr-3';remove.onclick=function(){v2DeletePdf(data.item.id);};out.appendChild(remove);
+    }
+  }catch(error){if(out)out.textContent=error.message||'خطا در آپلود PDF';}
+}
+async function v2DeletePdf(id){
+  var out=document.getElementById('v2-pdf-out');
+  if(!confirm('این فایل PDF حذف شود؟')) return;
+  try{
+    var response=await fetch('/api/files/'+encodeURIComponent(id),{method:'DELETE',credentials:'same-origin'});
+    var data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok) throw new Error(data.error||'حذف فایل ناموفق بود');
+    if(out) out.textContent='فایل حذف شد';
+  }catch(error){if(out)out.textContent=error.message||'خطا';}
 }
 async function v2KnowIngest(){
   var title=(document.getElementById('v2-know-title')||{}).value||'';
@@ -6666,17 +6950,25 @@ async function v2ListClasses(){
   }catch(e){ out.textContent='خطا'; }
 }
 async function v2JoinClass(id){
-  await fetch('/api/classes/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,user:v2User()})});
-  v2ListClasses();
+  var out=document.getElementById('v2-class-out');
+  try{
+    var r=await fetch('/api/classes/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'عضویت در کلاس ناموفق بود');
+    if(out) out.textContent='عضویت در کلاس انجام شد';
+    await v2ListClasses();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2AddGrade(){
   var subject=(document.getElementById('v2-grade-subject')||{}).value||'عمومی';
   var score=Number((document.getElementById('v2-grade-score')||{}).value||0);
   var out=document.getElementById('v2-grade-out');
   try{
-    var d=await (await fetch('/api/grades',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:v2User(),subject:subject,score:score})})).json();
-    out.textContent=d.ok?('نمره ثبت شد'):'خطا';
-  }catch(e){ out.textContent='خطا'; }
+    var r=await fetch('/api/grades',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:subject,score:score})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'ثبت نمره فقط برای مدیر مجاز است');
+    out.textContent='نمره ثبت شد';
+  }catch(e){ out.textContent=e.message||'خطا'; }
 }
 async function v2Bourse(){
   var out=document.getElementById('v2-bourse-out');
@@ -6697,26 +6989,39 @@ async function v2RoomJoin(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
   var out=document.getElementById('v2-room-out');
   try{
-    var d=await (await fetch('/api/room/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,user:v2User()})})).json();
-    var board=await (await fetch('/api/room/board?room='+encodeURIComponent(room))).json();
+    var response=await fetch('/api/room/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room})});
+    var d=await response.json().catch(()=>({}));
+    if(!response.ok||!d.ok) throw new Error(d.error||'ورود به اتاق ناموفق بود');
+    var boardResponse=await fetch('/api/room/board?room='+encodeURIComponent(room));
+    var board=await boardResponse.json().catch(()=>({}));
+    if(!boardResponse.ok) throw new Error(board.error||'دریافت تخته ناموفق بود');
     if(document.getElementById('v2-room-board')) document.getElementById('v2-room-board').value=board.board||'';
     out.textContent='کاربران: '+(d.users||[]).join('، ');
-  }catch(e){ out.textContent='خطا'; }
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2RoomSaveBoard(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
   var board=(document.getElementById('v2-room-board')||{}).value||'';
-  await fetch('/api/room/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,board:board})});
   var out=document.getElementById('v2-room-out');
-  if(out) out.textContent='تخته ذخیره شد';
+  try{
+    var r=await fetch('/api/room/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,board:board})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'ذخیره تخته ناموفق بود');
+    if(out) out.textContent='تخته ذخیره شد';
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2RoomChat(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
   var text=(document.getElementById('v2-room-chat')||{}).value||'';
-  await fetch('/api/room/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,user:v2User(),text:text})});
-  var d=await (await fetch('/api/room/chat?room='+encodeURIComponent(room))).json();
   var out=document.getElementById('v2-room-out');
-  out.innerHTML=(d.items||[]).map(function(m){return '<div class="p-1 rounded bg-slate-800/80"><b>'+String(m.user).replace(/</g,'&lt;')+':</b> '+String(m.text).replace(/</g,'&lt;')+'</div>';}).join('');
+  try{
+    var sent=await fetch('/api/room/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,text:text})});
+    var sentData=await sent.json().catch(()=>({}));
+    if(!sent.ok||!sentData.ok) throw new Error(sentData.error||'ارسال پیام ناموفق بود');
+    var d=await (await fetch('/api/room/chat?room='+encodeURIComponent(room))).json();
+    out.innerHTML=(d.items||[]).map(function(m){return '<div class="p-1 rounded bg-slate-800/80"><b>'+String(m.user).replace(/</g,'&lt;')+':</b> '+String(m.text).replace(/</g,'&lt;')+'</div>';}).join('');
+    var input=document.getElementById('v2-room-chat'); if(input) input.value='';
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2Shop(){
   var out=document.getElementById('v2-shop-out');
@@ -6739,20 +7044,169 @@ async function v2LoadModels(){
 }
 async function v2Contests(){
   var out=document.getElementById('v2-more-out');
-  await fetch('/api/contests',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'مسابقه سریع'})});
-  var d=await (await fetch('/api/contests')).json();
-  out.innerHTML=(d.items||[]).map(function(c){return '<div class="p-2 rounded bg-slate-800/80">'+String(c.title).replace(/</g,'&lt;')+' — '+((c.entries||[]).length)+' نفر</div>';}).join('');
+  try{
+    var d=await (await fetch('/api/contests')).json();
+    out.innerHTML='';
+    (d.items||[]).forEach(function(c){
+      var row=document.createElement('div'); row.className='p-2 rounded bg-slate-800/80 flex items-center justify-between gap-2';
+      var label=document.createElement('span'); label.textContent=String(c.title||'مسابقه')+' — '+((c.entries||[]).length)+' نفر';
+      var join=document.createElement('button'); join.type='button'; join.className='text-sky-400'; join.textContent='شرکت';
+      join.onclick=function(){ v2JoinContest(c.id); };
+      row.appendChild(label); row.appendChild(join); out.appendChild(row);
+    });
+    if(!out.children.length) out.textContent='مسابقه‌ای ثبت نشده است';
+  }catch(e){ out.textContent='خطا در دریافت مسابقه‌ها'; }
+}
+async function v2JoinContest(id){
+  var out=document.getElementById('v2-more-out');
+  try{
+    var r=await fetch('/api/contests/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'عضویت ناموفق بود');
+    if(out) out.textContent='در مسابقه ثبت‌نام شدید';
+    await v2Contests();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2TeacherChat(){
   var out=document.getElementById('v2-more-out');
   var d=await (await fetch('/api/teacher-chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:v2User(),text:'سلام استاد'})})).json();
   out.textContent=d.item? (d.item.reply||'ارسال شد'):'خطا';
 }
+async function v2SaveProfile(){
+  var displayName=(document.getElementById('v2-social-display')||{}).value||'';
+  var bio=(document.getElementById('v2-social-bio')||{}).value||'';
+  var out=document.getElementById('v2-social-out');
+  try{
+    var r=await fetch('/api/social/profile',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({displayName:displayName,bio:bio})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'ذخیره پروفایل ناموفق بود');
+    if(out) out.textContent='پروفایل ذخیره شد';
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
+}
+async function v2LoadProfile(){
+  var userInput=document.getElementById('v2-social-user');
+  var username=(userInput&&userInput.value||'').trim();
+  var out=document.getElementById('v2-social-out');
+  try{
+    if(!username){
+      var session=await (await fetch('/api/auth/session')).json();
+      if(!session.ok||!session.user) throw new Error('ابتدا وارد حساب شوید');
+      username=session.user.username;
+      if(userInput) userInput.value=username;
+    }
+    var r=await fetch('/api/social/profile/'+encodeURIComponent(username));
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'پروفایل پیدا نشد');
+    var p=d.profile||{};
+    out.textContent=(p.displayName||p.username)+' (@'+p.username+') — '+(p.bio||'بدون توضیحات')+' | دنبال‌کننده: '+p.followers+' | دنبال‌شونده: '+p.following;
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
+}
+async function v2FollowUser(){
+  var username=(document.getElementById('v2-social-user')||{}).value||'';
+  var out=document.getElementById('v2-social-out');
+  try{
+    var r=await fetch('/api/social/follow',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({username:username})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'عملیات دنبال‌کردن ناموفق بود');
+    if(out) out.textContent=d.following?'این کاربر را دنبال می‌کنید':'دنبال‌کردن لغو شد';
+    await v2LoadProfile();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
+}
+async function v2SendDm(){
+  var to=(document.getElementById('v2-social-user')||{}).value||'';
+  var text=(document.getElementById('v2-dm-text')||{}).value||'';
+  var out=document.getElementById('v2-social-out');
+  try{
+    var r=await fetch('/api/social/messages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({to:to,text:text})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'ارسال پیام ناموفق بود');
+    var input=document.getElementById('v2-dm-text'); if(input) input.value='';
+    if(out) out.textContent='پیام خصوصی ارسال شد';
+    await v2LoadDm();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
+}
+async function v2LoadDm(){
+  var username=(document.getElementById('v2-social-user')||{}).value||'';
+  var out=document.getElementById('v2-social-out');
+  try{
+    var r=await fetch('/api/social/messages/'+encodeURIComponent(username));
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'دریافت پیام‌ها ناموفق بود');
+    out.innerHTML='';
+    (d.items||[]).forEach(function(m){
+      var row=document.createElement('div'); row.className='rounded bg-slate-800 p-2';
+      row.textContent=String(m.from)+': '+String(m.text);
+      out.appendChild(row);
+    });
+    if(!out.children.length) out.textContent='هنوز پیامی وجود ندارد';
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
+}
 async function v2Videos(){
   var out=document.getElementById('v2-more-out');
-  await fetch('/api/videos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'ویدیو نمونه',url:''})});
-  var d=await (await fetch('/api/videos')).json();
-  out.innerHTML=(d.items||[]).map(function(v){return '<div>'+String(v.title).replace(/</g,'&lt;')+'</div>';}).join('')||'خالی';
+  try{
+    var d=await (await fetch('/api/videos')).json();
+    out.innerHTML='';
+    (d.items||[]).forEach(function(v){
+      var row=document.createElement('div'); row.className='p-2 rounded bg-slate-800/80 space-y-2';
+      var title=document.createElement('div'); title.textContent=String(v.title||'ویدئو'); row.appendChild(title);
+      if(v.mediaId && v.url){
+        var player=document.createElement('video'); player.controls=true; player.preload='metadata'; player.src=String(v.url); player.className='w-full max-h-64 rounded-lg'; row.appendChild(player);
+      }else if(v.url){
+        var link=document.createElement('a'); link.href=String(v.url); link.target='_blank'; link.rel='noopener noreferrer'; link.textContent='مشاهده لینک ویدئو'; link.className='text-sky-400 underline'; row.appendChild(link);
+      }
+      if(v.owner && v.owner===v2User()){
+        var remove=document.createElement('button'); remove.type='button'; remove.textContent='حذف ویدئو'; remove.className='text-xs text-rose-400'; remove.onclick=function(){v2DeleteVideo(v.id);}; row.appendChild(remove);
+      }
+      out.appendChild(row);
+    });
+    if(!out.children.length) out.textContent='هنوز ویدئویی منتشر نشده است';
+  }catch(e){ out.textContent='خطا در دریافت ویدئوها'; }
+}
+async function v2DeleteVideo(id){
+  var out=document.getElementById('v2-more-out');
+  if(!confirm('این ویدئو حذف شود؟')) return;
+  try{
+    var r=await fetch('/api/videos/'+encodeURIComponent(id),{method:'DELETE'});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'حذف ویدئو ناموفق بود');
+    if(out) out.textContent='ویدئو حذف شد';
+    await v2Videos();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
+}
+async function v2UploadVideoFile(){
+  var fileInput=document.getElementById('v2-video-file');
+  var file=fileInput&&fileInput.files&&fileInput.files[0];
+  var title=(document.getElementById('v2-video-title')||{}).value||'ویدئو';
+  var out=document.getElementById('v2-more-out');
+  if(!file){ if(out) out.textContent='ابتدا فایل ویدئو را انتخاب کنید'; return; }
+  if(file.size>10*1024*1024){ if(out) out.textContent='حداکثر حجم فایل ۱۰ مگابایت است'; return; }
+  if(!['video/mp4','video/webm','video/ogg'].includes(file.type)){ if(out) out.textContent='فرمت مجاز: MP4، WebM یا OGG'; return; }
+  try{
+    var dataUrl=await new Promise(function(resolve,reject){
+      var reader=new FileReader(); reader.onload=function(){resolve(String(reader.result||''));}; reader.onerror=function(){reject(new Error('خواندن فایل ناموفق بود'));}; reader.readAsDataURL(file);
+    });
+    if(out) out.textContent='در حال آپلود...';
+    var r=await fetch('/api/videos/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title,filename:file.name,mimeType:file.type,dataBase64:dataUrl})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'آپلود ویدئو ناموفق بود');
+    if(fileInput) fileInput.value='';
+    if(out) out.textContent='ویدئو ذخیره شد';
+    await v2Videos();
+  }catch(e){ if(out) out.textContent=e.message||'خطا در آپلود ویدئو'; }
+}
+async function v2PublishVideo(){
+  var title=(document.getElementById('v2-video-title')||{}).value||'ویدئو';
+  var url=(document.getElementById('v2-video-url')||{}).value||'';
+  var out=document.getElementById('v2-more-out');
+  try{
+    var r=await fetch('/api/videos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title,url:url})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'انتشار ویدئو ناموفق بود');
+    var titleEl=document.getElementById('v2-video-title'); if(titleEl) titleEl.value='';
+    var urlEl=document.getElementById('v2-video-url'); if(urlEl) urlEl.value='';
+    if(out) out.textContent='ویدئو منتشر شد';
+    await v2Videos();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2Ktba(){
   var out=document.getElementById('v2-more-out');
@@ -6767,6 +7221,9 @@ async function v2AdminSummary(){
 window.v2WebSearch=v2WebSearch;
 window.v2LoadNews=v2LoadNews;
 window.v2KnowIngest=v2KnowIngest;
+window.v2EditImage=v2EditImage;
+window.v2UploadPdf=v2UploadPdf;
+window.v2DeletePdf=v2DeletePdf;
 window.v2KnowSearch=v2KnowSearch;
 window.v2CreateClass=v2CreateClass;
 window.v2ListClasses=v2ListClasses;
@@ -6781,8 +7238,17 @@ window.v2Shop=v2Shop;
 window.v2Buy=v2Buy;
 window.v2LoadModels=v2LoadModels;
 window.v2Contests=v2Contests;
+window.v2JoinContest=v2JoinContest;
 window.v2TeacherChat=v2TeacherChat;
+window.v2SaveProfile=v2SaveProfile;
+window.v2LoadProfile=v2LoadProfile;
+window.v2FollowUser=v2FollowUser;
+window.v2SendDm=v2SendDm;
+window.v2LoadDm=v2LoadDm;
 window.v2Videos=v2Videos;
+window.v2PublishVideo=v2PublishVideo;
+window.v2UploadVideoFile=v2UploadVideoFile;
+window.v2DeleteVideo=v2DeleteVideo;
 window.v2Ktba=v2Ktba;
 window.v2AdminSummary=v2AdminSummary;
 </script>
