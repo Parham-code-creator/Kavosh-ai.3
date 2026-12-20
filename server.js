@@ -76,8 +76,11 @@ const otpRequestIpLimiter = new Map();
 const otpVerifyIpLimiter = new Map();
 const passwordResetIpLimiter = new Map();
 function isAdminSession(auth) {
-  const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
-  return !!(auth && auth.eitaaId && allow.includes(String(auth.eitaaId)));
+  if (!auth) return false;
+  const ids = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+  const usernames = String(process.env.ADMIN_USERNAMES || '').split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+  const username = String(auth.username || auth.sub || '').trim().toLowerCase();
+  return (!!auth.eitaaId && ids.includes(String(auth.eitaaId))) || (!!username && usernames.includes(username));
 }
 function getUserQuotaLimits(username) {
   const key = String(username || '').toLowerCase();
@@ -1977,10 +1980,7 @@ function requireAuthOrGuest(req, res, next) {
 
 function requireAdmin(req, res, next) {
   requireAuth(req, res, () => {
-    const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
-    if (!allow.length || !allow.includes(String(req.auth.eitaaId || req.auth.sub))) {
-      return res.status(403).json({ ok: false, error: 'دسترسی مدیر تأیید نشد' });
-    }
+    if (!isAdminSession(req.auth)) return res.status(403).json({ ok: false, error: 'دسترسی مدیر تأیید نشد' });
     req.auth.isAdmin = true;
     next();
   });
@@ -1989,8 +1989,7 @@ function requireAdmin(req, res, next) {
 function requireSelfOrAdmin(req, res, next) {
   requireAuth(req, res, () => {
     const requested = String(req.query.username || req.query.user || req.query.uid || (req.body && (req.body.username || req.body.user || req.body.uid)) || '');
-    const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
-    const isAdmin = !!(req.auth.eitaaId && allow.includes(String(req.auth.eitaaId)));
+    const isAdmin = isAdminSession(req.auth);
     if (requested && requested !== String(req.auth.username || '') && requested !== String(req.auth.sub) && !isAdmin) {
       return res.status(403).json({ ok: false, error: 'دسترسی به اطلاعات کاربر دیگر مجاز نیست' });
     }
