@@ -1606,14 +1606,14 @@ app.get('/api/chat/models', (req, res) => {
 });
 
 app.get('/api/memory', requireSelfOrAdmin, (req, res) => {
-  const key = String(req.query.user || req.query.uid || 'guest').slice(0, 64);
+  const key = String(req.auth.username || req.auth.sub).slice(0, 64);
   const list = memoryStore.get(key) || [];
   res.json({ ok: true, items: list.slice(-50) });
 });
 
 app.post('/api/memory', requireSelfOrAdmin, (req, res) => {
   try {
-    const key = String((req.body && (req.body.user || req.body.uid)) || 'guest').slice(0, 64);
+    const key = String(req.auth.username || req.auth.sub).slice(0, 64);
     const role = String((req.body && req.body.role) || 'user').slice(0, 20);
     const content = String((req.body && req.body.content) || '').slice(0, 4000);
     if (!content.trim()) return res.status(400).json({ ok: false, error: 'content required' });
@@ -1628,7 +1628,7 @@ app.post('/api/memory', requireSelfOrAdmin, (req, res) => {
 });
 
 app.delete('/api/memory', requireSelfOrAdmin, (req, res) => {
-  const key = String((req.body && (req.body.user || req.body.uid)) || req.query.user || 'guest').slice(0, 64);
+  const key = String(req.auth.username || req.auth.sub).slice(0, 64);
   memoryStore.delete(key);
   res.json({ ok: true });
 });
@@ -1637,7 +1637,7 @@ app.post('/api/knowledge/ingest', requireSelfOrAdmin, (req, res) => {
   try {
     const title = String((req.body && req.body.title) || 'بدون عنوان').slice(0, 200);
     const text = String((req.body && req.body.text) || '').slice(0, 20000);
-    const userKey = String((req.body && (req.body.user || req.body.uid)) || 'guest').slice(0, 64);
+    const userKey = String(req.auth.username || req.auth.sub).slice(0, 64);
     if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
     const item = { id: 'k_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), title, text, userKey, ts: Date.now() };
     knowledgeStore.push(item);
@@ -1776,8 +1776,8 @@ app.get('/api/v2-features', (req, res) => {
   });
 });
 
-app.get('/api/me', (req, res) => {
-  const user = String(req.query.user || req.query.uid || 'guest');
+app.get('/api/me', requireAuth, (req, res) => {
+  const user = String(req.auth.username || req.auth.sub);
   res.json({
     ok: true,
     user: {
@@ -1795,8 +1795,10 @@ app.get('/api/plans', (req, res) => {
 });
 
 app.get('/api/purchases', requireSelfOrAdmin, (req, res) => {
-  const user = String(req.query.user || '');
-  const list = user ? v2db.purchases.filter(p => p.user === user) : v2db.purchases;
+  const adminIds = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+  const isAdmin = !!(req.auth.eitaaId && adminIds.includes(String(req.auth.eitaaId)));
+  const user = isAdmin ? String(req.query.user || '') : String(req.auth.username || req.auth.sub);
+  const list = user ? v2db.purchases.filter(p => p.user === user) : (isAdmin ? v2db.purchases : []);
   res.json({ ok: true, items: list });
 });
 
@@ -1873,7 +1875,7 @@ app.get('/api/class-package', (req, res) => {
 });
 
 app.get('/api/grades', requireSelfOrAdmin, (req, res) => {
-  const user = String(req.query.user || '');
+  const user = String(req.auth.username || req.auth.sub);
   const items = user ? v2db.grades.filter(g => g.user === user) : v2db.grades;
   res.json({ ok: true, items });
 });
@@ -1908,7 +1910,7 @@ app.post('/api/contests/join', requireAuth, (req, res) => {
 });
 
 app.get('/api/tickets', requireSelfOrAdmin, (req, res) => {
-  const user = String(req.query.user || '');
+  const user = String(req.auth.username || req.auth.sub);
   const items = user ? v2db.tickets.filter(t => t.user === user) : v2db.tickets;
   res.json({ ok: true, items });
 });
