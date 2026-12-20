@@ -1977,12 +1977,20 @@ app.get('/api/v2-features', (req, res) => {
 
 app.get('/api/me', requireAuth, (req, res) => {
   const user = String(req.auth.username || req.auth.sub);
+  const activations = readActivations();
+  const activation = activations[user] || activations[user.toLowerCase()] || null;
+  const storedUser = readUsersFile().find(x => x && String(x.username).toLowerCase() === user.toLowerCase()) || {};
+  const planExpires = Number((activation && activation.planExpires) || storedUser.planExpires || 0);
+  const expired = !!(planExpires && Date.now() > planExpires);
+  const tier = expired ? 'رایگان' : ((activation && (activation.tier || activation.plan)) || storedUser.tier || storedUser.plan || 'رایگان');
   res.json({
     ok: true,
     user: {
       id: user,
       username: user,
-      tier: 'رایگان',
+      tier,
+      plan: tier,
+      planExpires,
       cash: getBourseAccount(user).cash,
       notifications: (v2db.notifications || []).filter(n => !n.user || n.user === user).slice(-20)
     }
@@ -2405,8 +2413,26 @@ app.get('/api/admin/llm-config', requireAdmin, (req, res) => {
 });
 
 app.post('/api/admin/test-connection', requireAdmin, async (req, res) => {
-  const provider = String((req.body && req.body.provider) || 'gemini');
-  res.json({ ok: true, provider, status: 'reachable-or-not-configured', ts: Date.now() });
+  const provider = String((req.body && req.body.provider) || 'gemini').toLowerCase();
+  const checks = {
+    gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(process.env.GEMINI_API_KEY || ''), headers: {} , configured: !!process.env.GEMINI_API_KEY },
+    groq: { url: 'https://api.groq.com/openai/v1/models', headers: { Authorization: 'Bearer ' + (process.env.GROQ_API_KEY || '') }, configured: !!process.env.GROQ_API_KEY },
+    horde: { url: 'https://aihorde.net/api/v2/status', headers: { apikey: process.env.AI_HORDE_API_KEY || '0000000000' }, configured: !!process.env.AI_HORDE_API_KEY },
+    hf: { url: 'https://huggingface.co/api/whoami-v2', headers: { Authorization: 'Bearer ' + (process.env.HF_TOKEN || '') }, configured: !!process.env.HF_TOKEN }
+  };
+  const check = checks[provider];
+  if (!check) return res.status(400).json({ ok: false, provider, status: 'unsupported_provider' });
+  if (!check.configured) return res.status(503).json({ ok: false, provider, configured: false, status: 'not_configured' });
+  try {
+    const response = await fetch(check.url, { method: 'GET', headers: check.headers, signal: AbortSignal.timeout(12000) });
+    return res.status(response.ok ? 200 : 502).json({
+      ok: response.ok, provider, configured: true,
+      status: response.ok ? 'reachable' : 'provider_rejected_request',
+      providerStatus: response.status, ts: Date.now()
+    });
+  } catch (error) {
+    return res.status(502).json({ ok: false, provider, configured: true, status: 'unreachable', error: error.name === 'TimeoutError' ? 'timeout' : 'connection_failed', ts: Date.now() });
+  }
 });
 
 app.get('/api/admin/csrf', requireAdmin, (req, res) => {
