@@ -188,7 +188,7 @@ jobs:
           VIDEO_MEDIA_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.mediaId)")
           kill "$SERVER_PID"
           wait "$SERVER_PID" || true
-          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server-restart.log 2>&1 &
+          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters ADMIN_USERNAMES=ci-admin DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server-restart.log 2>&1 &
           SERVER_PID=$!
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:3010/api/db-status > /tmp/kavosh-db-restart.json; then break; fi
@@ -197,6 +197,8 @@ jobs:
           node -e "const x=require('/tmp/kavosh-db-restart.json'); if (!x.ok || !x.connected || !x.persistence) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me-restart.json
           node -e "const x=require('/tmp/kavosh-me-restart.json'); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
+          curl -fsS -b /tmp/kavosh-admin-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-admin-session-restart.json
+          node -e "const x=require('/tmp/kavosh-admin-session-restart.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/user-plan > /tmp/kavosh-plan-restart.json
           node -e "const x=require('/tmp/kavosh-plan-restart.json'); if (!x.ok || !x.plan || x.plan.tier !== 'پرو' || !x.plan.active) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm-restart.json
