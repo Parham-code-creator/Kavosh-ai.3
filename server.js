@@ -2949,6 +2949,22 @@ app.post('/api/files/upload', requireAuth, async (req, res) => {
   }
 });
 
+app.delete('/api/files/:id', requireAuth, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').slice(0, 100);
+    const item = v2db.files.find(file => file && file.id === id);
+    if (!item) return res.status(404).json({ ok: false, error: 'فایل پیدا نشد' });
+    const owner = String(req.auth.username || req.auth.sub);
+    if (item.owner !== owner && !isAdminSession(req.auth)) return res.status(403).json({ ok: false, error: 'حذف این فایل مجاز نیست' });
+    if (item.mediaId && pgPool && dbReady) await pgPool.query('DELETE FROM kavosh_media WHERE id = $1 AND owner = $2', [item.mediaId, item.owner]);
+    v2db.files = v2db.files.filter(file => file && file.id !== id);
+    res.json({ ok: true, deleted: true });
+  } catch (error) {
+    console.error('PDF delete failed:', error.message);
+    res.status(500).json({ ok: false, error: 'حذف فایل ناموفق بود' });
+  }
+});
+
 app.get('/api/files/:id/download', requireAuth, async (req, res) => {
   try {
     const item = v2db.files.find(f => f && f.id === String(req.params.id || '').slice(0, 100));
