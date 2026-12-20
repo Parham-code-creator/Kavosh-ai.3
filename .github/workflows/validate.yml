@@ -109,6 +109,14 @@ jobs:
           curl -fsS -b /tmp/kavosh-admin-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-admin-session.json
           node -e "const x=require('/tmp/kavosh-admin-session.json'); if (!x.ok || !x.user.isAdmin) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"provider":"gemini"}' http://127.0.0.1:3010/api/admin/test-connection)" = "503"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"name":"CI Classroom"}' http://127.0.0.1:3010/api/classes > /tmp/kavosh-class.json
+          CLASS_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-class.json').item.id)")
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d "{\"id\":\"$CLASS_ID\"}" http://127.0.0.1:3010/api/classes/join > /tmp/kavosh-class-join.json
+          node -e "const x=require('/tmp/kavosh-class-join.json'); if (!x.ok || !x.item.members.includes('ci-login')) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-admin-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"CI Contest"}' http://127.0.0.1:3010/api/contests > /tmp/kavosh-contest.json
+          CONTEST_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-contest.json').item.id)")
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d "{\"id\":\"$CONTEST_ID\"}" http://127.0.0.1:3010/api/contests/join > /tmp/kavosh-contest-join.json
+          node -e "const x=require('/tmp/kavosh-contest-join.json'); if (!x.ok || !x.item.entries.includes('ci-login')) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-quota.json
           node -e "const x=require('/tmp/kavosh-quota.json'); if (!x.ok || x.messages.limit !== 25 || x.images.limit !== 2) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"CI-FREE-100"}' http://127.0.0.1:3010/api/payment/sep/create > /tmp/kavosh-free-activation.json
@@ -209,6 +217,10 @@ jobs:
           node -e "const x=require('/tmp/kavosh-memory-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.content === 'remember this')) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/tickets > /tmp/kavosh-tickets-restart.json
           node -e "const x=require('/tmp/kavosh-tickets-restart.json'); if (!x.ok || !x.items || !x.items.some(t => t.id === process.env.TICKET_ID || t.text === 'CI persistent support ticket')) process.exit(1)"
+          curl -fsS http://127.0.0.1:3010/api/classes > /tmp/kavosh-classes-restart.json
+          node -e "const x=require('/tmp/kavosh-classes-restart.json'); if (!x.ok || !x.items || !x.items.some(c => c.name === 'CI Classroom' && c.members.includes('ci-login'))) process.exit(1)"
+          curl -fsS http://127.0.0.1:3010/api/contests > /tmp/kavosh-contests-restart.json
+          node -e "const x=require('/tmp/kavosh-contests-restart.json'); if (!x.ok || !x.items || !x.items.some(c => c.title === 'CI Contest' && c.entries.includes('ci-login'))) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt 'http://127.0.0.1:3010/api/room/chat?room=ci-room' > /tmp/kavosh-room-restart.json
           node -e "const x=require('/tmp/kavosh-room-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'hello')) process.exit(1)"
           curl -fsS http://127.0.0.1:3010/api/videos/$VIDEO_MEDIA_ID/stream -o /tmp/kavosh-video-downloaded.bin
