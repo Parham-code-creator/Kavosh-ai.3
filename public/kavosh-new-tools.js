@@ -35,7 +35,7 @@
         <p id="kn-result" aria-live="polite">نتیجه اینجا نمایش داده می‌شود.</p><p class="kn-muted">عملگرهای مجاز: + − × ÷، پرانتز، درصد و توان.</p>
       </div></section>
       <section class="kn-view" data-view="notice"><div class="kn-card">
-        <div class="kn-row"><input id="kn-notice-text" maxlength="500" placeholder="متن اعلان جدید" style="flex:1;min-width:180px"><button class="primary" id="kn-notice-send">ثبت اعلان</button><button id="kn-notice-refresh">بروزرسانی</button></div>
+        <div class="kn-row"><strong>اعلان‌های حساب</strong><button id="kn-notice-refresh">بروزرسانی</button></div><p class="kn-muted">این بخش فقط اعلان‌های ثبت‌شده برای حساب شما و اعلان‌های عمومی را نمایش می‌دهد.</p>
         <div id="kn-notice-list" style="display:grid;gap:8px;margin-top:14px">در حال دریافت اعلان‌ها…</div>
       </div></section>
       <section class="kn-view" data-view="video"><div class="kn-card">
@@ -52,7 +52,7 @@
           <label class="kn-field">برش کادر (%) <input id="kn-crop" type="range" min="0" max="30" value="0"></label>
           <label class="kn-field">آینه‌ای‌کردن <select id="kn-mirror"><option value="none">خاموش</option><option value="horizontal">افقی</option><option value="vertical">عمودی</option><option value="both">هر دو</option></select></label>
           <label class="kn-field">جهت پخش <select id="kn-direction"><option value="forward">عادی</option><option value="reverse">معکوس (بی‌صدا)</option></select></label>
-          <label class="kn-field">بلندی صدا <input id="kn-volume" type="range" min="0" max="100" value="100"></label>
+          <label class="kn-field">بلندی صدای پیش‌نمایش <input id="kn-volume" type="range" min="0" max="100" value="100"></label>
           <label class="kn-field">حالت رنگ <select id="kn-preset"><option value="custom">سفارشی</option><option value="cinema">سینمایی</option><option value="mono">سیاه‌وسفید</option><option value="nostalgia">نوستالژی</option><option value="vivid">پررنگ</option></select></label>
           <label class="kn-field">شروع برش (ثانیه)<input id="kn-start" type="number" min="0" step=".1" value="0"></label>
           <label class="kn-field">پایان برش (ثانیه)<input id="kn-end" type="number" min="0" step=".1" placeholder="انتهای ویدیو"></label>
@@ -110,11 +110,6 @@
     }catch(e){list.textContent='دریافت اعلان‌ها ناموفق بود: '+e.message;}
   }
   $('#kn-notice-refresh',root).onclick=refreshNotices;
-  $('#kn-notice-send',root).onclick=async()=>{
-    const input=$('#kn-notice-text',root), text=input.value.trim(); if(!text)return;
-    try{const r=await fetch('/api/notifications',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:localStorage.getItem('kavosh_user')||localStorage.getItem('username')||'',text})}); if(!r.ok)throw Error('HTTP '+r.status); input.value=''; await refreshNotices();}
-    catch(e){alert('ثبت اعلان انجام نشد: '+e.message);}
-  };
   const video=$('#kn-video',root); let objectUrl=null, raf=0, history=[], historyAt=-1, restoring=false;
   const readSettings=()=>{const o={};root.querySelectorAll('[data-filter],#kn-rotate,#kn-crop,#kn-mirror,#kn-direction,#kn-speed,#kn-volume,#kn-preset,#kn-start,#kn-end,#kn-overlay,#kn-audio,#kn-quality').forEach(x=>o[x.id||x.dataset.filter]=x.value);return o;};
   const applySettings=o=>{restoring=true;Object.keys(o).forEach(k=>{const x=root.querySelector('#'+CSS.escape(k))||root.querySelector('[data-filter="'+k+'"]');if(x)x.value=o[k];});restoring=false;video.playbackRate=Number($('#kn-speed',root).value)||1;video.volume=Number($('#kn-volume',root).value)/100;syncPreview();};
@@ -124,6 +119,8 @@
   root.querySelectorAll('[data-filter],#kn-rotate,#kn-crop,#kn-mirror,#kn-direction,#kn-speed,#kn-volume,#kn-preset,#kn-start,#kn-end,#kn-overlay,#kn-audio,#kn-quality').forEach(x=>{x.addEventListener('input',()=>{syncPreview();if(x.id==='kn-volume')video.volume=Number(x.value)/100;if(x.id==='kn-preset')applyPreset(x.value);saveHistory();});x.addEventListener('change',()=>{if(x.id==='kn-speed')video.playbackRate=Number(x.value);if(x.id==='kn-preset'){applyPreset(x.value);saveHistory();}});});
   function applyPreset(name){const presets={cinema:{brightness:95,contrast:120,saturate:85,sepia:8,'hue-rotate':-4},mono:{brightness:100,contrast:112,saturate:0,sepia:0,'hue-rotate':0},nostalgia:{brightness:105,contrast:92,saturate:78,sepia:35,'hue-rotate':-8},vivid:{brightness:105,contrast:115,saturate:155,sepia:0,'hue-rotate':0}};if(!presets[name])return;Object.keys(presets[name]).forEach(k=>$('[data-filter="'+k+'"]',root).value=presets[name][k]);syncPreview();}
   $('#kn-speed',root).onchange=e=>video.playbackRate=Number(e.target.value);
+  video.addEventListener('loadedmetadata',()=>{ $('#kn-end',root).value=Number.isFinite(video.duration)?video.duration.toFixed(2):''; video.playbackRate=Number($('#kn-speed',root).value)||1; });
+  video.addEventListener('error',()=>{ $('#kn-export-status',root).textContent='خواندن این فایل ویدیویی ممکن نشد؛ فرمت فایل را بررسی کنید.'; });
   $('#kn-video-file',root).onchange=e=>{
     const f=e.target.files&&e.target.files[0]; if(!f)return;
     if(objectUrl)URL.revokeObjectURL(objectUrl); objectUrl=URL.createObjectURL(f); video.src=objectUrl; video.load();
@@ -161,10 +158,12 @@
   }
   $('#kn-export',root).onclick=async()=>{
     const status=$('#kn-export-status',root);
-    if(!video.src||!video.videoWidth){status.textContent='ابتدا یک ویدیو انتخاب کنید.';return;}
+    if(!video.src||video.readyState<2||!video.videoWidth){status.textContent='ابتدا یک ویدیوی قابل پخش انتخاب کنید و صبر کنید بارگذاری شود.';return;}
     if(!HTMLCanvasElement.prototype.captureStream||!window.MediaRecorder){status.textContent='مرورگر شما خروجی ویدیویی را پشتیبانی نمی‌کند.';return;}
-    const start=Math.max(0,Number($('#kn-start',root).value)||0), end=Number($('#kn-end',root).value)||video.duration;
-    if(!Number.isFinite(end)||end<=start||start>=video.duration){status.textContent='محدوده برش معتبر نیست.';return;}
+    const start=Math.max(0,Number($('#kn-start',root).value)||0), enteredEnd=$('#kn-end',root).value.trim(), end=enteredEnd?Number(enteredEnd):video.duration;
+    if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||start>=video.duration||end>video.duration){status.textContent='محدوده برش معتبر نیست؛ پایان باید بعد از شروع و حداکثر برابر مدت ویدیو باشد.';return;}
+    const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+    if(!mime){status.textContent='فرمت خروجی در این مرورگر پشتیبانی نمی‌شود.';return;}
     const quality=Number($('#kn-quality',root).value), factor=Math.min(2,quality/Math.max(video.videoWidth,video.videoHeight));
     const canvas=document.createElement('canvas'), rot=Number($('#kn-rotate',root).value);
     const sw=Math.round(video.videoWidth*factor), sh=Math.round(video.videoHeight*factor);
@@ -173,9 +172,9 @@
     let sourceStream=null;
     try{sourceStream=video.captureStream?video.captureStream():null;}catch(_){}
     if($('#kn-audio',root).value==='on'&&$('#kn-direction',root).value!=='reverse'&&sourceStream)sourceStream.getAudioTracks().forEach(t=>stream.addTrack(t));
-    const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-    if(!mime){status.textContent='فرمت خروجی در این مرورگر پشتیبانی نمی‌شود.';return;}
-    const recorder=new MediaRecorder(stream,{mimeType:mime}), chunks=[];
+    let recorder;
+    try{recorder=new MediaRecorder(stream,{mimeType:mime});}catch(err){stream.getTracks().forEach(t=>t.stop());if(sourceStream)sourceStream.getTracks().forEach(t=>t.stop());status.textContent='ساخت ضبط‌کننده در این مرورگر ممکن نشد: '+err.message;return;}
+    const chunks=[];
     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
     recorder.onerror=()=>status.textContent='هنگام ساخت خروجی خطا رخ داد.';
     recorder.onstop=()=>{
