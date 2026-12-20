@@ -16,4 +16,18 @@ jobs:
           node-version: 20
       - run: npm install
       - run: node --check server.js
-      - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start) process.exit(1)"
+      - name: Check inline JavaScript in index.html
+        run: |
+          node <<'NODE'
+          const fs = require('fs');
+          const html = fs.readFileSync('index.html', 'utf8');
+          const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)];
+          if (!scripts.length) throw new Error('No inline scripts found');
+          scripts.forEach((match, index) => {
+            const file = `/tmp/kavosh-inline-${index}.js`;
+            fs.writeFileSync(file, match[1]);
+            require('child_process').execFileSync(process.execPath, ['--check', file], { stdio: 'inherit' });
+          });
+          console.log(`Validated ${scripts.length} inline scripts.`);
+          NODE
+      - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
