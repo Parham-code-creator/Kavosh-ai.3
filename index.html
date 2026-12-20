@@ -6652,8 +6652,14 @@ async function v2ListClasses(){
   }catch(e){ out.textContent='خطا'; }
 }
 async function v2JoinClass(id){
-  await fetch('/api/classes/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,user:v2User()})});
-  v2ListClasses();
+  var out=document.getElementById('v2-class-out');
+  try{
+    var r=await fetch('/api/classes/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'عضویت در کلاس ناموفق بود');
+    if(out) out.textContent='عضویت در کلاس انجام شد';
+    await v2ListClasses();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2AddGrade(){
   var subject=(document.getElementById('v2-grade-subject')||{}).value||'عمومی';
@@ -6685,11 +6691,15 @@ async function v2RoomJoin(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
   var out=document.getElementById('v2-room-out');
   try{
-    var d=await (await fetch('/api/room/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,user:v2User()})})).json();
-    var board=await (await fetch('/api/room/board?room='+encodeURIComponent(room))).json();
+    var response=await fetch('/api/room/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room})});
+    var d=await response.json().catch(()=>({}));
+    if(!response.ok||!d.ok) throw new Error(d.error||'ورود به اتاق ناموفق بود');
+    var boardResponse=await fetch('/api/room/board?room='+encodeURIComponent(room));
+    var board=await boardResponse.json().catch(()=>({}));
+    if(!boardResponse.ok) throw new Error(board.error||'دریافت تخته ناموفق بود');
     if(document.getElementById('v2-room-board')) document.getElementById('v2-room-board').value=board.board||'';
     out.textContent='کاربران: '+(d.users||[]).join('، ');
-  }catch(e){ out.textContent='خطا'; }
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2RoomSaveBoard(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
