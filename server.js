@@ -1117,34 +1117,59 @@ app.get('/api/users-sync', requireAdmin, (req, res) => {
   res.json({ users: readUsersFile() });
 });
 
-app.post('/api/users-sync', requireAdmin, (req, res) => {
+app.post('/api/users-sync', (req, res) => {
   try {
-    const user = req.body && req.body.user;
-    if (!user || !user.username) return res.status(400).json({ error: 'user required' });
+    const incoming = req.body && req.body.user;
+    if (!incoming || !incoming.username) return res.status(400).json({ ok: false, error: 'user required' });
+    const username = String(incoming.username).trim().slice(0, 64);
+    if (!/^[\\p{L}\\p{N}_-]{2,64}$/u.test(username)) return res.status(400).json({ ok: false, error: 'نام کاربری نامعتبر است' });
     let users = readUsersFile();
-    let idx = users.findIndex(u => u.username === user.username);
-    if (idx < 0 && user.eitaaId) {
-      idx = users.findIndex(u => u.eitaaId && String(u.eitaaId) === String(user.eitaaId));
-    }
-    if (user.deleted) {
-      users = users.filter(u => u.username !== user.username);
-      writeUsersFile(users);
-      return res.json({ ok: true, deleted: true });
-    }
-    if (idx >= 0) {
-      users[idx] = { ...users[idx], ...user };
-      // حفظ اشتراک اگر در پatch نیامده
-      if (user.tier) users[idx].tier = user.tier;
-      if (user.plan) users[idx].plan = user.plan;
-      if (user.planExpires) users[idx].planExpires = user.planExpires;
-    } else {
+    let idx = users.findIndex(u => String(u.username).toLowerCase() === username.toLowerCase());
+
+    // First registration: store a server-side password hash and ignore all client-supplied roles/plans.
+    if (idx < 0) {
+      const authenticated = (() => {
+        const cookies = parseCookieHeader(req.headers.cookie);
+        const h = String(req.headers.authorization || '');
+        const session = verifySessionToken(cookies.kavosh_session || (h.startsWith('Bearer ') ? h.slice(7) : ''));
+        return session && (String(session.username || '') === username || String(session.sub || '') === username);
+      })();
+      const password = String(incoming.password || '');
+      if (!authenticated && (password.length < 8 || password.length > 128)) {
+        return res.status(400).json({ ok: false, error: 'رمز عبور معتبر لازم است' });
+      }
+      const user = {
+        username,
+        uid: String(incoming.uid || '').slice(0, 80),
+        phone: String(incoming.phone || '').replace(/\\D/g, '').slice(0, 20),
+        tier: 'رایگان',
+        plan: 'رایگان',
+        planExpires: 0,
+        isAdmin: false,
+        isVice: false,
+        createdAt: Date.now()
+      };
+      if (!authenticated) user.passwordHash = hashUserPassword(password);
       users.push(user);
+      writeUsersFile(users);
+      return res.json({ ok: true, username, created: true });
     }
+
+    // Existing accounts may only update their own basic profile when authenticated.
+    const cookies = parseCookieHeader(req.headers.cookie);
+    const h = String(req.headers.authorization || '');
+    const session = verifySessionToken(cookies.kavosh_session || (h.startsWith('Bearer ') ? h.slice(7) : ''));
+    if (!session || (String(session.username || '') !== username && String(session.sub || '') !== username)) {
+      return res.status(401).json({ ok: false, error: 'برای تغییر حساب باید وارد همان حساب شوید' });
+    }
+    const current = users[idx];
+    if (incoming.phone) current.phone = String(incoming.phone).replace(/\\D/g, '').slice(0, 20);
+    if (incoming.displayName) current.displayName = String(incoming.displayName).slice(0, 80);
     writeUsersFile(users);
-    console.log('[users-sync] saved', user.username, 'tier=', user.tier, 'expires=', user.planExpires);
-    res.json({ ok: true, username: user.username, tier: user.tier || null, planExpires: user.planExpires || null });
+    return res.json({ ok: true, username, updated: true });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('users-sync failed:', e.message);
+    res.status(500).json({ ok: false, error: 'ذخیره حساب ناموفق بود' });
   }
 });
 
@@ -1420,7 +1445,9 @@ function requireAdmin(req, res, next) {
 function requireSelfOrAdmin(req, res, next) {
   requireAuth(req, res, () => {
     const requested = String(req.query.username || req.query.user || req.query.uid || (req.body && (req.body.username || req.body.user || req.body.uid)) || '');
-    if (requested && requested !== String(req.auth.username || '') && requested !== String(req.auth.sub) && !req.auth.isAdmin) {
+    const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+    const isAdmin = !!(req.auth.eitaaId && allow.includes(String(req.auth.eitaaId)));
+    if (requested && requested !== String(req.auth.username || '') && requested !== String(req.auth.sub) && !isAdmin) {
       return res.status(403).json({ ok: false, error: 'دسترسی به اطلاعات کاربر دیگر مجاز نیست' });
     }
     next();
@@ -1448,6 +1475,78 @@ function buildEitaaUserPayload(u, deviceId) {
     deviceId: deviceId || null
   };
 }
+
+
+const loginLimiter = new Map();
+function hashUserPassword(password, salt) {
+  const actualSalt = salt || crypto.randomBytes(16).toString('base64url');
+  const digest = crypto.scryptSync(String(password), actualSalt, 64).toString('base64url');
+  return { salt: actualSalt, hash: digest };
+}
+function verifyUserPassword(password, stored) {
+  if (!stored || !stored.salt || !stored.hash) return false;
+  const digest = crypto.scryptSync(String(password), stored.salt, 64);
+  let expected;
+  try { expected = Buffer.from(stored.hash, 'base64url'); } catch (_) { return false; }
+  return expected.length === digest.length && crypto.timingSafeEqual(expected, digest);
+}
+
+app.post('/api/auth/login', (req, res) => {
+  try {
+    const username = String((req.body && req.body.username) || '').trim();
+    const password = String((req.body && req.body.password) || '');
+    const uidValue = String((req.body && req.body.uid) || '').trim();
+    if (!username || !password || username.length > 64 || password.length > 128) {
+      return res.status(400).json({ ok: false, error: 'نام کاربری یا رمز عبور نامعتبر است' });
+    }
+    if (!allowOtpAttempt(loginLimiter, username.toLowerCase(), 10, 15 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد تلاش ورود بیش از حد مجاز است' });
+    }
+    const users = readUsersFile();
+    const user = users.find(u => u && String(u.username).toLowerCase() === username.toLowerCase());
+    if (!user) return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور اشتباه است' });
+    let valid = false;
+    if (user.passwordHash) valid = verifyUserPassword(password, user.passwordHash);
+    else if (typeof user.password === 'string') valid = user.password === password;
+    if (!valid) return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور اشتباه است' });
+    if (uidValue && user.uid && String(user.uid).toUpperCase() !== uidValue.toUpperCase()) {
+      return res.status(401).json({ ok: false, error: 'شناسه حساب نادرست است' });
+    }
+    if (user.password && !user.passwordHash) {
+      user.passwordHash = hashUserPassword(user.password);
+      delete user.password;
+      writeUsersFile(users);
+    }
+    const token = signSession({
+      sub: String(user.username),
+      username: String(user.username),
+      exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60
+    });
+    res.cookie('kavosh_session', token, {
+      httpOnly: true, secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax', path: '/', maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+    const safeUser = { ...user };
+    delete safeUser.password;
+    delete safeUser.passwordHash;
+    safeUser.isAdmin = false;
+    safeUser.isVice = false;
+    return res.json({ ok: true, user: safeUser });
+  } catch (e) {
+    console.error('auth/login failed:', e.message);
+    return res.status(500).json({ ok: false, error: 'خطا در ورود؛ دوباره تلاش کنید' });
+  }
+});
+
+app.get('/api/auth/session', requireAuth, (req, res) => {
+  const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+  res.json({ ok: true, user: { username: req.auth.username, eitaaId: req.auth.eitaaId || null, isAdmin } });
+});
+
+app.post('/api/auth/logout', (req, res) => {
+  res.clearCookie('kavosh_session', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
+  res.json({ ok: true });
+});
 
 app.post('/api/eitaa-auth', (req, res) => {
   try {
