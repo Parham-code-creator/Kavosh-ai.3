@@ -156,8 +156,10 @@
     if(label){ctx.direction='rtl';ctx.font='bold '+Math.max(18,Math.round(w/28))+'px sans-serif';ctx.textAlign='right';ctx.fillStyle='rgba(255,255,255,.9)';ctx.shadowColor='#000';ctx.shadowBlur=5;ctx.fillText(label,w/2-24,h/2-24);}
     ctx.restore();raf=requestAnimationFrame(()=>drawLoop(canvas,ctx));
   }
+  let exportBusy=false;
   $('#kn-export',root).onclick=async()=>{
     const status=$('#kn-export-status',root);
+    if(exportBusy){status.textContent='یک خروجی در حال پردازش است؛ لطفاً تا پایان صبر کنید.';return;}
     if(!video.src||video.readyState<2||!video.videoWidth){status.textContent='ابتدا یک ویدیوی قابل پخش انتخاب کنید و صبر کنید بارگذاری شود.';return;}
     if(!HTMLCanvasElement.prototype.captureStream||!window.MediaRecorder){status.textContent='مرورگر شما خروجی ویدیویی را پشتیبانی نمی‌کند.';return;}
     const start=Math.max(0,Number($('#kn-start',root).value)||0), enteredEnd=$('#kn-end',root).value.trim(), end=enteredEnd?Number(enteredEnd):video.duration;
@@ -175,26 +177,40 @@
     let recorder;
     try{recorder=new MediaRecorder(stream,{mimeType:mime});}catch(err){stream.getTracks().forEach(t=>t.stop());if(sourceStream)sourceStream.getTracks().forEach(t=>t.stop());status.textContent='ساخت ضبط‌کننده در این مرورگر ممکن نشد: '+err.message;return;}
     const chunks=[];
+    const wasMuted=video.muted, wasVolume=video.volume, wasPlaying=!video.paused;
+    const originalTime=video.currentTime, originalRate=video.playbackRate;
+    const reverse=$('#kn-direction',root).value==='reverse', speed=Number($('#kn-speed',root).value)||1;
+    let finishing=false;
+    const cleanup=()=>{
+      cancelAnimationFrame(raf);stream.getTracks().forEach(t=>t.stop());
+      if(sourceStream)sourceStream.getTracks().forEach(t=>t.stop());
+      video.pause();video.muted=wasMuted;video.volume=wasVolume;video.playbackRate=originalRate;
+      if(Number.isFinite(originalTime))video.currentTime=originalTime;
+      exportBusy=false;$('#kn-export',root).disabled=false;
+      if(wasPlaying)video.play().catch(()=>{});
+    };
     recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-    recorder.onerror=()=>status.textContent='هنگام ساخت خروجی خطا رخ داد.';
+    recorder.onerror=()=>{status.textContent='هنگام ساخت خروجی خطا رخ داد.';finish();};
     recorder.onstop=()=>{
-      cancelAnimationFrame(raf);stream.getTracks().forEach(t=>t.stop());if(sourceStream)sourceStream.getTracks().forEach(t=>t.stop());
+      cleanup();
+      if(!chunks.length){status.textContent='خروجی ساخته نشد؛ دوباره با یک فایل کوتاه‌تر یا مرورگر دیگر امتحان کنید.';return;}
       const blob=new Blob(chunks,{type:mime}), url=URL.createObjectURL(blob), a=document.createElement('a');
       a.href=url;a.download='kavosh-video-edit.webm';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
       status.textContent='خروجی آماده شد و دانلود آغاز شد.';
     };
+    const finish=()=>{if(finishing)return;finishing=true;if(recorder.state!=='inactive')recorder.stop();else cleanup();};
+    exportBusy=true;$('#kn-export',root).disabled=true;
     status.textContent='در حال پردازش… تا پایان پخش صبر کنید.';
-    const wasMuted=video.muted, wasVolume=video.volume, reverse=$('#kn-direction',root).value==='reverse', speed=Number($('#kn-speed',root).value)||1;
     video.muted=reverse||$('#kn-audio',root).value==='off';video.volume=Number($('#kn-volume',root).value)/100;video.playbackRate=speed;
     const seek=t=>new Promise(resolve=>{if(Math.abs(video.currentTime-t)<0.025){resolve();return;}const done=()=>resolve();video.addEventListener('seeked',done,{once:true});video.currentTime=t;setTimeout(()=>{video.removeEventListener('seeked',done);resolve();},1500);});
-    const finish=()=>{if(recorder.state!=='inactive')recorder.stop();video.pause();video.muted=wasMuted;video.volume=wasVolume;};
     if(reverse){
       await seek(end);recorder.start(250);status.textContent='در حال ساخت نسخه معکوس؛ این حالت ممکن است زمان‌بر باشد…';
       const fps=24, total=Math.ceil((end-start)*fps/speed);let frame=0;
-      const renderNext=async()=>{if(frame>=total||recorder.state==='inactive'){finish();return;}const t=Math.max(start,end-frame/fps*speed);await seek(t);drawLoopOnce(canvas,ctx);frame++;status.textContent='پردازش معکوس: '+Math.round(frame/total*100)+'٪';setTimeout(renderNext,1000/fps);};
+      const renderNext=async()=>{try{if(frame>=total||recorder.state==='inactive'){finish();return;}const t=Math.max(start,end-frame/fps*speed);await seek(t);if(recorder.state==='inactive')return;drawLoopOnce(canvas,ctx);frame++;status.textContent='پردازش معکوس: '+Math.round(frame/total*100)+'٪';setTimeout(renderNext,1000/fps);}catch(err){status.textContent='پردازش معکوس ناموفق بود: '+err.message;finish();}};
       renderNext();
     }else{
-      await seek(start);recorder.start(250);video.play().then(()=>drawLoop(canvas,ctx)).catch(()=>finish());
+      try{await seek(start);recorder.start(250);video.play().then(()=>drawLoop(canvas,ctx)).catch(()=>finish());}
+      catch(err){status.textContent='شروع پردازش ویدیو ناموفق بود: '+err.message;finish();}
       const check=()=>{if(video.currentTime>=end||video.ended)finish();else if(recorder.state!=='inactive')requestAnimationFrame(check);};
       requestAnimationFrame(check);
     }
