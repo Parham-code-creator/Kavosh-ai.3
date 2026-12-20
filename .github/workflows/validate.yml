@@ -196,7 +196,7 @@ jobs:
           node -e "const x=require('/tmp/kavosh-dm-restart.json'); if (!x.ok || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/memory > /tmp/kavosh-memory-restart.json
           node -e "const x=require('/tmp/kavosh-memory-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.content === 'remember this')) process.exit(1)"
-          curl -fsS http://127.0.0.1:3010/api/room/chat?room=ci-room > /tmp/kavosh-room-restart.json
+          curl -fsS -b /tmp/kavosh-cookies.txt 'http://127.0.0.1:3010/api/room/chat?room=ci-room' > /tmp/kavosh-room-restart.json
           node -e "const x=require('/tmp/kavosh-room-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'hello')) process.exit(1)"
           curl -fsS http://127.0.0.1:3010/api/videos/$VIDEO_MEDIA_ID/stream -o /tmp/kavosh-video-downloaded.bin
           cmp /tmp/kavosh-video-original.bin /tmp/kavosh-video-downloaded.bin
