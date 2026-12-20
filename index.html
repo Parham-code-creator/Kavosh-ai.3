@@ -2339,12 +2339,14 @@
                 let imageUrl = imgData.url || imgData.image || null;
                 if (imageUrl) {
                     try { incrementQuota('img'); } catch (e) {}
+                    refreshServerQuota();
                     return imageUrl;
                 }
                 if (imgData.status === 'pending' && imgData.jobId) {
                     imageUrl = await pollJob(imgData.jobId);
                     if (imageUrl) {
                         try { incrementQuota('img'); } catch (e) {}
+                        refreshServerQuota();
                         return imageUrl;
                     }
                     return null;
