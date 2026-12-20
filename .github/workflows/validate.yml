@@ -9,6 +9,19 @@ on:
 jobs:
   syntax:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kavosh_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kavosh_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -48,7 +61,7 @@ jobs:
           filtered.push({ username: 'ci-other', uid: 'CI-UID-2222', phone: '09123456780', passwordHash: { salt, hash }, tier: 'رایگان' });
           fs.writeFileSync('kavosh-users.json', JSON.stringify(filtered));
           NODE
-          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters node server.js > /tmp/kavosh-server.log 2>&1 &
+          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server.log 2>&1 &
           SERVER_PID=$!
           trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; echo "--- Kavosh server log ---"; cat /tmp/kavosh-server.log || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi; exit "$status"' EXIT
           for i in {1..30}; do
@@ -57,6 +70,8 @@ jobs:
           done
           node -e "const h=require('/tmp/kavosh-health.json'); if (!h.ok) process.exit(1)"
           echo "health ok"
+          curl -fsS http://127.0.0.1:3010/api/db-status > /tmp/kavosh-db-status.json
+          node -e "const x=require('/tmp/kavosh-db-status.json'); if (!x.ok || !x.connected || !x.persistence) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/)" = "200"
           echo "root ok"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/me)" = "401"
@@ -99,9 +114,33 @@ jobs:
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm.json
           node -e "const x=require('/tmp/kavosh-dm.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"bad","url":"javascript:alert(1)"}' http://127.0.0.1:3010/api/videos)" = "400"
-          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"CI video","url":"https://example.com/video.mp4"}' http://127.0.0.1:3010/api/videos > /tmp/kavosh-video.json
+          node <<'NODE'
+          const fs = require('fs');
+          const bytes = Buffer.from('0000ftypisom0000');
+          fs.writeFileSync('/tmp/kavosh-video-original.bin', bytes);
+          fs.writeFileSync('/tmp/kavosh-video-upload.json', JSON.stringify({
+            title: 'CI uploaded video', filename: 'ci.mp4',
+            mimeType: 'video/mp4', dataBase64: bytes.toString('base64')
+          }));
+          NODE
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-video-upload.json http://127.0.0.1:3010/api/videos/upload > /tmp/kavosh-video.json
           VIDEO_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.id)")
+          VIDEO_MEDIA_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.mediaId)")
+          kill "$SERVER_PID"
+          wait "$SERVER_PID" || true
+          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server-restart.log 2>&1 &
+          SERVER_PID=$!
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3010/api/db-status > /tmp/kavosh-db-restart.json; then break; fi
+            sleep 1
+          done
+          node -e "const x=require('/tmp/kavosh-db-restart.json'); if (!x.ok || !x.connected || !x.persistence) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me-restart.json
+          node -e "const x=require('/tmp/kavosh-me-restart.json'); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm-restart.json
+          node -e "const x=require('/tmp/kavosh-dm-restart.json'); if (!x.ok || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
+          curl -fsS http://127.0.0.1:3010/api/videos/$VIDEO_MEDIA_ID/stream -o /tmp/kavosh-video-downloaded.bin
+          cmp /tmp/kavosh-video-original.bin /tmp/kavosh-video-downloaded.bin
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X DELETE http://127.0.0.1:3010/api/videos/$VIDEO_ID)" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/videos/upload)" = "503"
-          echo "Server smoke and authenticated integration tests passed."
+          echo "Server, PostgreSQL persistence, social and media integration tests passed."
       - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
