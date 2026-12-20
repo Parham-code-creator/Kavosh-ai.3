@@ -27,6 +27,11 @@
 - Restricted cross-origin access and same-origin API handling.
 - PostgreSQL JSONB snapshot persistence for application state, including users, receipts, plans, chats, memory, knowledge, and V2 module data.
 - Per-user simulated-market balances and validation of trade inputs.
+- Per-user/per-IP rate limits for AI chat and image generation, plus per-user web-search throttling.
+- Image-generation jobs are owner-bound and their ownership mapping is included in PostgreSQL snapshots.
+- Optional long-term chat memory is opt-in, shared across new chats, stored in PostgreSQL snapshots, and can be cleared from the chat UI.
+- Chat composer model selection routes Gemini and Groq requests to their respective providers.
+- Video URLs are restricted to HTTP/HTTPS, and incomplete uploads are excluded from the public feed.
 - Actual provider connectivity probes for Gemini, Groq, AI Horde, and Hugging Face.
 - CI checks for server syntax, inline frontend JavaScript syntax, and production dependency audit.
 
