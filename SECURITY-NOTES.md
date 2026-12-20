@@ -10,11 +10,12 @@
 - Start command: `npm start`.
 
 ## Required Render environment
-- `DATABASE_URL`: Render PostgreSQL internal connection string.
-- `SESSION_SECRET`: random secret with at least 32 characters; signs HttpOnly session cookies.
-- `ADMIN_EITAA_IDS`: comma-separated Eitaa numeric IDs allowed to administer the application.
+- `DATABASE_URL`: Render PostgreSQL **internal** connection string; do not use a local development URL.
+- `SESSION_SECRET`: random secret with at least 32 characters; signs HttpOnly session cookies. Generate a new high-entropy value in Render; never paste it into chat or commit it.
+- `ADMIN_EITAA_IDS`: comma-separated Eitaa numeric IDs allowed to administer the application. Do not use usernames or phone numbers here.
 - `EITAA_BOT_TOKEN` (or supported legacy `EITAA_TOKEN`): validates Eitaa Mini App initData.
 - `CORS_ORIGINS`: comma-separated exact origins only when a separate frontend origin needs API access; leave unset for same-origin hosting.
+- `SEP_TERMINAL_ID` (or supported `SEP_TERMINAL`): merchant terminal identifier for SEP checkout; the actual merchant credentials must be provisioned by the payment provider.
 - Provider credentials such as `GEMINI_API_KEY`, `GROQ_API_KEY`, `AI_HORDE_API_KEY`, `HF_TOKEN`, SMTP/SMS credentials, and SEP terminal credentials belong only in Render environment variables. Never commit or share their values.
 
 ## Implemented on this branch
@@ -51,3 +52,17 @@
 Do not merge or deploy this branch to the production Render service until the remaining work is complete and the integration tests pass. Keep `main` as the rollback point.
 
 - PDF uploads are limited to 6 MB, signature-checked, stored in PostgreSQL, and downloadable only by the owning signed-in account (or an authorized administrator).
+
+
+## Render operational checklist (before switching production traffic)
+1. Keep the existing production service and `main` unchanged while validating this branch in a separate Render staging service.
+2. Attach a staging PostgreSQL database and set its **internal** `DATABASE_URL`; set a unique `SESSION_SECRET` (32+ random characters); configure `ADMIN_EITAA_IDS`; add only the provider credentials needed for the features being tested.
+3. Set the Render health check path to `/api/ready`. Unlike `/api/health`, readiness returns HTTP 503 unless session signing and PostgreSQL connectivity/persistence are available.
+4. After deploy, confirm `/api/ready` returns `200` and all checks are true, then test registration/login/logout, a second user's access boundaries, chat, PDF upload/download/delete, subscription status, and a PostgreSQL restart/restore using test accounts.
+5. Configure and verify automated PostgreSQL backups/PITR in the Render database dashboard according to the database plan. Before schema changes or migration, take a manual backup and verify a restore to a separate database. A green health check is not a backup.
+6. Keep the old production service and database intact until a deliberate cutover and rollback window are approved. Never point staging at the production database.
+
+## Current operational limitations
+- The application stores most domain data in one JSONB snapshot row. This is a prototype persistence layer, not a normalized transactional schema; simultaneous multi-instance writes and large snapshots need further engineering.
+- OTP verification and several rate-limit/lock maps remain process-local and are lost on restart; multi-instance deployments need shared storage.
+- The readiness endpoint confirms the configured signing secret and database are available, but does not validate every external AI, mail, SMS, or payment provider.
