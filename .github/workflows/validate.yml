@@ -55,7 +55,9 @@ jobs:
             sleep 1
           done
           node -e "const h=require('/tmp/kavosh-health.json'); if (!h.ok) process.exit(1)"
+          echo "health ok"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/)" = "200"
+          echo "root ok"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/me)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/admin/summary)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/notifications)" = "401"
@@ -65,8 +67,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"phone":"09123456789","newPassword":"TestPass!123"}' http://127.0.0.1:3010/api/password/reset)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:3010/api/health)" = "403"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/v2-features)" = "200"
+          echo "public and unauthenticated route checks ok"
           curl -fsS -c /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-login","password":"TestPass!123","uid":"CI-UID-1234"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-login.json
           node -e "const x=require('/tmp/kavosh-login.json'); console.log('login',x); if (!x.ok || !x.user || x.user.username !== 'ci-login') process.exit(1)"
+          echo "login ok"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-session.json
           node -e "const x=require('/tmp/kavosh-session.json'); console.log('session',x); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me.json
