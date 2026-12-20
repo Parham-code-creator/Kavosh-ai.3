@@ -1736,6 +1736,8 @@ const imageIpLimiter = new Map();
 const webSearchUserLimiter = new Map();
 const socialFollowLimiter = new Map();
 const socialDmLimiter = new Map();
+const videoUploadLimiter = new Map();
+const videoUploadIpLimiter = new Map();
 function hashUserPassword(password, salt) {
   const actualSalt = salt || crypto.randomBytes(16).toString('base64url');
   const digest = crypto.scryptSync(String(password), actualSalt, 64).toString('base64url');
@@ -2581,15 +2583,20 @@ app.post('/api/videos/upload', requireAuth, async (req, res) => {
     if (!dbReady || !pgPool) return res.status(503).json({ ok: false, error: 'ذخیره‌سازی رسانه هنوز آماده نیست' });
     const body = req.body || {};
     const title = String(body.title || 'ویدئو').trim().slice(0, 120);
-    const filename = path.basename(String(body.filename || 'video').replace(/[\\\\/\\\\]/g, '/')).replace(/[\\x00-\\x1f]/g, '').slice(0, 160) || 'video';
+    const filename = path.basename(String(body.filename || 'video').replace(/[\\\\/\\\\]/g, '/')).split('').filter(ch => ch.charCodeAt(0) >= 32 && ch.charCodeAt(0) !== 127).join('').slice(0, 160) || 'video';
     const mimeType = String(body.mimeType || '').toLowerCase().split(';')[0].trim();
     if (!['video/mp4', 'video/webm', 'video/ogg'].includes(mimeType)) return res.status(415).json({ ok: false, error: 'فرمت مجاز: MP4، WebM یا OGG' });
+    const owner = String(req.auth.username || req.auth.sub);
+    const uploadIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(videoUploadLimiter, owner, 10, 60 * 60 * 1000) || !allowOtpAttempt(videoUploadIpLimiter, uploadIp, 20, 60 * 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد آپلود ویدئو بیش از حد مجاز است' });
     let encoded = String(body.dataBase64 || '');
     if (encoded.startsWith('data:')) encoded = encoded.slice(encoded.indexOf(',') + 1);
     if (!encoded || encoded.length > 14 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'حجم فایل ویدئو بیش از حد مجاز است' });
+    if (!/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return res.status(400).json({ ok: false, error: 'داده فایل معتبر نیست' });
     const content = Buffer.from(encoded, 'base64');
     if (!content.length || content.length > 10 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'حداکثر حجم ویدئو ۱۰ مگابایت است' });
-    const owner = String(req.auth.username || req.auth.sub);
+    const validSignature = mimeType === 'video/mp4' ? content.length > 8 && content.toString('ascii', 4, 8) === 'ftyp' : mimeType === 'video/webm' ? content.subarray(0, 4).equals(Buffer.from([0x1A,0x45,0xDF,0xA3])) : content.toString('ascii', 0, 4) === 'OggS';
+    if (!validSignature) return res.status(415).json({ ok: false, error: 'محتوای فایل با فرمت اعلام‌شده مطابقت ندارد' });
     const mediaId = uid('media');
     await pgPool.query(
       'INSERT INTO kavosh_media (id, owner, filename, mime_type, content, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
