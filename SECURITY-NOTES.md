@@ -21,9 +21,9 @@
 - Signed HttpOnly session cookies for password and Eitaa login.
 - Password hashing with Node.js scrypt and migration of legacy plaintext passwords at login.
 - Client-side cleanup of legacy browser-stored passwords.
-- Server-side administrator allowlist; browser flags, phone numbers, and display names are not authorization.
+- Server-side administrator allowlist; browser flags, usernames, phone numbers, and display names are not authorization. Admin UI roles are refreshed from the signed server session.
 - Authentication and per-user identity checks on private account, AI, commerce, classroom, and social API actions.
-- Per-IP OTP request, verification, and password-reset throttling.
+- Verified-phone OTP required for password-account registration; per-IP throttling for OTP, login, registration, and password-reset attempts.
 - Restricted cross-origin access and same-origin API handling.
 - PostgreSQL JSONB snapshot persistence for application state, including users, receipts, plans, chats, memory, knowledge, and V2 module data.
 - Per-user simulated-market balances and validation of trade inputs.
