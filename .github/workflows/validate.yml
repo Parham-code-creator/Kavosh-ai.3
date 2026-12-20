@@ -133,6 +133,10 @@ jobs:
           MEMORY_STATUS=$(curl -s -o /tmp/kavosh-memory.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"role":"user","content":"remember this"}' http://127.0.0.1:3010/api/memory)
           echo "memory status=$MEMORY_STATUS"; cat /tmp/kavosh-memory.json
           test "$MEMORY_STATUS" = "200"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"text":"CI persistent support ticket"}' http://127.0.0.1:3010/api/tickets > /tmp/kavosh-ticket.json
+          TICKET_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-ticket.json').item.id)")
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/tickets > /tmp/kavosh-tickets.json
+          node -e "const x=require('/tmp/kavosh-tickets.json'); if (!x.ok || !x.items || !x.items.some(t => t.text === 'CI persistent support ticket')) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/teacher-chat)" = "401"
           TEACHER_CHAT_STATUS=$(curl -s -o /tmp/kavosh-teacher-chat-post.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"text":"private teacher note"}' http://127.0.0.1:3010/api/teacher-chat)
           test "$TEACHER_CHAT_STATUS" = "200"
@@ -203,6 +207,8 @@ jobs:
           node -e "const x=require('/tmp/kavosh-dm-restart.json'); if (!x.ok || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/memory > /tmp/kavosh-memory-restart.json
           node -e "const x=require('/tmp/kavosh-memory-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.content === 'remember this')) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/tickets > /tmp/kavosh-tickets-restart.json
+          node -e "const x=require('/tmp/kavosh-tickets-restart.json'); if (!x.ok || !x.items || !x.items.some(t => t.id === process.env.TICKET_ID || t.text === 'CI persistent support ticket')) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt 'http://127.0.0.1:3010/api/room/chat?room=ci-room' > /tmp/kavosh-room-restart.json
           node -e "const x=require('/tmp/kavosh-room-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'hello')) process.exit(1)"
           curl -fsS http://127.0.0.1:3010/api/videos/$VIDEO_MEDIA_ID/stream -o /tmp/kavosh-video-downloaded.bin
