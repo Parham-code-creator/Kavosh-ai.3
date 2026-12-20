@@ -93,10 +93,10 @@ function getUserQuotaLimits(username) {
 }
 function consumeUserQuota(auth, feature) {
   if (isAdminSession(auth)) return { allowed: true, unlimited: true };
-  const username = String(auth && (auth.username || auth.sub) || '').slice(0, 64);
+  const username = String(auth && (auth.username || auth.sub) || '').slice(0, 128);
   const day = new Date().toISOString().slice(0, 10);
   const key = username + ':' + day;
-  const limits = getUserQuotaLimits(username);
+  const limits = auth && auth.isGuest ? { messages: 8, images: 2 } : getUserQuotaLimits(username);
   const row = quotaUsage.get(key) || { messages: 0, images: 0 };
   const field = feature === 'image' ? 'images' : 'messages';
   const limit = limits[field];
@@ -385,7 +385,7 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.post('/api/groq', requireAuth, async (req, res) => {
+app.post('/api/groq', requireAuthOrGuest, async (req, res) => {
   let quotaReservation = null;
   try {
     const aiUser = String(req.auth.username || req.auth.sub);
@@ -423,7 +423,7 @@ app.post('/api/groq', requireAuth, async (req, res) => {
         role: m.role,
         content: typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(p => typeof p === 'string' ? p : (p && (p.text || '')).toString()).join('\\n') : ''
       }));
-      if (req.body.remember === true && messages.filter(m => m && m.role !== 'system').length <= 1) {
+      if (!req.auth.isGuest && req.body.remember === true && messages.filter(m => m && m.role !== 'system').length <= 1) {
         const memoryContext = getLongTermMemoryContext(userKey);
         if (memoryContext) groqMessages.unshift({ role: 'system', content: 'حافظه بلندمدت انتخابی کاربر برای تداوم گفتگو:\\n' + memoryContext });
       }
@@ -443,7 +443,7 @@ app.post('/api/groq', requireAuth, async (req, res) => {
         if (!groqResponse.ok) { refundUserQuota(quotaReservation); return res.status(groqResponse.status).json({ error: { message: groqData.error?.message || 'Groq request failed' } }); }
         const answer = groqData.choices?.[0]?.message?.content || '';
         if (!answer) { refundUserQuota(quotaReservation); return res.status(502).json({ error: { message: 'Groq returned an empty response' } }); }
-        if (req.body.remember === true) saveLongTermMemoryTurn(userKey, messages, answer);
+        if (!req.auth.isGuest && req.body.remember === true) saveLongTermMemoryTurn(userKey, messages, answer);
         return res.json({ choices: [{ message: { role: 'assistant', content: answer } }] });
       } catch (groqError) {
         refundUserQuota(quotaReservation);
@@ -591,7 +591,7 @@ app.post('/api/groq', requireAuth, async (req, res) => {
         if (response.ok) {
           const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
           if (text) {
-            if (req.body.remember === true) saveLongTermMemoryTurn(userKey, messages, text);
+            if (!req.auth.isGuest && req.body.remember === true) saveLongTermMemoryTurn(userKey, messages, text);
             return res.json({
               choices: [{ message: { role: 'assistant', content: text } }]
             });
@@ -835,7 +835,7 @@ app.get('/api/payment/sep/status', requireAuth, (req, res) => {
   });
 });
 
-app.post('/api/image', requireAuth, async (req, res) => {
+app.post('/api/image', requireAuthOrGuest, async (req, res) => {
   let quotaReservation = null;
   try {
     const imageUser = String(req.auth.username || req.auth.sub);
@@ -1085,7 +1085,7 @@ app.post('/api/image', requireAuth, async (req, res) => {
   }
 });
 
-app.get('/api/image/job/:id', requireAuth, async (req, res) => {
+app.get('/api/image/job/:id', requireAuthOrGuest, async (req, res) => {
   try {
     const id = String(req.params.id || '');
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
@@ -1752,6 +1752,21 @@ function requireAuth(req, res, next) {
   const session = verifySessionToken(token);
   if (!session) return res.status(401).json({ ok: false, error: 'احراز هویت معتبر لازم است' });
   req.auth = session;
+  next();
+}
+
+function requireAuthOrGuest(req, res, next) {
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const authHeader = String(req.headers.authorization || '');
+  const token = cookies.kavosh_session || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '');
+  if (token) {
+    const session = verifySessionToken(token);
+    if (!session) return res.status(401).json({ ok: false, error: 'نشست ورود معتبر نیست' });
+    req.auth = session;
+  } else {
+    const guestId = 'guest:' + String(req.ip || req.socket.remoteAddress || 'unknown').slice(0, 100);
+    req.auth = { sub: guestId, username: guestId, isGuest: true };
+  }
   next();
 }
 
