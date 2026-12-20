@@ -1505,6 +1505,7 @@
             function runBackgroundSync() {
                 setTimeout(async function () {
                     try {
+                        if (currentUser) await refreshAuthSession();
                         if (currentUser && currentUser.isAdmin) {
                             await pullUsersFromServer();
                             await pullReceiptsFromServer();
@@ -4450,20 +4451,38 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     } catch (e) { u = null; }
                 }
             }
-            // آخرین راه: فقط نام کاربری ذخیره شده
-            if ((!u || !u.username)) {
-                try {
-                    const uname = localStorage.getItem('kavosh_username_plain') || sessionStorage.getItem('kavosh_username_plain');
-                    if (uname) {
-                        u = { username: uname };
-                        if (uname === 'parham') { u.isAdmin = true; u.tier = 'Admin'; }
-                    }
-                } catch (e) {}
-            }
             if (!u || !u.username) return null;
+            // Client storage is never authoritative for privileged roles.
+            u.isAdmin = false;
+            u.isVice = false;
             u = normalizeSessionUser(u);
             try { persistSession(u, true); } catch (e) {}
             return u;
+        }
+
+        async function refreshAuthSession() {
+            if (!currentUser || !currentUser.username) return false;
+            try {
+                const response = await fetch('/api/auth/session', { credentials: 'same-origin' });
+                if (!response.ok) {
+                    currentUser.isAdmin = false;
+                    currentUser.isVice = false;
+                    updateUIForUser(currentUser.username, false, false);
+                    return false;
+                }
+                const data = await response.json().catch(() => ({}));
+                if (!data.ok || !data.user || data.user.username !== currentUser.username) return false;
+                currentUser.isAdmin = data.user.isAdmin === true;
+                currentUser.isVice = false;
+                persistSession(currentUser, true);
+                const label = currentUser.isAdmin ? (currentUser.username + ' (مدیر)') : currentUser.username;
+                updateUIForUser(label, currentUser.isAdmin, false);
+                return true;
+            } catch (_) {
+                currentUser.isAdmin = false;
+                currentUser.isVice = false;
+                return false;
+            }
         }
 
         function clearSessionUser() {
@@ -5888,7 +5907,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try { await refreshMyPlanFromServer(); } catch (e) {}
             try { renderProfileSubscription(); } catch (e) {}
             const uidEl = document.getElementById('profile-uid');
-            if (uidEl) uidEl.value = currentUser.uid || (currentUser.username === 'parham' ? '139595' : '');
+            if (uidEl) uidEl.value = currentUser.uid || '';
             const eitaaBox = document.getElementById('eitaa-contact-box');
             if (eitaaBox) {
                 const inEitaa = !!(currentUser.fromEitaa || (window.Eitaa && window.Eitaa.WebApp));
@@ -5905,10 +5924,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         function regenerateAccountUid() {
             if (!currentUser) { showToast('لطفاً وارد شوید', 'error'); return; }
-            if (currentUser.isAdmin && currentUser.username === 'parham') {
-                showToast('شناسه مدیر ثابت است', 'error');
-                return;
-            }
             if (!confirm('شناسه جدید ساخته شود؟ شناسه قبلی دیگر برای ورود کار نمی‌کند.')) return;
             const newUid = generateAccountUid({
                 username: currentUser.username,
