@@ -12,7 +12,8 @@
 ## Required Render environment
 - `DATABASE_URL`: Render PostgreSQL **internal** connection string; do not use a local development URL.
 - `SESSION_SECRET`: random secret with at least 32 characters; signs HttpOnly session cookies. Generate a new high-entropy value in Render; never paste it into chat or commit it.
-- `ADMIN_EITAA_IDS`: comma-separated Eitaa numeric IDs allowed to administer the application. Do not use usernames or phone numbers here.
+- `ADMIN_EITAA_IDS`: comma-separated Eitaa numeric IDs allowed to administer the application.
+- `ADMIN_USERNAMES` (optional): comma-separated exact account usernames allowed to administer the application when using password login. Only list accounts you control; phone numbers and display names are never accepted as roles.
 - `EITAA_BOT_TOKEN` (or supported legacy `EITAA_TOKEN`): validates Eitaa Mini App initData.
 - `CORS_ORIGINS`: comma-separated exact origins only when a separate frontend origin needs API access; leave unset for same-origin hosting.
 - `SEP_TERMINAL_ID` (or supported `SEP_TERMINAL`): merchant terminal identifier for SEP checkout; the actual merchant credentials must be provisioned by the payment provider.
@@ -22,7 +23,7 @@
 - Signed HttpOnly session cookies for password and Eitaa login.
 - Password hashing with Node.js scrypt and migration of legacy plaintext passwords at login.
 - Client-side cleanup of legacy browser-stored passwords.
-- Server-side administrator allowlist; browser flags, usernames, phone numbers, and display names are not authorization. Admin UI roles are refreshed from the signed server session.
+- Server-side administrator allowlist; browser flags, unlisted usernames, phone numbers, and display names are not authorization. Admin UI roles are refreshed from the signed server session.
 - Authentication and per-user identity checks on private account, AI, commerce, classroom, and social API actions.
 - Verified-phone OTP required for password-account registration; per-IP throttling for OTP, login, registration, and password-reset attempts.
 - Restricted cross-origin access and same-origin API handling.
@@ -58,7 +59,7 @@ Do not merge or deploy this branch to the production Render service until the re
 
 ## Render operational checklist (before switching production traffic)
 1. Keep the existing production service and `main` unchanged while validating this branch in a separate Render staging service.
-2. Attach a staging PostgreSQL database and set its **internal** `DATABASE_URL`; set a unique `SESSION_SECRET` (32+ random characters); configure `ADMIN_EITAA_IDS`; add only the provider credentials needed for the features being tested.
+2. Attach a staging PostgreSQL database and set its **internal** `DATABASE_URL`; set a unique `SESSION_SECRET` (32+ random characters); configure `ADMIN_EITAA_IDS` or the controlled `ADMIN_USERNAMES` allowlist; add only the provider credentials needed for the features being tested.
 3. Set the Render health check path to `/api/ready`. Unlike `/api/health`, readiness returns HTTP 503 unless session signing and PostgreSQL connectivity/persistence are available.
 4. After deploy, confirm `/api/ready` returns `200` and all checks are true, then test registration/login/logout, a second user's access boundaries, chat, PDF upload/download/delete, subscription status, and a PostgreSQL restart/restore using test accounts.
 5. Configure and verify automated PostgreSQL backups/PITR in the Render database dashboard according to the database plan. Before schema changes or migration, take a manual backup and verify a restore to a separate database. A green health check is not a backup.
