@@ -72,9 +72,16 @@ const otpVerifyIpLimiter = new Map();
 const passwordResetIpLimiter = new Map();
 function allowOtpAttempt(store, key, limit, windowMs) {
   const now = Date.now();
-  const row = store.get(key);
+  const normalizedKey = String(key || 'unknown').slice(0, 180);
+  const row = store.get(normalizedKey);
+  if (!row && store.size > 10000) {
+    for (const [storedKey, stored] of store.entries()) {
+      if (!stored || now - stored.startedAt > windowMs) store.delete(storedKey);
+    }
+    while (store.size > 12000) store.delete(store.keys().next().value);
+  }
   if (!row || now - row.startedAt > windowMs) {
-    store.set(key, { startedAt: now, count: 1 });
+    store.set(normalizedKey, { startedAt: now, count: 1 });
     return true;
   }
   if (row.count >= limit) return false;
