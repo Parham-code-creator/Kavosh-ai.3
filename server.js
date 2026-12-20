@@ -353,6 +353,10 @@ app.post('/api/groq', requireAuth, async (req, res) => {
 
     const messages = Array.isArray(req.body && req.body.messages) ? req.body.messages : [];
     if (!messages.length || messages.length > 50) return res.status(400).json({ error: { message: 'messages must contain between 1 and 50 items' } });
+    const rawTemperature = Number(req.body.temperature);
+    const temperature = Number.isFinite(rawTemperature) ? Math.max(0, Math.min(2, rawTemperature)) : 0.7;
+    const rawMaxTokens = Number(req.body.max_tokens || req.body.maxOutputTokens || 4096);
+    const maxOutputTokens = Number.isFinite(rawMaxTokens) ? Math.max(1, Math.min(65536, Math.floor(rawMaxTokens))) : 4096;
     const contents = [];
     let systemText = '';
     const bodyImages = Array.isArray(req.body.images) ? req.body.images : [];
@@ -380,8 +384,8 @@ app.post('/api/groq', requireAuth, async (req, res) => {
           body: JSON.stringify({
             model: requestedModel,
             messages: groqMessages,
-            temperature: Math.max(0, Math.min(2, Number(req.body.temperature ?? 0.7))),
-            max_tokens: Math.max(1, Math.min(8192, Number(req.body.max_tokens || req.body.maxOutputTokens || 4096)))
+            temperature,
+            max_tokens: Math.min(8192, maxOutputTokens)
           }),
           signal: AbortSignal.timeout(120000)
         });
@@ -473,8 +477,8 @@ app.post('/api/groq', requireAuth, async (req, res) => {
     const body = {
       contents: contents.length ? contents : [{ role: 'user', parts: [{ text: 'سلام' }] }],
       generationConfig: {
-        temperature: req.body.temperature || 0.7,
-        maxOutputTokens: Math.min(Number(req.body.max_tokens || req.body.maxOutputTokens || 4096), 65536)
+        temperature,
+        maxOutputTokens
       }
     };
 
@@ -2569,8 +2573,8 @@ app.post('/api/admin/test-connection', requireAdmin, async (req, res) => {
   const checks = {
     gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(process.env.GEMINI_API_KEY || ''), headers: {} , configured: !!process.env.GEMINI_API_KEY },
     groq: { url: 'https://api.groq.com/openai/v1/models', headers: { Authorization: 'Bearer ' + (process.env.GROQ_API_KEY || '') }, configured: !!process.env.GROQ_API_KEY },
-    horde: { url: 'https://aihorde.net/api/v2/status', headers: { apikey: process.env.AI_HORDE_API_KEY || '0000000000' }, configured: !!process.env.AI_HORDE_API_KEY },
-    hf: { url: 'https://huggingface.co/api/whoami-v2', headers: { Authorization: 'Bearer ' + (process.env.HF_TOKEN || '') }, configured: !!process.env.HF_TOKEN }
+    horde: { url: 'https://aihorde.net/api/v2/status', headers: { apikey: process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '0000000000' }, configured: !!(process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY) },
+    hf: { url: 'https://huggingface.co/api/whoami-v2', headers: { Authorization: 'Bearer ' + (process.env.HF_TOKEN || process.env.HF_API_TOKEN || '') }, configured: !!(process.env.HF_TOKEN || process.env.HF_API_TOKEN) }
   };
   const check = checks[provider];
   if (!check) return res.status(400).json({ ok: false, provider, status: 'unsupported_provider' });
