@@ -66,13 +66,13 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:3010/api/health)" = "403"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/v2-features)" = "200"
           curl -fsS -c /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-login","password":"TestPass!123","uid":"CI-UID-1234"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-login.json
-          node -e "const x=require('/tmp/kavosh-login.json'); if (!x.ok || !x.user || x.user.username !== 'ci-login') process.exit(1)"
+          node -e "const x=require('/tmp/kavosh-login.json'); console.log('login',x); if (!x.ok || !x.user || x.user.username !== 'ci-login') process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-session.json
-          node -e "const x=require('/tmp/kavosh-session.json'); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
+          node -e "const x=require('/tmp/kavosh-session.json'); console.log('session',x); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me.json
-          node -e "const x=require('/tmp/kavosh-me.json'); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
+          node -e "const x=require('/tmp/kavosh-me.json'); console.log('me',x); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-login","uid":"CI-UID-5678"}}' http://127.0.0.1:3010/api/users-sync > /tmp/kavosh-sync.json
-          node -e "const x=require('/tmp/kavosh-sync.json'); if (!x.ok || !x.updated) process.exit(1)"
+          node -e "const x=require('/tmp/kavosh-sync.json'); console.log('sync',x); if (!x.ok || !x.updated) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room"}' http://127.0.0.1:3010/api/room/join)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"hello"}' http://127.0.0.1:3010/api/room/chat)" = "200"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"remember this"}' http://127.0.0.1:3010/api/memory)" = "200"
