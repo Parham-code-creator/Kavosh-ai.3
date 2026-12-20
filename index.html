@@ -4176,6 +4176,56 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             applyDiscountCode();
         }
 
+        async function startSepPayment(planName, displayedPrice) {
+            if (!currentUser) { showToast('برای پرداخت ابتدا وارد حساب شوید', 'error'); return false; }
+            try {
+                showToast('در حال ایجاد درخواست پرداخت...');
+                const response = await fetch('/api/payment/sep/create', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({
+                        planName: planName,
+                        months: selectedDuration || '1',
+                        discountCode: appliedDiscount && appliedDiscount.code ? appliedDiscount.code : '',
+                        cellNumber: currentUser.phone || ''
+                    })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) throw new Error(data.error || 'ایجاد درخواست پرداخت ناموفق بود');
+
+                if (data.free) {
+                    try { await refreshMyPlanFromServer(); } catch (_) {}
+                    try { renderProfileSubscription(); } catch (_) {}
+                    updateQuotaUI();
+                    await refreshServerQuota();
+                    closePlansModal();
+                    showToast('اشتراک با تخفیف معتبر روی حساب شما فعال شد');
+                    return true;
+                }
+
+                if (!data.token || !data.paymentUrl) throw new Error('اطلاعات انتقال به درگاه ناقص است');
+                const form = document.createElement('form');
+                form.method = 'POST';
+                form.action = data.paymentUrl;
+                form.target = '_self';
+                form.style.display = 'none';
+                const tokenInput = document.createElement('input');
+                tokenInput.type = 'hidden';
+                tokenInput.name = 'Token';
+                tokenInput.value = data.token;
+                form.appendChild(tokenInput);
+                document.body.appendChild(form);
+                showToast('در حال انتقال به درگاه امن سامان...');
+                form.submit();
+                return true;
+            } catch (error) {
+                console.error('SEP payment start failed', error);
+                showToast(error.message || 'خطا در اتصال به درگاه پرداخت', 'error');
+                return false;
+            }
+        }
+
         async function handleReceiptSubmit(e) {
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
@@ -4186,20 +4236,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             // تخفیف ۱۰۰٪ / قیمت صفر: فعال‌سازی فوری بدون تأیید مدیر
             // خرید عادی با رسید: فقط pending تا مدیر تأیید کند (پایین‌تر)
             if (isFree) {
-                activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration || '1');
-                try {
-                    addPurchaseHistory({
-                        planName: selectedPlan.name,
-                        price: 0,
-                        status: 'تأیید شده',
-                        expiresAt: (currentUser && currentUser.planExpires) || 0,
-                        note: 'فعال‌سازی با تخفیف ۱۰۰٪'
-                    });
-                } catch (e) {}
-                closePlansModal();
-                showToast('اشتراک با تخفیف ۱۰۰٪ فعال شد');
-                try { renderProfileSubscription(); } catch (e) {}
-                try { updateQuotaUI(); } catch (e) {}
+                await startSepPayment(selectedPlan.name, finalPrice);
                 return;
             }
 
