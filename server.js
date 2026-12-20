@@ -3139,6 +3139,7 @@ async function persistAppState() {
   if (!pgPool || !dbReady) return;
   const snapshot = {
     v2db,
+    files: Array.isArray(v2db.files) ? v2db.files : [],
     memory: Array.from(memoryStore.entries()),
     knowledge: knowledgeStore,
     users: readUsersFile(),
@@ -3197,6 +3198,7 @@ async function initializePostgres() {
         if (Object.prototype.hasOwnProperty.call(saved.v2db, key)) v2db[key] = saved.v2db[key];
       }
     }
+    if (Array.isArray(saved.files)) v2db.files = saved.files;
     if (Array.isArray(saved.memory)) {
       memoryStore.clear();
       for (const entry of saved.memory) if (Array.isArray(entry) && entry.length === 2) memoryStore.set(entry[0], entry[1]);
