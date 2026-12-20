@@ -146,7 +146,7 @@
       ctx.restore();frameId=requestAnimationFrame(draw);
     }
     try{
-      video.pause();video.currentTime=start;await new Promise(function(resolve){video.onseeked=resolve;});
+      video.pause();if(Math.abs(video.currentTime-start)>.05){await new Promise(function(resolve,reject){video.onseeked=resolve;video.onerror=reject;video.currentTime=start;});}
       video.playbackRate=speed;video.muted=document.getElementById('kvt-mute').checked;
       recorder.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
       recorder.onstop=function(){
