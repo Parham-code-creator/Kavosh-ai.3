@@ -6667,6 +6667,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
       <div class="v2panel hidden" data-panel="know">
         <input id="v2-know-title" class="w-full mb-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="عنوان" />
         <textarea id="v2-know-text" class="w-full rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" rows="3" placeholder="متن دانش"></textarea>
+        <div class="mt-3 p-2 rounded-lg border border-slate-700 space-y-2">
+          <div class="text-slate-300">آپلود PDF خصوصی (حداکثر ۶ مگابایت)</div>
+          <input id="v2-pdf-file" type="file" accept="application/pdf,.pdf" class="w-full text-xs text-slate-300" />
+          <button type="button" onclick="v2UploadPdf()" class="px-3 py-2 rounded-lg bg-violet-700">آپلود و ذخیره PDF</button>
+          <div id="v2-pdf-out" class="text-xs"></div>
+        </div>
         <div class="flex gap-2 mt-1">
           <button type="button" onclick="v2KnowIngest()" class="px-3 py-2 rounded-lg bg-emerald-600">ذخیره</button>
           <button type="button" onclick="v2KnowSearch()" class="px-3 py-2 rounded-lg bg-slate-700">جستجو</button>
@@ -6799,6 +6805,28 @@ async function v2LoadNews(){
     var d=await (await fetch('/api/news')).json();
     out.innerHTML=(d.items||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80">'+String(x.title||'').replace(/</g,'&lt;')+'</div>';}).join('')||'خالی';
   }catch(e){ out.textContent='خطا'; }
+}
+async function v2UploadPdf(){
+  var input=document.getElementById('v2-pdf-file');
+  var file=input&&input.files&&input.files[0];
+  var out=document.getElementById('v2-pdf-out');
+  if(!file){if(out)out.textContent='ابتدا فایل PDF را انتخاب کنید';return;}
+  if(file.size>6*1024*1024){if(out)out.textContent='حداکثر حجم فایل ۶ مگابایت است';return;}
+  if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){if(out)out.textContent='فقط فایل PDF مجاز است';return;}
+  try{
+    if(out)out.textContent='در حال آپلود امن فایل...';
+    var dataUrl=await new Promise(function(resolve,reject){
+      var reader=new FileReader();reader.onload=function(){resolve(String(reader.result||''));};reader.onerror=function(){reject(new Error('خواندن فایل ناموفق بود'));};reader.readAsDataURL(file);
+    });
+    var response=await fetch('/api/files/upload',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:file.name,mimeType:'application/pdf',dataBase64:dataUrl})});
+    var data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.ok)throw new Error(data.error||'آپلود PDF ناموفق بود');
+    if(input)input.value='';
+    if(out){
+      out.textContent='';
+      var link=document.createElement('a');link.href=data.downloadUrl;link.textContent='دانلود فایل ذخیره‌شده: '+file.name;link.className='text-sky-400 underline';out.appendChild(link);
+    }
+  }catch(error){if(out)out.textContent=error.message||'خطا در آپلود PDF';}
 }
 async function v2KnowIngest(){
   var title=(document.getElementById('v2-know-title')||{}).value||'';
@@ -7107,6 +7135,7 @@ async function v2AdminSummary(){
 window.v2WebSearch=v2WebSearch;
 window.v2LoadNews=v2LoadNews;
 window.v2KnowIngest=v2KnowIngest;
+window.v2UploadPdf=v2UploadPdf;
 window.v2KnowSearch=v2KnowSearch;
 window.v2CreateClass=v2CreateClass;
 window.v2ListClasses=v2ListClasses;
