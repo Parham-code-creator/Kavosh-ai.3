@@ -5961,31 +5961,32 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             navigator.clipboard.writeText(el.value).then(() => showToast('شناسه کپی شد'));
         }
 
-        function regenerateAccountUid() {
+        async function regenerateAccountUid() {
             if (!currentUser) { showToast('لطفاً وارد شوید', 'error'); return; }
             if (!confirm('شناسه جدید ساخته شود؟ شناسه قبلی دیگر برای ورود کار نمی‌کند.')) return;
+            const previousUid = currentUser.uid || '';
             const newUid = generateAccountUid({
                 username: currentUser.username,
                 phone: currentUser.phone || '',
-                password: currentUser.password || '',
                 createdAt: Date.now()
             });
             currentUser.uid = newUid;
+            const synced = await syncUserToServer(currentUser);
+            if (!synced) {
+                currentUser.uid = previousUid;
+                showToast('ذخیره شناسه جدید روی سرور ناموفق بود؛ شناسه قبلی حفظ شد', 'error');
+                return;
+            }
             try {
                 const idx = usersDB.findIndex(u => u.username === currentUser.username);
-                if (idx >= 0) {
-                    usersDB[idx].uid = newUid;
-                    localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                } else {
-                    usersDB.push({ ...currentUser, uid: newUid });
-                    localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                }
+                if (idx >= 0) usersDB[idx].uid = newUid;
+                else usersDB.push({ ...currentUser, uid: newUid });
+                localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
             } catch (e) {}
-            try { if (typeof syncUserToServer === 'function') syncUserToServer(currentUser); } catch (e) {}
             persistSession(currentUser, true);
             const uidEl = document.getElementById('profile-uid');
             if (uidEl) uidEl.value = newUid;
-            showToast('شناسه جدید ساخته شد — آن را کپی و ذخیره کنید');
+            showToast('شناسه جدید روی سرور ذخیره شد — آن را کپی و نگهداری کنید');
         }
         function closeProfileModal() { document.getElementById('profile-modal').style.display = 'none'; }
         function scrollProfileModal(dir) {
