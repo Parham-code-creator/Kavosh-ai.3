@@ -34,6 +34,7 @@
 - Chat composer model selection routes Gemini and Groq requests to their respective providers.
 - Video URLs are restricted to HTTP/HTTPS; bounded MP4/WebM/OGG uploads are stored in PostgreSQL with MIME signature checks, public playback, and owner-checked deletion.
 - Social profiles, follower/following relationships, and private direct messages are session-bound and persisted in the PostgreSQL application snapshot.
+- Classroom whiteboard and room-chat reads require a signed-in room member; teacher-chat history is scoped to its owner or an authorized administrator.
 - Private PDF uploads up to 6 MB are stored in PostgreSQL, validated by PDF signature, downloadable only by the owner (or admin), and deletable by the owner.
 - Gemini image-to-image editing accepts validated PNG/JPEG/WebP input up to 8 MB, uses the image quota, and returns a downloadable edited result; `GEMINI_IMAGE_MODEL` can override the default image model.
 - Voice input uses browser speech recognition; AI response playback uses the browser speech-synthesis API, so no additional audio API key is required.
