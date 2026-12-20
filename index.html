@@ -4037,6 +4037,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     showToast('پرداخت با موفقیت تأیید شد');
                     if (currentUser) {
                         try { await refreshMyPlanFromServer(); } catch (_) {}
+                        try { renderProfileSubscription(); } catch (_) {}
                         updateQuotaUI();
                         await refreshServerQuota();
                     }
@@ -4054,6 +4055,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         if (data.status === 'paid') {
                             showToast('پرداخت با موفقیت تأیید شد');
                             try { await refreshMyPlanFromServer(); } catch (_) {}
+                            try { renderProfileSubscription(); } catch (_) {}
                             updateQuotaUI();
                             await refreshServerQuota();
                             return true;
