@@ -386,6 +386,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.post('/api/groq', requireAuth, async (req, res) => {
+  let quotaReservation = null;
   try {
     const aiUser = String(req.auth.username || req.auth.sub);
     const aiIp = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -415,6 +416,8 @@ app.post('/api/groq', requireAuth, async (req, res) => {
       }
       const groqKey = process.env.GROQ_API_KEY;
       if (!groqKey) return res.status(503).json({ error: { message: 'GROQ_API_KEY روی سرور تنظیم نشده است.' } });
+      quotaReservation = consumeUserQuota(req.auth, 'message');
+      if (!quotaReservation.allowed) return res.status(429).json({ error: { message: 'سهمیه روزانه پیام شما تکمیل شده است.', quota: { used: quotaReservation.used, limit: quotaReservation.limit } } });
       const userKey = String(req.auth.username || req.auth.sub).slice(0, 64);
       const groqMessages = messages.filter(m => m && ['system', 'user', 'assistant'].includes(m.role)).map(m => ({
         role: m.role,
@@ -437,12 +440,13 @@ app.post('/api/groq', requireAuth, async (req, res) => {
           signal: AbortSignal.timeout(120000)
         });
         const groqData = await groqResponse.json().catch(() => ({}));
-        if (!groqResponse.ok) return res.status(groqResponse.status).json({ error: { message: groqData.error?.message || 'Groq request failed' } });
+        if (!groqResponse.ok) { refundUserQuota(quotaReservation); return res.status(groqResponse.status).json({ error: { message: groqData.error?.message || 'Groq request failed' } }); }
         const answer = groqData.choices?.[0]?.message?.content || '';
-        if (!answer) return res.status(502).json({ error: { message: 'Groq returned an empty response' } });
+        if (!answer) { refundUserQuota(quotaReservation); return res.status(502).json({ error: { message: 'Groq returned an empty response' } }); }
         if (req.body.remember === true) saveLongTermMemoryTurn(userKey, messages, answer);
         return res.json({ choices: [{ message: { role: 'assistant', content: answer } }] });
       } catch (groqError) {
+        refundUserQuota(quotaReservation);
         return res.status(502).json({ error: { message: groqError.message || 'Groq connection failed' } });
       }
     }
@@ -569,6 +573,9 @@ app.post('/api/groq', requireAuth, async (req, res) => {
       }
     }
 
+    quotaReservation = consumeUserQuota(req.auth, 'message');
+    if (!quotaReservation.allowed) return res.status(429).json({ error: { message: 'سهمیه روزانه پیام شما تکمیل شده است.', quota: { used: quotaReservation.used, limit: quotaReservation.limit } } });
+
     let lastError = null;
     for (const model of modelsToTry.slice(0, 4)) {
       try {
@@ -609,16 +616,19 @@ app.post('/api/groq', requireAuth, async (req, res) => {
           response.status === 503
         ) continue;
 
+        refundUserQuota(quotaReservation);
         return res.status(response.status).json({ error: { message: errMsg } });
       } catch (e) {
         lastError = { message: e.message };
       }
     }
 
+    refundUserQuota(quotaReservation);
     return res.status(503).json({
       error: { message: lastError?.message || 'All Gemini models unavailable' }
     });
   } catch (error) {
+    refundUserQuota(quotaReservation);
     res.status(500).json({ error: { message: error.message || 'Proxy error' } });
   }
 });
@@ -826,6 +836,7 @@ app.get('/api/payment/sep/status', requireAuth, (req, res) => {
 });
 
 app.post('/api/image', requireAuth, async (req, res) => {
+  let quotaReservation = null;
   try {
     const imageUser = String(req.auth.username || req.auth.sub);
     const imageIp = String(req.ip || req.socket.remoteAddress || 'unknown');
@@ -897,6 +908,8 @@ app.post('/api/image', requireAuth, async (req, res) => {
     if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey) {
       return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
     }
+    quotaReservation = consumeUserQuota(req.auth, 'image');
+    if (!quotaReservation.allowed) return res.status(429).json({ error: 'سهمیه روزانه تصویرسازی شما تکمیل شده است.', quota: { used: quotaReservation.used, limit: quotaReservation.limit } });
 
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
@@ -1060,11 +1073,13 @@ app.post('/api/image', requireAuth, async (req, res) => {
       }
     }
 
+    refundUserQuota(quotaReservation);
     return res.status(500).json({
       error: 'ساخت تصویر ناموفق بود',
       details: errors.slice(0, 8).join(' | ')
     });
   } catch (err) {
+    refundUserQuota(quotaReservation);
     console.error('image api', err);
     return res.status(500).json({ error: err.message || 'Image generation failed' });
   }
