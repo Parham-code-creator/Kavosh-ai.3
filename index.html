@@ -1099,6 +1099,28 @@
                 <button onclick="closeAdminModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             
+            <section class="space-y-3 border border-sky-500/20 bg-sky-500/5 rounded-2xl p-4">
+                <div class="flex items-center gap-2 text-sky-300">
+                    <i class="fa-solid fa-bell"></i>
+                    <h4 class="text-sm font-bold">ثبت اعلان جدید</h4>
+                </div>
+                <p class="text-xs text-slate-400">اعلان را برای همه کاربران یا فقط یک کاربر ارسال کن.</p>
+                <textarea id="admin-notification-text" maxlength="500" rows="3" placeholder="متن اعلان را بنویس..." class="w-full bg-slate-900/80 border border-slate-700/70 rounded-xl p-3 text-sm text-slate-100 outline-none focus:border-sky-500 resize-y"></textarea>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <select id="admin-notification-target" class="bg-slate-900/80 border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-100">
+                        <option value="all">ارسال برای همه کاربران</option>
+                        <option value="user">ارسال برای یک کاربر مشخص</option>
+                    </select>
+                    <input id="admin-notification-username" type="text" maxlength="80" placeholder="نام کاربری گیرنده" disabled class="bg-slate-900/80 border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-100 disabled:opacity-40">
+                </div>
+                <div class="flex items-center justify-between gap-3 flex-wrap">
+                    <span id="admin-notification-status" class="text-xs text-slate-400" aria-live="polite">حداکثر ۵۰۰ نویسه</span>
+                    <button type="button" id="admin-notification-send" onclick="sendAdminNotification()" class="bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-bold text-xs px-5 py-2.5 rounded-xl transition">
+                        <i class="fa-solid fa-paper-plane ml-1"></i> ثبت و ارسال اعلان
+                    </button>
+                </div>
+            </section>
+
             <div class="space-y-3">
                 <h4 class="text-xs font-bold text-amber-400 uppercase tracking-wider" id="ui-admin-users-title">مدیریت کاربران و مسدودسازی</h4>
                 <div id="admin-users-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
@@ -6069,6 +6091,48 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             closeProfileModal();
             showToast(currentLang === 'en' ? 'Changes saved successfully.' : 'تغییرات با موفقیت ذخیره شد.');
         }
+
+        const adminNoticeTarget = document.getElementById('admin-notification-target');
+        if (adminNoticeTarget) adminNoticeTarget.addEventListener('change', function () {
+            const field = document.getElementById('admin-notification-username');
+            field.disabled = this.value !== 'user';
+            if (this.value !== 'user') field.value = '';
+        });
+
+        async function sendAdminNotification() {
+            if (!currentUser || !(currentUser.isAdmin || currentUser.isVice)) {
+                showToast('فقط مدیر یا معاون می‌تواند اعلان ثبت کند', 'error');
+                return;
+            }
+            const text = (document.getElementById('admin-notification-text')?.value || '').trim();
+            const target = document.getElementById('admin-notification-target')?.value || 'all';
+            const username = (document.getElementById('admin-notification-username')?.value || '').trim();
+            const status = document.getElementById('admin-notification-status');
+            const button = document.getElementById('admin-notification-send');
+            if (!text) { status.textContent = 'متن اعلان را وارد کن.'; return; }
+            if (target === 'user' && !username) { status.textContent = 'نام کاربری گیرنده را وارد کن.'; return; }
+            button.disabled = true;
+            status.textContent = 'در حال ثبت اعلان…';
+            try {
+                const response = await fetch('/api/notifications', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ user: target === 'all' ? '' : username, text })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) throw new Error(data.error || 'ثبت اعلان ناموفق بود.');
+                document.getElementById('admin-notification-text').value = '';
+                status.textContent = target === 'all' ? 'اعلان برای همه کاربران ثبت شد.' : 'اعلان برای ' + username + ' ثبت شد.';
+                showToast('اعلان با موفقیت ثبت شد');
+            } catch (error) {
+                status.textContent = error.message || 'خطا در ثبت اعلان';
+                showToast(status.textContent, 'error');
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        window.sendAdminNotification = sendAdminNotification;
 
         async function openAdminModal() {
             if (!currentUser || !(currentUser.isAdmin || currentUser.isVice)) {
