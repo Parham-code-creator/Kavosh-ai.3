@@ -4561,6 +4561,48 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             showWelcomeModal(uname);
         }
 
+        async function handleLogin(e) {
+            if (e && typeof e.preventDefault === 'function') e.preventDefault();
+            const username = (document.getElementById('login-username')?.value || '').trim();
+            const password = document.getElementById('login-password')?.value || '';
+            const uid = (document.getElementById('login-uid')?.value || '').trim();
+            const remember = !!document.getElementById('login-remember')?.checked;
+            if (!username || !password || !uid) {
+                showToast('نام کاربری، رمز عبور و شناسه حساب را وارد کنید', 'error');
+                return false;
+            }
+            const button = document.getElementById('ui-login-submit');
+            if (button) { button.disabled = true; button.textContent = 'در حال ورود...'; }
+            try {
+                const response = await fetch('/api/auth/login', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ username, password, uid })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok || !data.user) {
+                    showToast(data.error || 'ورود ناموفق بود', 'error');
+                    return false;
+                }
+                currentUser = normalizeSessionUser(data.user);
+                persistSession(currentUser, remember);
+                updateUIForUser(currentUser.username, !!currentUser.isAdmin, false);
+                try { updateQuotaUI(); } catch (_) {}
+                try { await loadUserChats(); } catch (_) {}
+                try { newChat(); } catch (_) {}
+                closeAuthModal();
+                showToast('با موفقیت وارد حساب شدید');
+                return true;
+            } catch (error) {
+                console.error('login failed', error);
+                showToast('ارتباط با سرور برقرار نشد؛ دوباره تلاش کنید', 'error');
+                return false;
+            } finally {
+                if (button) { button.disabled = false; button.textContent = 'ورود به حساب'; }
+            }
+        }
+
         async function handleRegister(e) {
             e.preventDefault();
             try {
