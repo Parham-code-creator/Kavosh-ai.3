@@ -1303,28 +1303,24 @@ function parseEitaaInitData(initData) {
 }
 
 function validateEitaaInitData(initData, botToken) {
-  if (!initData) return { ok: false, error: 'missing data', user: null };
+  if (!initData) return { ok: false, error: 'missing data' };
+  if (!botToken) return { ok: false, error: 'EITAA_BOT_TOKEN missing' };
   const parsed = parseEitaaInitData(initData);
-  if (!parsed.user || !parsed.user.id) {
-    return { ok: false, error: 'user missing', user: parsed.user };
-  }
-  if (!parsed.hash) {
-    return { ok: false, error: 'hash missing', user: parsed.user, soft: true, authDate: parsed.authDate, deviceId: parsed.deviceId };
-  }
-  if (!botToken) {
-    return { ok: false, error: 'EITAA_BOT_TOKEN missing', user: parsed.user, soft: true, authDate: parsed.authDate, deviceId: parsed.deviceId };
-  }
+  if (!parsed.user || !parsed.user.id) return { ok: false, error: 'user missing' };
+  if (!parsed.hash || !/^[a-f0-9]{64}$/i.test(parsed.hash)) return { ok: false, error: 'invalid hash format' };
 
   const secretKey1 = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-  const calc1 = crypto.createHmac('sha256', secretKey1).update(parsed.dataCheckString).digest('hex');
+  const calc1 = crypto.createHmac('sha256', secretKey1).update(parsed.dataCheckString).digest();
   const secretKey2 = crypto.createHmac('sha256', botToken).update('WebAppData').digest();
-  const calc2 = crypto.createHmac('sha256', secretKey2).update(parsed.dataCheckString).digest('hex');
+  const calc2 = crypto.createHmac('sha256', secretKey2).update(parsed.dataCheckString).digest();
+  const supplied = Buffer.from(parsed.hash, 'hex');
+  const valid1 = supplied.length === calc1.length && crypto.timingSafeEqual(calc1, supplied);
+  const valid2 = supplied.length === calc2.length && crypto.timingSafeEqual(calc2, supplied);
+  if (!valid1 && !valid2) return { ok: false, error: 'invalid hash' };
 
-  if (calc1 !== parsed.hash && calc2 !== parsed.hash) {
-    return { ok: false, error: 'invalid hash', user: parsed.user, soft: true, authDate: parsed.authDate, deviceId: parsed.deviceId };
-  }
-  if (parsed.authDate && (Date.now() / 1000 - parsed.authDate) > 86400 * 7) {
-    return { ok: false, error: 'auth_date expired', user: parsed.user, soft: true, authDate: parsed.authDate, deviceId: parsed.deviceId };
+  const now = Math.floor(Date.now() / 1000);
+  if (!parsed.authDate || parsed.authDate > now + 60 || now - parsed.authDate > 86400) {
+    return { ok: false, error: 'auth_date expired or invalid' };
   }
   return { ok: true, user: parsed.user, authDate: parsed.authDate, deviceId: parsed.deviceId };
 }
@@ -1359,16 +1355,13 @@ app.post('/api/eitaa-auth', (req, res) => {
       return res.status(400).json({ error: 'initData required', ok: false });
     }
     const result = validateEitaaInitData(String(initData), botToken);
-    const u = result.user || {};
-    if (!u.id) {
-      return res.status(401).json({ ok: false, error: result.error || 'user id missing' });
+    if (!result.ok || !result.user || !result.user.id) {
+      return res.status(401).json({ ok: false, verified: false, error: result.error || 'Eitaa authentication failed' });
     }
-    // حتی اگر hash کامل تأیید نشد، برای ورود یکپارچه کاربر پذیرفته می‌شود
     return res.json({
       ok: true,
-      verified: !!result.ok,
-      warning: result.ok ? null : (result.error || null),
-      user: buildEitaaUserPayload(u, result.deviceId)
+      verified: true,
+      user: buildEitaaUserPayload(result.user, result.deviceId)
     });
   } catch (e) {
     console.error('eitaa-auth', e);
