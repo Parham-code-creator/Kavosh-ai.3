@@ -836,13 +836,64 @@ app.all('/api/payment/sep/callback', async (req, res) => {
   }
 });
 
-app.get('/api/payment/sep/status', requireAuth, (req, res) => {
-  const resNum = String(req.query.resNum || '');
-  const meta = pendingPayments.get(resNum);
+async function retrySepPaymentVerification(resNum, meta) {
+  if (!meta || meta.status !== 'pending' || !meta.refNum) return meta;
+  if (Date.now() - Number(meta.createdAt || 0) > 30 * 60 * 1000) {
+    meta.status = 'expired';
+  } else {
+    try {
+      const verifyData = await sepVerify(meta.refNum);
+      const rc = verifyData.ResultCode != null ? Number(verifyData.ResultCode) : null;
+      const providerSuccess = rc === 0 || verifyData.Success === true || verifyData.success === true;
+      const detail = verifyData.TransactionDetail || {};
+      const paidAmount = Number(detail.OrginalAmount || detail.OriginalAmount || detail.Amount || verifyData.Amount || 0);
+      if (providerSuccess && paidAmount > 0 && paidAmount === Number(meta.amountRial)) {
+        const activations = readActivations();
+        const existing = activations[meta.username] || activations[String(meta.username).toLowerCase()] || {};
+        const expires = Math.max(Date.now(), Number(existing.planExpires || 0)) + Number(meta.months || 1) * 30 * 24 * 60 * 60 * 1000;
+        const activation = { username: meta.username, tier: meta.planName, plan: meta.planName, planExpires: expires, months: Number(meta.months || 1), receiptId: resNum, activatedAt: Date.now(), paymentRef: meta.refNum };
+        activations[meta.username] = activation;
+        activations[String(meta.username).toLowerCase()] = activation;
+        writeActivations(activations);
+        const users = readUsersFile();
+        const userIndex = users.findIndex(u => String(u.username).toLowerCase() === String(meta.username).toLowerCase());
+        if (userIndex >= 0) {
+          users[userIndex].tier = meta.planName;
+          users[userIndex].plan = meta.planName;
+          users[userIndex].planExpires = expires;
+          writeUsersFile(users);
+        }
+        meta.status = 'paid';
+        meta.verifiedAmountRial = paidAmount;
+        meta.verifiedAt = Date.now();
+        meta.lastVerifyError = null;
+      } else {
+        meta.status = 'failed';
+      }
+    } catch (error) {
+      console.error('SEP status retry failed:', error.message);
+      meta.status = 'pending';
+      meta.lastVerifyError = 'provider_unavailable';
+    }
+  }
+  pendingPayments.set(resNum, meta);
+  if (dbReady) await persistAppState();
+  return meta;
+}
+
+app.get('/api/payment/sep/status', requireAuth, async (req, res) => {
+  const resNum = String(req.query.resNum || '').slice(0, 100);
+  let meta = pendingPayments.get(resNum);
   if (!meta) return res.json({ ok: false, status: 'not_found' });
   const isOwner = String(meta.username) === String(req.auth.username || req.auth.sub);
-  const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+  const isAdmin = isAdminSession(req.auth);
   if (!isOwner && !isAdmin) return res.status(403).json({ ok: false, error: 'دسترسی به این پرداخت مجاز نیست' });
+  if (meta.status === 'pending' && meta.refNum) meta = await retrySepPaymentVerification(resNum, meta);
+  else if (meta.status === 'pending' && Date.now() - Number(meta.createdAt || 0) > 30 * 60 * 1000) {
+    meta.status = 'expired';
+    pendingPayments.set(resNum, meta);
+    if (dbReady) await persistAppState();
+  }
   res.json({
     ok: true,
     status: meta.status,
