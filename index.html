@@ -524,7 +524,7 @@
             </div>
             <!-- New Chat Button -->
             <div class="p-4 pb-2">
-                <button onclick="newChat()" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
+                <button onclick="window.newChat&&window.newChat();return false;" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white py-3 px-4 rounded-2xl flex items-center justify-between text-sm transition-all duration-300 font-medium shadow-lg shadow-sky-500/20 btn-lift">
                     <span class="flex items-center gap-2.5"><i class="fa-solid fa-plus text-sky-200"></i> <span id="ui-new-chat">گفتگوی جدید</span></span>
                     <i class="fa-regular fa-pen-to-square text-sky-200/80"></i>
                 </button>
@@ -589,7 +589,7 @@
 
         <!-- User Profile Footer -->
         <div class="p-4 border-t border-slate-700/40 flex items-center justify-between shrink-0 bg-slate-900/40">
-            <div class="flex items-center gap-3 cursor-pointer group" onclick="openProfileModal()" title="تنظیمات">
+            <div class="flex items-center gap-3 cursor-pointer group" onclick="window.openProfileModal&&window.openProfileModal();return false;" title="تنظیمات">
                 <div class="avatar-ring rounded-full">
                     <div class="w-9 h-9 rounded-full avatar-inner flex items-center justify-center font-bold text-white text-sm" id="user-avatar">ک</div>
                 </div>
@@ -600,7 +600,7 @@
             </div>
             <div class="flex items-center gap-1">
                 <button id="admin-panel-btn" onclick="openAdminModal()" style="display: none;" class="text-amber-400 hover:text-amber-300 p-2 rounded-xl hover:bg-amber-500/10 transition" title="پنل مدیریت"><i class="fa-solid fa-user-shield"></i></button>
-                <button id="logout-btn" onclick="confirmLogout()" style="display: none;" class="text-red-400 hover:text-red-300 p-2 rounded-xl hover:bg-red-500/10 transition" title="خروج از حساب"><i class="fa-solid fa-right-from-bracket"></i></button>
+                <button id="logout-btn" onclick="window.confirmLogout&&window.confirmLogout();return false;" style="display: none;" class="text-red-400 hover:text-red-300 p-2 rounded-xl hover:bg-red-500/10 transition" title="خروج از حساب"><i class="fa-solid fa-right-from-bracket"></i></button>
             </div>
         </div>
     </aside>
@@ -610,10 +610,10 @@
         <!-- Header -->
         <header class="h-14 glass border-b border-slate-700/40 flex items-center justify-between px-3 sm:px-5 z-10">
             <div class="flex items-center gap-2 sm:gap-3">
-                <button onclick="goBack()" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition" title="بازگشت">
+                <button onclick="window.goBack&&window.goBack();return false;" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition" title="بازگشت">
                     <i class="fa-solid fa-arrow-right text-lg"></i>
                 </button>
-                <button onclick="toggleSidebar()" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition"><i class="fa-solid fa-bars text-lg"></i></button>
+                <button onclick="window.toggleSidebar&&window.toggleSidebar();return false;" class="text-slate-400 hover:text-sky-300 p-2 rounded-xl hover:bg-slate-800/60 transition"><i class="fa-solid fa-bars text-lg"></i></button>
                 <div class="flex items-center gap-2.5">
                     <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500 to-violet-600 flex items-center justify-center shadow-lg shadow-sky-500/30">
                         <i class="fa-solid fa-compass text-white text-sm"></i>
@@ -622,14 +622,14 @@
                 </div>
             </div>
             <div class="flex items-center gap-2">
-                <button onclick="toggleTheme()" class="text-slate-400 hover:text-amber-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تغییر حالت شب/روز">
+                <button onclick="window.toggleTheme&&window.toggleTheme();return false;" class="text-slate-400 hover:text-amber-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تغییر حالت شب/روز">
                     <i id="theme-icon" class="fa-solid fa-sun"></i>
                 </button>
-                <button onclick="openProfileModal()" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
+                <button onclick="window.openProfileModal&&window.openProfileModal();return false;" class="text-slate-400 hover:text-sky-300 p-2.5 rounded-xl hover:bg-slate-800/60 transition text-lg" title="تنظیمات"><i class="fa-solid fa-gear"></i></button>
                 <button onclick="window.openAuthModal&&window.openAuthModal()" id="auth-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white text-xs font-medium px-4 py-2.5 rounded-xl transition shadow-md shadow-sky-500/20 flex items-center gap-2 btn-lift">
                     <i class="fa-solid fa-user"></i> <span id="ui-auth-btn-text">ورود / ثبت‌نام</span>
                 </button>
-                <button onclick="clearChat()" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
+                <button onclick="window.clearChat&&window.clearChat();return false;" title="پاکسازی صفحه" class="text-slate-400 hover:text-red-400 p-2.5 rounded-xl hover:bg-red-500/10 transition"><i class="fa-regular fa-trash-can"></i></button>
             </div>
         </header>
 
@@ -732,7 +732,7 @@
                     <textarea id="user-input" rows="1" placeholder="پیام خود را بنویسید یا بپرسید..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base p-3 focus:outline-none resize-none max-h-32 leading-relaxed" onkeydown="handleKeyPress(event)"></textarea>
 
                     <div class="flex items-center gap-1">
-                        <button id="mic-btn" onclick="toggleVoiceInput()" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
+                        <button id="mic-btn" onclick="window.toggleVoiceInput&&window.toggleVoiceInput();return false;" class="bg-slate-800/60 hover:bg-slate-700 text-slate-300 w-10 h-10 rounded-full flex items-center justify-center transition" title="صوتی">
                             <i class="fa-solid fa-microphone text-sm" id="mic-icon"></i>
                         </button>
                         <button onclick="window.handleSendAction&&window.handleSendAction()" id="send-btn" class="bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white w-10 h-10 rounded-full flex items-center justify-center transition shadow-lg shadow-sky-500/25" title="ارسال">
@@ -1038,7 +1038,7 @@
                     <button id="tab-login-btn" onclick="window.switchTab&&window.switchTab('login')" class="text-sm font-bold text-sky-400 border-b-2 border-sky-500 pb-1.5 transition">ورود</button>
                     <button id="tab-register-btn" onclick="window.switchTab&&window.switchTab('register')" class="text-sm font-bold text-slate-400 hover:text-slate-200 pb-1.5 transition">ثبت‌نام</button>
                 </div>
-                <button onclick="closeAuthModal()" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button onclick="window.closeAuthModal&&window.closeAuthModal();return false;" class="text-slate-300 hover:text-white mr-2 p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
             </div>
             <form id="login-form" onsubmit="event.preventDefault();window.handleLogin&&window.handleLogin(event);return false;" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
@@ -1050,14 +1050,14 @@
                 </label>
                 <button type="submit" id="ui-login-submit" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-3 rounded-xl transition text-sm shadow-lg shadow-sky-500/20 btn-lift">ورود به حساب</button>
                 <div class="pt-2 border-t border-slate-700/40 space-y-3">
-                    <button type="button" onclick="toggleRecoverBox()" class="text-xs text-sky-400 hover:text-sky-300">بازیابی حساب با شماره تلفن</button>
+                    <button type="button" onclick="window.toggleRecoverBox&&window.toggleRecoverBox();return false;" class="text-xs text-sky-400 hover:text-sky-300">بازیابی حساب با شماره تلفن</button>
                     <div id="recover-box" style="display:none;" class="space-y-2">
                         <input type="tel" id="recover-phone" placeholder="شماره تلفن ثبت‌شده" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                         <div class="flex gap-2">
                             <input type="text" id="recover-otp" maxlength="6" placeholder="کد تأیید" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
-                            <button type="button" id="btn-recover-otp" onclick="sendRecoverOtp()" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
+                            <button type="button" id="btn-recover-otp" onclick="window.sendRecoverOtp&&window.sendRecoverOtp();return false;" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                         </div>
-                        <button type="button" onclick="submitRecoverAccount()" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
+                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount();return false;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
                         <div id="recover-result" style="display:none;" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-slate-200 space-y-1"></div>
                     </div>
                 </div>
@@ -1178,7 +1178,7 @@
             </div>
 
             <div class="flex justify-between border-t border-slate-700/50 pt-5">
-                <button onclick="confirmLogout()" class="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-5 py-2.5 rounded-xl text-xs transition border border-red-500/20" id="ui-admin-logout">خروج از حساب</button>
+                <button onclick="window.confirmLogout&&window.confirmLogout();return false;" class="bg-red-500/10 text-red-400 hover:bg-red-500/20 px-5 py-2.5 rounded-xl text-xs transition border border-red-500/20" id="ui-admin-logout">خروج از حساب</button>
                 <button onclick="closeAdminModal()" class="bg-slate-800 text-slate-300 hover:bg-slate-700 px-5 py-2.5 rounded-xl text-xs transition border border-slate-700" id="ui-admin-close">بستن پنل</button>
             </div>
         </div>
@@ -1457,121 +1457,6 @@
         }
 
         document.addEventListener('DOMContentLoaded', () => {
-            // early bind (functions are hoisted in this scope)
-        // expose all handlers for onclick (DOMContentLoaded scope fix)
-        try { if (typeof adminReplyTicket === 'function') window.adminReplyTicket = adminReplyTicket; } catch (e) {}
-        try { if (typeof applyDiscountCode === 'function') window.applyDiscountCode = applyDiscountCode; } catch (e) {}
-        try { if (typeof approveReceipt === 'function') window.approveReceipt = approveReceipt; } catch (e) {}
-        try { if (typeof banUser === 'function') window.banUser = banUser; } catch (e) {}
-        try { if (typeof changeDuration === 'function') window.changeDuration = changeDuration; } catch (e) {}
-        try { if (typeof clearChat === 'function') window.clearChat = clearChat; } catch (e) {}
-        try { if (typeof closeAdminChatsModal === 'function') window.closeAdminChatsModal = closeAdminChatsModal; } catch (e) {}
-        try { if (typeof closeAdminModal === 'function') window.closeAdminModal = closeAdminModal; } catch (e) {}
-        try { if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal; } catch (e) {}
-        try { if (typeof closeConfirmModal === 'function') window.closeConfirmModal = closeConfirmModal; } catch (e) {}
-        try { if (typeof closeFeedbackModal === 'function') window.closeFeedbackModal = closeFeedbackModal; } catch (e) {}
-        try { if (typeof closeInputModal === 'function') window.closeInputModal = closeInputModal; } catch (e) {}
-        try { if (typeof closeLibraryView === 'function') window.closeLibraryView = closeLibraryView; } catch (e) {}
-        try { if (typeof closeMyTicket === 'function') window.closeMyTicket = closeMyTicket; } catch (e) {}
-        try { if (typeof closePlansModal === 'function') window.closePlansModal = closePlansModal; } catch (e) {}
-        try { if (typeof closeProfileModal === 'function') window.closeProfileModal = closeProfileModal; } catch (e) {}
-        try { if (typeof closeSidebarMobile === 'function') window.closeSidebarMobile = closeSidebarMobile; } catch (e) {}
-        try { if (typeof closeTicketModal === 'function') window.closeTicketModal = closeTicketModal; } catch (e) {}
-        try { if (typeof closeV2Tools === 'function') window.closeV2Tools = closeV2Tools; } catch (e) {}
-        try { if (typeof closeWelcomeModal === 'function') window.closeWelcomeModal = closeWelcomeModal; } catch (e) {}
-        try { if (typeof confirmClearAllChats === 'function') window.confirmClearAllChats = confirmClearAllChats; } catch (e) {}
-        try { if (typeof confirmDeleteMyAccount === 'function') window.confirmDeleteMyAccount = confirmDeleteMyAccount; } catch (e) {}
-        try { if (typeof confirmDeleteSingleChat === 'function') window.confirmDeleteSingleChat = confirmDeleteSingleChat; } catch (e) {}
-        try { if (typeof confirmLogout === 'function') window.confirmLogout = confirmLogout; } catch (e) {}
-        try { if (typeof copyAccountUid === 'function') window.copyAccountUid = copyAccountUid; } catch (e) {}
-        try { if (typeof copyCodeBlock === 'function') window.copyCodeBlock = copyCodeBlock; } catch (e) {}
-        try { if (typeof copyPayCardNumber === 'function') window.copyPayCardNumber = copyPayCardNumber; } catch (e) {}
-        try { if (typeof copyProfileUid === 'function') window.copyProfileUid = copyProfileUid; } catch (e) {}
-        try { if (typeof createDiscountCode === 'function') window.createDiscountCode = createDiscountCode; } catch (e) {}
-        try { if (typeof createFolderPrompt === 'function') window.createFolderPrompt = createFolderPrompt; } catch (e) {}
-        try { if (typeof deleteDiscountCode === 'function') window.deleteDiscountCode = deleteDiscountCode; } catch (e) {}
-        try { if (typeof downloadCodeBlock === 'function') window.downloadCodeBlock = downloadCodeBlock; } catch (e) {}
-        try { if (typeof downloadGeneratedImage === 'function') window.downloadGeneratedImage = downloadGeneratedImage; } catch (e) {}
-        try { if (typeof executeConfirmAction === 'function') window.executeConfirmAction = executeConfirmAction; } catch (e) {}
-        try { if (typeof fillAndSend === 'function') window.fillAndSend = fillAndSend; } catch (e) {}
-        try { if (typeof fillDiscountCode === 'function') window.fillDiscountCode = fillDiscountCode; } catch (e) {}
-        try { if (typeof filterLibraryByFolder === 'function') window.filterLibraryByFolder = filterLibraryByFolder; } catch (e) {}
-        try { if (typeof finishUidModal === 'function') window.finishUidModal = finishUidModal; } catch (e) {}
-        try { if (typeof generateImage === 'function') window.generateImage = generateImage; } catch (e) {}
-        try { if (typeof goBack === 'function') window.goBack = goBack; } catch (e) {}
-        try { if (typeof handleLogin === 'function') window.handleLogin = handleLogin; } catch (e) {}
-        try { if (typeof handleRegister === 'function') window.handleRegister = handleRegister; } catch (e) {}
-        try { if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction; } catch (e) {}
-        try { if (typeof loadChat === 'function') window.loadChat = loadChat; } catch (e) {}
-        try { if (typeof loadChatFromLibrary === 'function') window.loadChatFromLibrary = loadChatFromLibrary; } catch (e) {}
-        try { if (typeof messageToPdf === 'function') window.messageToPdf = messageToPdf; } catch (e) {}
-        try { if (typeof moveChatToFolder === 'function') window.moveChatToFolder = moveChatToFolder; } catch (e) {}
-        try { if (typeof newChat === 'function') window.newChat = newChat; } catch (e) {}
-        try { if (typeof notifyUsersAboutDiscount === 'function') window.notifyUsersAboutDiscount = notifyUsersAboutDiscount; } catch (e) {}
-        try { if (typeof openAdminModal === 'function') window.openAdminModal = openAdminModal; } catch (e) {}
-        try { if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal; } catch (e) {}
-        try { if (typeof openLibrary === 'function') window.openLibrary = openLibrary; } catch (e) {}
-        try { if (typeof openPlansModal === 'function') window.openPlansModal = openPlansModal; } catch (e) {}
-        try { if (typeof openProfileModal === 'function') window.openProfileModal = openProfileModal; } catch (e) {}
-        try { if (typeof openReceiptLightbox === 'function') window.openReceiptLightbox = openReceiptLightbox; } catch (e) {}
-        try { if (typeof openTicketModal === 'function') window.openTicketModal = openTicketModal; } catch (e) {}
-        try { if (typeof openV2Tools === 'function') window.openV2Tools = openV2Tools; } catch (e) {}
-        try { if (typeof promptMoveToFolder === 'function') window.promptMoveToFolder = promptMoveToFolder; } catch (e) {}
-        try { if (typeof rateMessage === 'function') window.rateMessage = rateMessage; } catch (e) {}
-        try { if (typeof regenerateAccountUid === 'function') window.regenerateAccountUid = regenerateAccountUid; } catch (e) {}
-        try { if (typeof rejectReceipt === 'function') window.rejectReceipt = rejectReceipt; } catch (e) {}
-        try { if (typeof removeAttachedFile === 'function') window.removeAttachedFile = removeAttachedFile; } catch (e) {}
-        try { if (typeof renameChatPrompt === 'function') window.renameChatPrompt = renameChatPrompt; } catch (e) {}
-        try { if (typeof reportMessage === 'function') window.reportMessage = reportMessage; } catch (e) {}
-        try { if (typeof requestEitaaContact === 'function') window.requestEitaaContact = requestEitaaContact; } catch (e) {}
-        try { if (typeof saveAdminPlanPrices === 'function') window.saveAdminPlanPrices = saveAdminPlanPrices; } catch (e) {}
-        try { if (typeof saveEitaaConfig === 'function') window.saveEitaaConfig = saveEitaaConfig; } catch (e) {}
-        try { if (typeof scrollProfileModal === 'function') window.scrollProfileModal = scrollProfileModal; } catch (e) {}
-        try { if (typeof selectPlan === 'function') window.selectPlan = selectPlan; } catch (e) {}
-        try { if (typeof sendMessage === 'function') window.sendMessage = sendMessage; } catch (e) {}
-        try { if (typeof sendRecoverOtp === 'function') window.sendRecoverOtp = sendRecoverOtp; } catch (e) {}
-        try { if (typeof setAppTheme === 'function') window.setAppTheme = setAppTheme; } catch (e) {}
-        try { if (typeof setModeAndFocus === 'function') window.setModeAndFocus = setModeAndFocus; } catch (e) {}
-        try { if (typeof setPayMode === 'function') window.setPayMode = setPayMode; } catch (e) {}
-        try { if (typeof shareMessage === 'function') window.shareMessage = shareMessage; } catch (e) {}
-        try { if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess; } catch (e) {}
-        try { if (typeof submitFeedback === 'function') window.submitFeedback = submitFeedback; } catch (e) {}
-        try { if (typeof submitRecoverAccount === 'function') window.submitRecoverAccount = submitRecoverAccount; } catch (e) {}
-        try { if (typeof switchLibraryFullTab === 'function') window.switchLibraryFullTab = switchLibraryFullTab; } catch (e) {}
-        try { if (typeof switchTab === 'function') window.switchTab = switchTab; } catch (e) {}
-        try { if (typeof toggleChatMenu === 'function') window.toggleChatMenu = toggleChatMenu; } catch (e) {}
-        try { if (typeof toggleMode === 'function') window.toggleMode = toggleMode; } catch (e) {}
-        try { if (typeof toggleMsgMenu === 'function') window.toggleMsgMenu = toggleMsgMenu; } catch (e) {}
-        try { if (typeof toggleRecoverBox === 'function') window.toggleRecoverBox = toggleRecoverBox; } catch (e) {}
-        try { if (typeof toggleSidebar === 'function') window.toggleSidebar = toggleSidebar; } catch (e) {}
-        try { if (typeof toggleTheme === 'function') window.toggleTheme = toggleTheme; } catch (e) {}
-        try { if (typeof toggleVoiceInput === 'function') window.toggleVoiceInput = toggleVoiceInput; } catch (e) {}
-        try { if (typeof unbanUser === 'function') window.unbanUser = unbanUser; } catch (e) {}
-        try { if (typeof userReplyTicket === 'function') window.userReplyTicket = userReplyTicket; } catch (e) {}
-        try { if (typeof v2AddGrade === 'function') window.v2AddGrade = v2AddGrade; } catch (e) {}
-        try { if (typeof v2AdminSummary === 'function') window.v2AdminSummary = v2AdminSummary; } catch (e) {}
-        try { if (typeof v2Bourse === 'function') window.v2Bourse = v2Bourse; } catch (e) {}
-        try { if (typeof v2BourseTrade === 'function') window.v2BourseTrade = v2BourseTrade; } catch (e) {}
-        try { if (typeof v2Buy === 'function') window.v2Buy = v2Buy; } catch (e) {}
-        try { if (typeof v2Contests === 'function') window.v2Contests = v2Contests; } catch (e) {}
-        try { if (typeof v2CreateClass === 'function') window.v2CreateClass = v2CreateClass; } catch (e) {}
-        try { if (typeof v2JoinClass === 'function') window.v2JoinClass = v2JoinClass; } catch (e) {}
-        try { if (typeof v2KnowIngest === 'function') window.v2KnowIngest = v2KnowIngest; } catch (e) {}
-        try { if (typeof v2KnowSearch === 'function') window.v2KnowSearch = v2KnowSearch; } catch (e) {}
-        try { if (typeof v2Ktba === 'function') window.v2Ktba = v2Ktba; } catch (e) {}
-        try { if (typeof v2ListClasses === 'function') window.v2ListClasses = v2ListClasses; } catch (e) {}
-        try { if (typeof v2LoadModels === 'function') window.v2LoadModels = v2LoadModels; } catch (e) {}
-        try { if (typeof v2LoadNews === 'function') window.v2LoadNews = v2LoadNews; } catch (e) {}
-        try { if (typeof v2RoomChat === 'function') window.v2RoomChat = v2RoomChat; } catch (e) {}
-        try { if (typeof v2RoomJoin === 'function') window.v2RoomJoin = v2RoomJoin; } catch (e) {}
-        try { if (typeof v2RoomSaveBoard === 'function') window.v2RoomSaveBoard = v2RoomSaveBoard; } catch (e) {}
-        try { if (typeof v2Shop === 'function') window.v2Shop = v2Shop; } catch (e) {}
-        try { if (typeof v2TeacherChat === 'function') window.v2TeacherChat = v2TeacherChat; } catch (e) {}
-        try { if (typeof v2Videos === 'function') window.v2Videos = v2Videos; } catch (e) {}
-        try { if (typeof v2WebSearch === 'function') window.v2WebSearch = v2WebSearch; } catch (e) {}
-        try { if (typeof viewUserChats === 'function') window.viewUserChats = viewUserChats; } catch (e) {}
-        console.log('Kavosh buttons ready', Object.keys(window).filter(k=>typeof window[k]==='function'&&k.indexOf('open')===0).slice(0,8));
-
             applyLanguage(currentLang);
             initTheme();
             // بازیابی نشست فقط اگر کاربر اجازه ذخیره داده باشد (یا نشست ایتا)
@@ -1630,7 +1515,6 @@
                     if (currentUser && currentUser.username) persistSession(currentUser, true);
                 } catch (e) {}
             }, 3000);
-        });
 
         function getEitaaWebApp() {
             try {
@@ -6548,167 +6432,68 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
     });
 
-        // —— دکمه‌ها: اتصال سراسری (حتماً روی window) ——
-        // expose all handlers for onclick (DOMContentLoaded scope fix)
-        try { if (typeof adminReplyTicket === 'function') window.adminReplyTicket = adminReplyTicket; } catch (e) {}
-        try { if (typeof applyDiscountCode === 'function') window.applyDiscountCode = applyDiscountCode; } catch (e) {}
-        try { if (typeof approveReceipt === 'function') window.approveReceipt = approveReceipt; } catch (e) {}
-        try { if (typeof banUser === 'function') window.banUser = banUser; } catch (e) {}
-        try { if (typeof changeDuration === 'function') window.changeDuration = changeDuration; } catch (e) {}
-        try { if (typeof clearChat === 'function') window.clearChat = clearChat; } catch (e) {}
-        try { if (typeof closeAdminChatsModal === 'function') window.closeAdminChatsModal = closeAdminChatsModal; } catch (e) {}
-        try { if (typeof closeAdminModal === 'function') window.closeAdminModal = closeAdminModal; } catch (e) {}
-        try { if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal; } catch (e) {}
-        try { if (typeof closeConfirmModal === 'function') window.closeConfirmModal = closeConfirmModal; } catch (e) {}
-        try { if (typeof closeFeedbackModal === 'function') window.closeFeedbackModal = closeFeedbackModal; } catch (e) {}
-        try { if (typeof closeInputModal === 'function') window.closeInputModal = closeInputModal; } catch (e) {}
-        try { if (typeof closeLibraryView === 'function') window.closeLibraryView = closeLibraryView; } catch (e) {}
-        try { if (typeof closeMyTicket === 'function') window.closeMyTicket = closeMyTicket; } catch (e) {}
-        try { if (typeof closePlansModal === 'function') window.closePlansModal = closePlansModal; } catch (e) {}
-        try { if (typeof closeProfileModal === 'function') window.closeProfileModal = closeProfileModal; } catch (e) {}
-        try { if (typeof closeSidebarMobile === 'function') window.closeSidebarMobile = closeSidebarMobile; } catch (e) {}
-        try { if (typeof closeTicketModal === 'function') window.closeTicketModal = closeTicketModal; } catch (e) {}
-        try { if (typeof closeV2Tools === 'function') window.closeV2Tools = closeV2Tools; } catch (e) {}
-        try { if (typeof closeWelcomeModal === 'function') window.closeWelcomeModal = closeWelcomeModal; } catch (e) {}
-        try { if (typeof confirmClearAllChats === 'function') window.confirmClearAllChats = confirmClearAllChats; } catch (e) {}
-        try { if (typeof confirmDeleteMyAccount === 'function') window.confirmDeleteMyAccount = confirmDeleteMyAccount; } catch (e) {}
-        try { if (typeof confirmDeleteSingleChat === 'function') window.confirmDeleteSingleChat = confirmDeleteSingleChat; } catch (e) {}
-        try { if (typeof confirmLogout === 'function') window.confirmLogout = confirmLogout; } catch (e) {}
-        try { if (typeof copyAccountUid === 'function') window.copyAccountUid = copyAccountUid; } catch (e) {}
-        try { if (typeof copyCodeBlock === 'function') window.copyCodeBlock = copyCodeBlock; } catch (e) {}
-        try { if (typeof copyPayCardNumber === 'function') window.copyPayCardNumber = copyPayCardNumber; } catch (e) {}
-        try { if (typeof copyProfileUid === 'function') window.copyProfileUid = copyProfileUid; } catch (e) {}
-        try { if (typeof createDiscountCode === 'function') window.createDiscountCode = createDiscountCode; } catch (e) {}
-        try { if (typeof createFolderPrompt === 'function') window.createFolderPrompt = createFolderPrompt; } catch (e) {}
-        try { if (typeof deleteDiscountCode === 'function') window.deleteDiscountCode = deleteDiscountCode; } catch (e) {}
-        try { if (typeof downloadCodeBlock === 'function') window.downloadCodeBlock = downloadCodeBlock; } catch (e) {}
-        try { if (typeof downloadGeneratedImage === 'function') window.downloadGeneratedImage = downloadGeneratedImage; } catch (e) {}
-        try { if (typeof executeConfirmAction === 'function') window.executeConfirmAction = executeConfirmAction; } catch (e) {}
-        try { if (typeof fillAndSend === 'function') window.fillAndSend = fillAndSend; } catch (e) {}
-        try { if (typeof fillDiscountCode === 'function') window.fillDiscountCode = fillDiscountCode; } catch (e) {}
-        try { if (typeof filterLibraryByFolder === 'function') window.filterLibraryByFolder = filterLibraryByFolder; } catch (e) {}
-        try { if (typeof finishUidModal === 'function') window.finishUidModal = finishUidModal; } catch (e) {}
-        try { if (typeof generateImage === 'function') window.generateImage = generateImage; } catch (e) {}
-        try { if (typeof goBack === 'function') window.goBack = goBack; } catch (e) {}
-        try { if (typeof handleLogin === 'function') window.handleLogin = handleLogin; } catch (e) {}
-        try { if (typeof handleRegister === 'function') window.handleRegister = handleRegister; } catch (e) {}
-        try { if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction; } catch (e) {}
-        try { if (typeof loadChat === 'function') window.loadChat = loadChat; } catch (e) {}
-        try { if (typeof loadChatFromLibrary === 'function') window.loadChatFromLibrary = loadChatFromLibrary; } catch (e) {}
-        try { if (typeof messageToPdf === 'function') window.messageToPdf = messageToPdf; } catch (e) {}
-        try { if (typeof moveChatToFolder === 'function') window.moveChatToFolder = moveChatToFolder; } catch (e) {}
-        try { if (typeof newChat === 'function') window.newChat = newChat; } catch (e) {}
-        try { if (typeof notifyUsersAboutDiscount === 'function') window.notifyUsersAboutDiscount = notifyUsersAboutDiscount; } catch (e) {}
-        try { if (typeof openAdminModal === 'function') window.openAdminModal = openAdminModal; } catch (e) {}
-        try { if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal; } catch (e) {}
-        try { if (typeof openLibrary === 'function') window.openLibrary = openLibrary; } catch (e) {}
-        try { if (typeof openPlansModal === 'function') window.openPlansModal = openPlansModal; } catch (e) {}
-        try { if (typeof openProfileModal === 'function') window.openProfileModal = openProfileModal; } catch (e) {}
-        try { if (typeof openReceiptLightbox === 'function') window.openReceiptLightbox = openReceiptLightbox; } catch (e) {}
-        try { if (typeof openTicketModal === 'function') window.openTicketModal = openTicketModal; } catch (e) {}
-        try { if (typeof openV2Tools === 'function') window.openV2Tools = openV2Tools; } catch (e) {}
-        try { if (typeof promptMoveToFolder === 'function') window.promptMoveToFolder = promptMoveToFolder; } catch (e) {}
-        try { if (typeof rateMessage === 'function') window.rateMessage = rateMessage; } catch (e) {}
-        try { if (typeof regenerateAccountUid === 'function') window.regenerateAccountUid = regenerateAccountUid; } catch (e) {}
-        try { if (typeof rejectReceipt === 'function') window.rejectReceipt = rejectReceipt; } catch (e) {}
-        try { if (typeof removeAttachedFile === 'function') window.removeAttachedFile = removeAttachedFile; } catch (e) {}
-        try { if (typeof renameChatPrompt === 'function') window.renameChatPrompt = renameChatPrompt; } catch (e) {}
-        try { if (typeof reportMessage === 'function') window.reportMessage = reportMessage; } catch (e) {}
-        try { if (typeof requestEitaaContact === 'function') window.requestEitaaContact = requestEitaaContact; } catch (e) {}
-        try { if (typeof saveAdminPlanPrices === 'function') window.saveAdminPlanPrices = saveAdminPlanPrices; } catch (e) {}
-        try { if (typeof saveEitaaConfig === 'function') window.saveEitaaConfig = saveEitaaConfig; } catch (e) {}
-        try { if (typeof scrollProfileModal === 'function') window.scrollProfileModal = scrollProfileModal; } catch (e) {}
-        try { if (typeof selectPlan === 'function') window.selectPlan = selectPlan; } catch (e) {}
-        try { if (typeof sendMessage === 'function') window.sendMessage = sendMessage; } catch (e) {}
-        try { if (typeof sendRecoverOtp === 'function') window.sendRecoverOtp = sendRecoverOtp; } catch (e) {}
-        try { if (typeof setAppTheme === 'function') window.setAppTheme = setAppTheme; } catch (e) {}
-        try { if (typeof setModeAndFocus === 'function') window.setModeAndFocus = setModeAndFocus; } catch (e) {}
-        try { if (typeof setPayMode === 'function') window.setPayMode = setPayMode; } catch (e) {}
-        try { if (typeof shareMessage === 'function') window.shareMessage = shareMessage; } catch (e) {}
-        try { if (typeof stopCurrentProcess === 'function') window.stopCurrentProcess = stopCurrentProcess; } catch (e) {}
-        try { if (typeof submitFeedback === 'function') window.submitFeedback = submitFeedback; } catch (e) {}
-        try { if (typeof submitRecoverAccount === 'function') window.submitRecoverAccount = submitRecoverAccount; } catch (e) {}
-        try { if (typeof switchLibraryFullTab === 'function') window.switchLibraryFullTab = switchLibraryFullTab; } catch (e) {}
-        try { if (typeof switchTab === 'function') window.switchTab = switchTab; } catch (e) {}
-        try { if (typeof toggleChatMenu === 'function') window.toggleChatMenu = toggleChatMenu; } catch (e) {}
-        try { if (typeof toggleMode === 'function') window.toggleMode = toggleMode; } catch (e) {}
-        try { if (typeof toggleMsgMenu === 'function') window.toggleMsgMenu = toggleMsgMenu; } catch (e) {}
-        try { if (typeof toggleRecoverBox === 'function') window.toggleRecoverBox = toggleRecoverBox; } catch (e) {}
-        try { if (typeof toggleSidebar === 'function') window.toggleSidebar = toggleSidebar; } catch (e) {}
-        try { if (typeof toggleTheme === 'function') window.toggleTheme = toggleTheme; } catch (e) {}
-        try { if (typeof toggleVoiceInput === 'function') window.toggleVoiceInput = toggleVoiceInput; } catch (e) {}
-        try { if (typeof unbanUser === 'function') window.unbanUser = unbanUser; } catch (e) {}
-        try { if (typeof userReplyTicket === 'function') window.userReplyTicket = userReplyTicket; } catch (e) {}
-        try { if (typeof v2AddGrade === 'function') window.v2AddGrade = v2AddGrade; } catch (e) {}
-        try { if (typeof v2AdminSummary === 'function') window.v2AdminSummary = v2AdminSummary; } catch (e) {}
-        try { if (typeof v2Bourse === 'function') window.v2Bourse = v2Bourse; } catch (e) {}
-        try { if (typeof v2BourseTrade === 'function') window.v2BourseTrade = v2BourseTrade; } catch (e) {}
-        try { if (typeof v2Buy === 'function') window.v2Buy = v2Buy; } catch (e) {}
-        try { if (typeof v2Contests === 'function') window.v2Contests = v2Contests; } catch (e) {}
-        try { if (typeof v2CreateClass === 'function') window.v2CreateClass = v2CreateClass; } catch (e) {}
-        try { if (typeof v2JoinClass === 'function') window.v2JoinClass = v2JoinClass; } catch (e) {}
-        try { if (typeof v2KnowIngest === 'function') window.v2KnowIngest = v2KnowIngest; } catch (e) {}
-        try { if (typeof v2KnowSearch === 'function') window.v2KnowSearch = v2KnowSearch; } catch (e) {}
-        try { if (typeof v2Ktba === 'function') window.v2Ktba = v2Ktba; } catch (e) {}
-        try { if (typeof v2ListClasses === 'function') window.v2ListClasses = v2ListClasses; } catch (e) {}
-        try { if (typeof v2LoadModels === 'function') window.v2LoadModels = v2LoadModels; } catch (e) {}
-        try { if (typeof v2LoadNews === 'function') window.v2LoadNews = v2LoadNews; } catch (e) {}
-        try { if (typeof v2RoomChat === 'function') window.v2RoomChat = v2RoomChat; } catch (e) {}
-        try { if (typeof v2RoomJoin === 'function') window.v2RoomJoin = v2RoomJoin; } catch (e) {}
-        try { if (typeof v2RoomSaveBoard === 'function') window.v2RoomSaveBoard = v2RoomSaveBoard; } catch (e) {}
-        try { if (typeof v2Shop === 'function') window.v2Shop = v2Shop; } catch (e) {}
-        try { if (typeof v2TeacherChat === 'function') window.v2TeacherChat = v2TeacherChat; } catch (e) {}
-        try { if (typeof v2Videos === 'function') window.v2Videos = v2Videos; } catch (e) {}
-        try { if (typeof v2WebSearch === 'function') window.v2WebSearch = v2WebSearch; } catch (e) {}
-        try { if (typeof viewUserChats === 'function') window.viewUserChats = viewUserChats; } catch (e) {}
-        console.log('Kavosh buttons ready', Object.keys(window).filter(k=>typeof window[k]==='function'&&k.indexOf('open')===0).slice(0,8));
-
-    
-        }
+            // FINAL BIND — always runs
+            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
+            __bindNames.forEach(function(n){
+                try {
+                    var fn = eval(n);
+                    if (typeof fn === 'function') window[n] = fn;
+                } catch (e) {}
+            });
+            try {
+                if (typeof switchTab === 'function') window.switchTab = switchTab;
+                if (typeof handleLogin === 'function') window.handleLogin = handleLogin;
+                if (typeof handleRegister === 'function') window.handleRegister = handleRegister;
+                if (typeof handleSendAction === 'function') window.handleSendAction = handleSendAction;
+                if (typeof openAuthModal === 'function') window.openAuthModal = openAuthModal;
+                if (typeof closeAuthModal === 'function') window.closeAuthModal = closeAuthModal;
+                if (typeof toggleSidebar === 'function') window.toggleSidebar = toggleSidebar;
+                if (typeof toggleVoiceInput === 'function') window.toggleVoiceInput = toggleVoiceInput;
+                if (typeof openProfileModal === 'function') window.openProfileModal = openProfileModal;
+            } catch (e) {}
+            console.log('Kavosh FINAL bind', typeof window.handleSendAction, typeof window.openAuthModal, typeof window.switchTab, typeof window.toggleSidebar);
+            }
+        });
     </script>
 
 <script>
-/* bind-touch-v1 */
+/* bind-touch-v2 critical buttons */
 (function () {
-  function goSend(e) {
-    try { if (e) { e.preventDefault(); e.stopPropagation(); } } catch (err) {}
+  function call(name, ev) {
+    try { if (ev) { ev.preventDefault(); ev.stopPropagation(); } } catch (e) {}
     try {
-      if (typeof window.handleSendAction === 'function') window.handleSendAction();
-      else if (typeof handleSendAction === 'function') handleSendAction();
-    } catch (err) { console.error(err); }
+      var fn = window[name];
+      if (typeof fn === 'function') { fn(ev); return true; }
+    } catch (e) { console.error(name, e); }
     return false;
   }
-  function goAuth(e) {
-    try { if (e) { e.preventDefault(); e.stopPropagation(); } } catch (err) {}
-    try {
-      if (typeof window.openAuthModal === 'function') window.openAuthModal();
-      else {
-        var m = document.getElementById('auth-modal');
-        if (m) m.style.display = 'flex';
-      }
-    } catch (err) { console.error(err); }
-    return false;
+  function bindClick(el, name) {
+    if (!el) return;
+    el.onclick = function (e) { return call(name, e); };
+    el.addEventListener('click', function (e) { call(name, e); }, true);
+    el.addEventListener('touchend', function (e) { call(name, e); }, { passive: false, capture: true });
   }
   function wire() {
-    var send = document.getElementById('send-btn');
-    var auth = document.getElementById('auth-btn');
-    if (send) { send.onclick = goSend; send.ontouchend = goSend; }
-    if (auth) { auth.onclick = goAuth; auth.ontouchend = goAuth; }
-    var form = document.getElementById('login-form');
-    if (form) {
-      form.onsubmit = function (e) {
-        if (e) e.preventDefault();
-        if (typeof window.handleLogin === 'function') window.handleLogin(e || {preventDefault:function(){}});
-        return false;
-      };
-    }
-    console.log('bind-touch-v1', typeof window.handleSendAction, typeof window.openAuthModal, typeof window.handleLogin);
+    bindClick(document.getElementById('send-btn'), 'handleSendAction');
+    bindClick(document.getElementById('auth-btn'), 'openAuthModal');
+    bindClick(document.getElementById('mic-btn'), 'toggleVoiceInput');
+    // sidebar toggles / settings by icon buttons
+    document.querySelectorAll('[onclick*="toggleSidebar"]').forEach(function (el) { bindClick(el, 'toggleSidebar'); });
+    document.querySelectorAll('[onclick*="openProfileModal"]').forEach(function (el) { bindClick(el, 'openProfileModal'); });
+    document.querySelectorAll('[onclick*="closeAuthModal"]').forEach(function (el) { bindClick(el, 'closeAuthModal'); });
+    document.querySelectorAll('[onclick*="switchTab"]').forEach(function (el) {
+      el.addEventListener('click', function (e) {
+        try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
+        var m = (el.getAttribute('onclick') || '').match(/switchTab\(['"]([\w]+)['"]\)/);
+        if (m && typeof window.switchTab === 'function') window.switchTab(m[1]);
+      }, true);
+    });
+    document.querySelectorAll('[onclick*="handleLogin"]').forEach(function (el) { bindClick(el, 'handleLogin'); });
+    document.querySelectorAll('[onclick*="handleRegister"]').forEach(function (el) { bindClick(el, 'handleRegister'); });
+    console.log('bind-touch-v2 ready', typeof window.handleSendAction, typeof window.openAuthModal);
   }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire);
-  else wire();
-  window.addEventListener('load', wire);
-  setTimeout(wire, 300);
-  setTimeout(wire, 1500);
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(wire, 0); setTimeout(wire, 500); setTimeout(wire, 1500); });
+  else { setTimeout(wire, 0); setTimeout(wire, 500); setTimeout(wire, 1500); }
 })();
 </script>
 
