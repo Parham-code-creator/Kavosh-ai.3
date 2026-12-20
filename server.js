@@ -47,7 +47,7 @@ app.use((req, res, next) => {
       ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && res.statusCode < 400;
     if (!shouldPersist) return originalJson(body);
     responseStarted = true;
-    persistQueue = persistQueue.then(() => persistAppState());
+    persistQueue = persistQueue.catch(() => {}).then(() => persistAppState());
     persistQueue.then(() => {
       if (!res.headersSent) originalJson(body);
     }).catch(err => {
