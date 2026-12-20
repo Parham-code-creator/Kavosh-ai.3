@@ -31,13 +31,14 @@
 - Image-generation jobs are owner-bound and their ownership mapping is included in PostgreSQL snapshots.
 - Optional long-term chat memory is opt-in, shared across new chats, stored in PostgreSQL snapshots, and can be cleared from the chat UI.
 - Chat composer model selection routes Gemini and Groq requests to their respective providers.
-- Video URLs are restricted to HTTP/HTTPS, and incomplete uploads are excluded from the public feed.
+- Video URLs are restricted to HTTP/HTTPS; bounded MP4/WebM/OGG uploads are stored in PostgreSQL with MIME signature checks, public playback, and owner-checked deletion.
+- Social profiles, follower/following relationships, and private direct messages are session-bound and persisted in the PostgreSQL application snapshot.
 - Actual provider connectivity probes for Gemini, Groq, AI Horde, and Hugging Face.
 - CI checks for server syntax, inline frontend JavaScript syntax, and production dependency audit.
 
 ## Remaining before production
 - Replace the single JSONB application snapshot with normalized PostgreSQL tables and transactional operations for accounts, subscriptions, purchases, payments, messages, and media metadata.
-- Move uploaded media to durable object storage; validate MIME type, file size, ownership, and download permissions.
+- Move larger media and image/audio/file uploads to object storage; the current direct video upload path is limited to 10 MB per file and stores bytes in PostgreSQL.
 - Move OTP/rate-limit state to a shared persistent store if multiple instances are used; add general API rate limits and session revocation/rotation.
 - Add end-to-end tests for registration, login, Eitaa auth, role boundaries, subscription payment callbacks, file handling, and PostgreSQL restart recovery.
 - Verify provider behavior using the actual Render environment and real test credentials; CI syntax checks do not prove external API credentials work.
