@@ -721,7 +721,7 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
       if (age > 7 * 24 * 60 * 60 * 1000) pendingPayments.delete(oldResNum);
     }
     while (pendingPayments.size > 5000) pendingPayments.delete(pendingPayments.keys().next().value);
-    const resNum = 'KAV' + now + crypto.randomBytes(8).toString('hex').toUpperCase();
+    const resNum = 'KAV' + now + crypto.randomBytes(5).toString('hex').toUpperCase();
     const redirectUrl = getPublicBaseUrl(req) + '/api/payment/sep/callback';
     const phone = String(cellNumber || '').replace(/\D/g, '').replace(/^0/, '').slice(0, 15);
     const tokenBody = {
