@@ -82,7 +82,7 @@ function allowOtpAttempt(store, key, limit, windowMs) {
   return true;
 }
 
-const imageJobs = new Map(); // jobId -> { status, url, error, hordeId, createdAt }
+const imageJobs = new Map(); // jobId -> { hordeId, owner, createdAt }
 
 function generateOtp() {
   return String(require('crypto').randomInt(100000, 1000000));
@@ -887,10 +887,17 @@ app.post('/api/image', requireAuth, async (req, res) => {
               errors.push('horde-check: ' + (e.message || e));
             }
           }
-          // jobId = خود id هورد — بدون حافظه سرور (Render اینستنس عوض می‌کند)
+          // Keep the Horde job bound to its authenticated owner and persist the mapping.
+          const jobId = 'horde_' + submitData.id;
+          const owner = String(req.auth.username || req.auth.sub);
+          for (const [oldId, oldJob] of imageJobs.entries()) {
+            if (!oldJob || Date.now() - Number(oldJob.createdAt || 0) > 24 * 60 * 60 * 1000) imageJobs.delete(oldId);
+          }
+          imageJobs.set(jobId, { hordeId: String(submitData.id), owner, createdAt: Date.now() });
+          while (imageJobs.size > 1000) imageJobs.delete(imageJobs.keys().next().value);
           return res.json({
             status: 'pending',
-            jobId: 'horde_' + submitData.id,
+            jobId,
             provider: 'ai-horde',
             message: 'در صف AI Horde — لطفاً ۱ تا ۳ دقیقه صبر کنید'
           });
@@ -1002,15 +1009,10 @@ app.get('/api/image/job/:id', requireAuth, async (req, res) => {
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
-    // فرمت جدید: horde_<id>
-    let hordeId = null;
-    if (id.startsWith('horde_')) {
-      hordeId = id.slice(6);
-    } else if (global.__imageJobs && global.__imageJobs.has(id)) {
-      // سازگاری با jobهای قدیمی در حافظه
-      const job = global.__imageJobs.get(id);
-      if (job && job.hordeId) hordeId = job.hordeId;
-    }
+    // Jobs are private: only the authenticated owner can poll their own job.
+    const job = imageJobs.get(id);
+    const requester = String(req.auth.username || req.auth.sub);
+    const hordeId = job && job.owner === requester ? job.hordeId : null;
 
     if (!hordeId) {
       return res.status(404).json({ status: 'error', error: 'job not found — دوباره ساخت تصویر را بزنید' });
@@ -1295,6 +1297,7 @@ app.post('/api/users-sync', (req, res) => {
         v2db.notifications = v2db.notifications.filter(x => !owned(x.user));
         v2db.messages = v2db.messages.filter(x => !owned(x.user));
         v2db.videos = v2db.videos.filter(x => !owned(x.owner));
+        for (const [jobId, job] of imageJobs.entries()) if (job && owned(job.owner)) imageJobs.delete(jobId);
         v2db.files = v2db.files.filter(x => !owned(x.owner));
         v2db.teacherChat = v2db.teacherChat.filter(x => !owned(x.user));
         if (v2db.bourseAccounts) delete v2db.bourseAccounts[username];
@@ -2579,6 +2582,7 @@ async function persistAppState() {
     activations: readActivations(),
     settings: readSettings(),
     pendingPayments: Array.from(pendingPayments.entries()),
+    imageJobs: Array.from(imageJobs.entries()),
     chats: (() => {
       const out = {};
       try {
@@ -2633,6 +2637,10 @@ async function initializePostgres() {
     if (Array.isArray(saved.pendingPayments)) {
       pendingPayments.clear();
       for (const entry of saved.pendingPayments) if (Array.isArray(entry) && entry.length === 2) pendingPayments.set(entry[0], entry[1]);
+    }
+    if (Array.isArray(saved.imageJobs)) {
+      imageJobs.clear();
+      for (const entry of saved.imageJobs) if (Array.isArray(entry) && entry.length === 2 && entry[1] && entry[1].owner && entry[1].hordeId) imageJobs.set(entry[0], entry[1]);
     }
     if (saved.chats && typeof saved.chats === 'object') {
       if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
