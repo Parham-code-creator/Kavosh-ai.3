@@ -669,7 +669,14 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
     // قیمت و هویت خریدار فقط از سرور تعیین می‌شوند؛ مبلغ ارسالی مرورگر قابل اعتماد نیست.
 
     const amountRial = amount * 10;
-    const resNum = 'KAV' + Date.now() + Math.floor(Math.random() * 900 + 100);
+    const now = Date.now();
+    for (const [oldResNum, oldPayment] of pendingPayments.entries()) {
+      const age = now - Number(oldPayment && oldPayment.createdAt || 0);
+      if (oldPayment && oldPayment.status === 'pending' && age > 30 * 60 * 1000) oldPayment.status = 'expired';
+      if (age > 7 * 24 * 60 * 60 * 1000) pendingPayments.delete(oldResNum);
+    }
+    while (pendingPayments.size > 5000) pendingPayments.delete(pendingPayments.keys().next().value);
+    const resNum = 'KAV' + now + crypto.randomBytes(8).toString('hex').toUpperCase();
     const redirectUrl = getPublicBaseUrl(req) + '/api/payment/sep/callback';
 
     const tokenBody = {
@@ -743,48 +750,63 @@ app.all('/api/payment/sep/callback', async (req, res) => {
     const body = { ...(req.query || {}), ...(req.body || {}) };
     const state = String(body.State || body.state || '').toLowerCase();
     const status = String(body.Status || body.status || '');
-    const refNum = body.RefNum || body.refNum || '';
-    const resNum = body.ResNum || body.resNum || '';
+    const refNum = String(body.RefNum || body.refNum || '').slice(0, 100);
+    const resNum = String(body.ResNum || body.resNum || '').slice(0, 100);
     const meta = pendingPayments.get(resNum) || null;
+    const site = (process.env.PUBLIC_BASE_URL || 'https://kavosh-ai-3.ir').replace(/\/$/, '');
+
     if (meta && meta.status === 'paid') {
-      const site = (process.env.PUBLIC_BASE_URL || 'https://kavosh-ai-3.ir').replace(/\/$/, '');
       const q = new URLSearchParams({ pay: 'ok', plan: meta.planName, months: String(meta.months), user: meta.username, resNum });
       return res.redirect(302, site + '/?payment=success&' + q.toString());
+    }
+    if (!meta) return res.redirect(302, site + '/?payment=failed&resNum=' + encodeURIComponent(resNum || ''));
+    if (meta.status === 'pending' && Date.now() - Number(meta.createdAt || 0) > 30 * 60 * 1000) {
+      meta.status = 'expired';
+      pendingPayments.set(resNum, meta);
+      if (dbReady) await persistAppState();
+      return res.redirect(302, site + '/?payment=failed&resNum=' + encodeURIComponent(resNum));
+    }
+    if (meta.status === 'expired' || meta.status === 'failed') {
+      return res.redirect(302, site + '/?payment=failed&resNum=' + encodeURIComponent(resNum));
     }
 
     const okState = state === 'ok' || status === '0' || status === '00' || String(body.State) === 'OK';
     let verified = false;
-    let verifyData = null;
+    let verificationError = false;
+    let paidAmount = 0;
 
-    if (okState && refNum && meta && meta.status === 'pending') {
+    if (okState && refNum && meta.status === 'pending') {
       try {
-        verifyData = await sepVerify(refNum);
+        const verifyData = await sepVerify(refNum);
         const rc = verifyData.ResultCode != null ? Number(verifyData.ResultCode) : null;
         const providerSuccess = rc === 0 || verifyData.Success === true || verifyData.success === true;
         const detail = verifyData.TransactionDetail || {};
-        const paidAmount = Number(detail.OrginalAmount || detail.OriginalAmount || detail.Amount || verifyData.Amount || 0);
+        paidAmount = Number(detail.OrginalAmount || detail.OriginalAmount || detail.Amount || verifyData.Amount || 0);
         // A successful status is not enough: the verified amount must match the server-side order.
         verified = providerSuccess && paidAmount > 0 && paidAmount === Number(meta.amountRial);
       } catch (e) {
+        verificationError = true;
         console.error('SEP verify error', e);
       }
     }
 
-    if (meta) {
-      meta.status = verified ? 'paid' : 'failed';
-      meta.refNum = refNum;
-      meta.verifyData = verifyData;
-      pendingPayments.set(resNum, meta);
-    }
+    meta.status = verified ? 'paid' : (verificationError ? 'pending' : 'failed');
+    meta.refNum = refNum;
+    meta.verifiedAmountRial = verified ? paidAmount : null;
+    meta.verifiedAt = verified ? Date.now() : null;
+    meta.lastVerifyError = verificationError ? 'provider_unavailable' : null;
+    pendingPayments.set(resNum, meta);
 
-    if (verified && meta) {
-      const expires = Date.now() + Number(meta.months || 1) * 30 * 24 * 60 * 60 * 1000;
+    if (verified) {
+      const activations = readActivations();
+      const existing = activations[meta.username] || activations[String(meta.username).toLowerCase()] || {};
+      const startAt = Math.max(Date.now(), Number(existing.planExpires || 0));
+      const expires = startAt + Number(meta.months || 1) * 30 * 24 * 60 * 60 * 1000;
       const activation = {
         username: meta.username, tier: meta.planName, plan: meta.planName,
         planExpires: expires, months: Number(meta.months || 1),
         receiptId: resNum, activatedAt: Date.now(), paymentRef: refNum
       };
-      const activations = readActivations();
       activations[meta.username] = activation;
       activations[String(meta.username).toLowerCase()] = activation;
       writeActivations(activations);
@@ -796,22 +818,18 @@ app.all('/api/payment/sep/callback', async (req, res) => {
         users[userIndex].planExpires = expires;
         writeUsersFile(users);
       }
-      if (dbReady) await persistAppState();
     }
+    if (dbReady) await persistAppState();
 
-    // صفحه نتیجه ساده + هدایت به سایت
-    const site = (process.env.PUBLIC_BASE_URL || 'https://kavosh-ai-3.ir').replace(/\/$/, '');
-    if (verified && meta) {
+    if (verified) {
       const q = new URLSearchParams({
-        pay: 'ok',
-        plan: meta.planName,
-        months: String(meta.months),
-        user: meta.username,
-        resNum
+        pay: 'ok', plan: meta.planName, months: String(meta.months),
+        user: meta.username, resNum
       });
       return res.redirect(302, site + '/?payment=success&' + q.toString());
     }
-    return res.redirect(302, site + '/?payment=failed&resNum=' + encodeURIComponent(resNum || ''));
+    if (verificationError) return res.redirect(302, site + '/?payment=pending&resNum=' + encodeURIComponent(resNum));
+    return res.redirect(302, site + '/?payment=failed&resNum=' + encodeURIComponent(resNum));
   } catch (e) {
     console.error('SEP callback', e);
     res.status(500).send('callback error');
