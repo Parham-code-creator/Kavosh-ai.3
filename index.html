@@ -4017,6 +4017,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 ['payment','pay','plan','months','user','resNum'].forEach(key => clean.delete(key));
                 const cleanUrl = window.location.pathname + (clean.toString() ? '?' + clean.toString() : '') + (window.location.hash || '');
                 window.history.replaceState({}, document.title, cleanUrl);
+                if (!currentUser) {
+                    try {
+                        const authResponse = await fetch('/api/auth/session', { credentials: 'same-origin' });
+                        const authData = await authResponse.json().catch(() => ({}));
+                        if (authResponse.ok && authData.user) {
+                            currentUser = normalizeSessionUser(authData.user);
+                            persistSession(currentUser, true);
+                            updateUIForUser(currentUser.username, !!currentUser.isAdmin, false);
+                        }
+                    } catch (_) {}
+                }
 
                 if (payment === 'failed') {
                     showToast('پرداخت تأیید نشد. اگر مبلغ کسر شده، وضعیت تراکنش را پیگیری کنید.', 'error');
