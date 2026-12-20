@@ -672,7 +672,7 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
         return res.status(400).json({ ok: false, error: 'کد تخفیف معتبر یا فعال نیست' });
       }
       const allowed = Array.isArray(discount.allowedPlans) ? discount.allowedPlans : [];
-      if (allowed.length && !allowed.some(name => String(name).toLowerCase() === safePlanName.toLowerCase())) {
+      if (allowed.length && !allowed.some(name => String(name).toUpperCase() === 'ALL' || safePlanName.toLowerCase().includes(String(name).toLowerCase()))) {
         return res.status(400).json({ ok: false, error: 'این کد برای پلن انتخاب‌شده معتبر نیست' });
       }
       if (discount.type === 'amount') {
