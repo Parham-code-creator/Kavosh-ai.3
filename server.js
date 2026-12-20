@@ -1487,8 +1487,7 @@ app.get('/api/receipts-sync', requireAdmin, (req, res) => {
 app.post('/api/receipts-sync', requireAuth, (req, res) => {
   try {
     const body = req.body || {};
-    const adminIds = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
-    const isAdmin = !!(req.auth.eitaaId && adminIds.includes(String(req.auth.eitaaId)));
+    const isAdmin = isAdminSession(req.auth);
     // Bulk synchronization is reserved for verified administrators.
     if (Array.isArray(body.receipts)) {
       if (!isAdmin) return res.status(403).json({ ok: false, error: 'دسترسی مدیر لازم است' });
@@ -1561,7 +1560,7 @@ app.post('/api/users-sync', async (req, res) => {
         return res.status(401).json({ ok: false, error: 'برای حذف حساب باید وارد همان حساب شوید' });
       }
       if (idx < 0) return res.json({ ok: true, deleted: true });
-      if (users[idx].eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(users[idx].eitaaId))) {
+      if (isAdminSession({ username: users[idx].username, eitaaId: users[idx].eitaaId })) {
         return res.status(403).json({ ok: false, error: 'حساب مدیر قابل حذف نیست' });
       }
       users.splice(idx, 1);
@@ -1795,7 +1794,7 @@ app.get('/api/quota', requireAuth, (req, res) => {
 app.get('/api/user-plan', requireSelfOrAdmin, (req, res) => {
   try {
     const requested = String(req.query.username || '').trim();
-    const username = req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)) && requested ? requested : String(req.auth.username || req.auth.sub);
+    const username = isAdminSession(req.auth) && requested ? requested : String(req.auth.username || req.auth.sub);
     if (!username) return res.status(400).json({ error: 'username required' });
     const acts = readActivations();
     let act = acts[username] || acts[username.toLowerCase()] || null;
@@ -1827,7 +1826,7 @@ app.get('/api/user-plan', requireSelfOrAdmin, (req, res) => {
 app.get('/api/user-chats', requireSelfOrAdmin, (req, res) => {
   try {
     const requested = String(req.query.username || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
-    const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+    const isAdmin = isAdminSession(req.auth);
     const username = isAdmin && requested ? requested : String(req.auth.username || req.auth.sub).replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
     if (!username) return res.status(400).json({ error: 'username required' });
     const file = path.join(CHATS_DIR, username + '.json');
@@ -1842,7 +1841,7 @@ app.get('/api/user-chats', requireSelfOrAdmin, (req, res) => {
 app.post('/api/user-chats', requireSelfOrAdmin, (req, res) => {
   try {
     const requested = String((req.body && req.body.username) || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
-    const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+    const isAdmin = isAdminSession(req.auth);
     const username = isAdmin && requested ? requested : String(req.auth.username || req.auth.sub).replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
     const chats = (req.body && req.body.chats) || [];
     if (!username) return res.status(400).json({ error: 'username required' });
@@ -2145,7 +2144,7 @@ app.post('/api/password/reset', (req, res) => {
 
 
 app.get('/api/auth/session', requireAuth, (req, res) => {
-  const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+  const isAdmin = isAdminSession(req.auth);
   res.json({ ok: true, user: { username: req.auth.username, eitaaId: req.auth.eitaaId || null, isAdmin } });
 });
 
@@ -2166,8 +2165,7 @@ app.post('/api/eitaa-auth', (req, res) => {
       return res.status(401).json({ ok: false, verified: false, error: result.error || 'Eitaa authentication failed' });
     }
     const user = buildEitaaUserPayload(result.user, result.deviceId);
-    const adminIds = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
-    user.isAdmin = adminIds.includes(String(result.user.id));
+    user.isAdmin = isAdminSession({ username: user.username, eitaaId: String(result.user.id) });
     if (!sessionSecret()) {
       return res.status(503).json({ ok: false, verified: false, error: 'SESSION_SECRET is not configured on the server' });
     }
@@ -2454,8 +2452,7 @@ app.get('/api/plans', (req, res) => {
 });
 
 app.get('/api/purchases', requireSelfOrAdmin, (req, res) => {
-  const adminIds = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
-  const isAdmin = !!(req.auth.eitaaId && adminIds.includes(String(req.auth.eitaaId)));
+  const isAdmin = isAdminSession(req.auth);
   const user = isAdmin ? String(req.query.user || '') : String(req.auth.username || req.auth.sub);
   const list = user ? v2db.purchases.filter(p => p.user === user) : (isAdmin ? v2db.purchases : []);
   res.json({ ok: true, items: list });
@@ -2519,7 +2516,7 @@ app.post('/api/class-books', requireAuth, (req, res) => {
   const cls = v2db.classes.find(c => c.id === classId);
   if (!cls) return res.status(404).json({ ok: false, error: 'کلاس پیدا نشد' });
   const actor = String(req.auth.username || req.auth.sub);
-  const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+  const isAdmin = isAdminSession(req.auth);
   if (!isAdmin && String(cls.teacher) !== actor) return res.status(403).json({ ok: false, error: 'فقط سازنده کلاس یا مدیر می‌تواند کتاب اضافه کند' });
   const item = { id: uid('book'), classId, title, ts: Date.now() };
   v2db.classBooks.push(item);
@@ -2940,8 +2937,7 @@ app.delete('/api/videos/:id', requireAuth, async (req, res) => {
     const item = v2db.videos.find(v => v && v.id === id);
     if (!item) return res.status(404).json({ ok: false, error: 'ویدئو پیدا نشد' });
     const owner = String(req.auth.username || req.auth.sub);
-    const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
-    const isAdmin = !!(req.auth.eitaaId && allow.includes(String(req.auth.eitaaId)));
+    const isAdmin = isAdminSession(req.auth);
     if (String(item.owner || '') !== owner && !isAdmin) return res.status(403).json({ ok: false, error: 'حذف این ویدئو مجاز نیست' });
     if (item.mediaId && pgPool && dbReady) await pgPool.query('DELETE FROM kavosh_media WHERE id = $1', [item.mediaId]);
     v2db.videos = v2db.videos.filter(v => v && v.id !== id);
