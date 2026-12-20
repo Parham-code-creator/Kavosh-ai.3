@@ -32,4 +32,22 @@ jobs:
           });
           console.log(`Validated ${scripts.length} inline scripts.`);
           NODE
+      - name: Smoke-test server routes and auth boundaries
+        run: |
+          set -e
+          PORT=3010 NODE_ENV=test SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters node server.js > /tmp/kavosh-server.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3010/api/health > /tmp/kavosh-health.json; then break; fi
+            sleep 1
+          done
+          node -e "const h=require('/tmp/kavosh-health.json'); if (!h.ok) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/me)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/admin/summary)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/notifications)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/groq)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/room/join)" = "401"
+          echo "Server smoke tests passed."
       - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
