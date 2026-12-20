@@ -77,6 +77,8 @@ jobs:
           done
           node -e "const h=require('/tmp/kavosh-health.json'); if (!h.ok) process.exit(1)"
           echo "health ok"
+          curl -fsS http://127.0.0.1:3010/api/ready > /tmp/kavosh-ready.json
+          node -e "const x=require('/tmp/kavosh-ready.json'); if (!x.ok || !x.checks.sessionSecret || !x.checks.databaseConnected || !x.checks.persistenceReady) process.exit(1)"
           curl -fsS http://127.0.0.1:3010/api/db-status > /tmp/kavosh-db-status.json
           node -e "const x=require('/tmp/kavosh-db-status.json'); if (!x.ok || !x.connected || !x.persistence) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/)" = "200"
