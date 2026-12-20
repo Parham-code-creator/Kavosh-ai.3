@@ -352,10 +352,15 @@ app.post('/api/groq', requireAuth, async (req, res) => {
       }
       const groqKey = process.env.GROQ_API_KEY;
       if (!groqKey) return res.status(503).json({ error: { message: 'GROQ_API_KEY روی سرور تنظیم نشده است.' } });
+      const userKey = String(req.auth.username || req.auth.sub).slice(0, 64);
       const groqMessages = messages.filter(m => m && ['system', 'user', 'assistant'].includes(m.role)).map(m => ({
         role: m.role,
         content: typeof m.content === 'string' ? m.content : Array.isArray(m.content) ? m.content.map(p => typeof p === 'string' ? p : (p && (p.text || '')).toString()).join('\\n') : ''
       }));
+      if (req.body.remember === true && messages.filter(m => m && m.role !== 'system').length <= 1) {
+        const memoryContext = getLongTermMemoryContext(userKey);
+        if (memoryContext) groqMessages.unshift({ role: 'system', content: 'حافظه بلندمدت انتخابی کاربر برای تداوم گفتگو:\\n' + memoryContext });
+      }
       try {
         const groqResponse = await fetch('https://api.groq.com/openai/v1/chat/completions', {
           method: 'POST',
@@ -372,6 +377,7 @@ app.post('/api/groq', requireAuth, async (req, res) => {
         if (!groqResponse.ok) return res.status(groqResponse.status).json({ error: { message: groqData.error?.message || 'Groq request failed' } });
         const answer = groqData.choices?.[0]?.message?.content || '';
         if (!answer) return res.status(502).json({ error: { message: 'Groq returned an empty response' } });
+        if (req.body.remember === true) saveLongTermMemoryTurn(userKey, messages, answer);
         return res.json({ choices: [{ message: { role: 'assistant', content: answer } }] });
       } catch (groqError) {
         return res.status(502).json({ error: { message: groqError.message || 'Groq connection failed' } });
@@ -419,6 +425,12 @@ app.post('/api/groq', requireAuth, async (req, res) => {
       if (m.role === 'system') systemText += (m.content || '') + '\n';
       else if (m.role === 'user') contents.push({ role: 'user', parts: partsFromMessage(m) });
       else if (m.role === 'assistant') contents.push({ role: 'model', parts: [{ text: typeof m.content === 'string' ? m.content : '' }] });
+    }
+
+    const userKey = String(req.auth.username || req.auth.sub).slice(0, 64);
+    if (req.body.remember === true && messages.filter(m => m && m.role !== 'system').length <= 1) {
+      const memoryContext = getLongTermMemoryContext(userKey);
+      if (memoryContext) systemText += '\\nحافظه بلندمدت انتخابی کاربر برای تداوم گفتگو:\\n' + memoryContext + '\\n';
     }
 
     // تصاویر سطح بالا (از کلاینت) به آخرین پیام user بچسبد
@@ -509,6 +521,7 @@ app.post('/api/groq', requireAuth, async (req, res) => {
         if (response.ok) {
           const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
           if (text) {
+            if (req.body.remember === true) saveLongTermMemoryTurn(userKey, messages, text);
             return res.json({
               choices: [{ message: { role: 'assistant', content: text } }]
             });
@@ -1840,6 +1853,28 @@ app.post('/api/eitaa-auth', (req, res) => {
 
 // ===== قابلیت‌های هم‌سطح کاوش ۲ (فاز ۱ — پیاده‌سازی اصل) =====
 const memoryStore = new Map(); // userKey -> [{role, content, ts}]
+function extractMemoryText(message) {
+  if (!message) return '';
+  if (typeof message.content === 'string') return message.content.slice(0, 4000);
+  if (Array.isArray(message.content)) return message.content.map(part => typeof part === 'string' ? part : String(part && part.text || '')).join(' ').slice(0, 4000);
+  return '';
+}
+function getLongTermMemoryContext(userKey) {
+  const items = memoryStore.get(String(userKey || '').slice(0, 64)) || [];
+  return items.slice(-10).map(item => (item.role === 'assistant' ? 'دستیار' : 'کاربر') + ': ' + String(item.content || '').slice(0, 1200)).join('\\n').slice(-6000);
+}
+function saveLongTermMemoryTurn(userKey, messages, answer) {
+  const lastUser = [...messages].reverse().find(item => item && item.role === 'user');
+  const userText = extractMemoryText(lastUser);
+  const assistantText = String(answer || '').slice(0, 4000);
+  if (!userText.trim() || !assistantText.trim()) return;
+  const key = String(userKey || '').slice(0, 64);
+  const list = memoryStore.get(key) || [];
+  list.push({ role: 'user', content: userText, ts: Date.now() });
+  list.push({ role: 'assistant', content: assistantText, ts: Date.now() });
+  while (list.length > 100) list.shift();
+  memoryStore.set(key, list);
+}
 const knowledgeStore = []; // {id, title, text, userKey, ts}
 const newsCache = { items: [], at: 0 };
 
