@@ -141,6 +141,16 @@ jobs:
           }));
           NODE
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-video-upload.json http://127.0.0.1:3010/api/videos/upload > /tmp/kavosh-video.json
+          node <<'NODE'
+          const fs = require('fs');
+          const bytes = Buffer.from('%PDF-1.4\\n% Kavosh CI PDF fixture\\n');
+          fs.writeFileSync('/tmp/kavosh-pdf-original.bin', bytes);
+          fs.writeFileSync('/tmp/kavosh-pdf-upload.json', JSON.stringify({
+            name: 'ci.pdf', mimeType: 'application/pdf', dataBase64: bytes.toString('base64')
+          }));
+          NODE
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-pdf-upload.json http://127.0.0.1:3010/api/files/upload > /tmp/kavosh-pdf.json
+          PDF_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-pdf.json').item.id)")
           VIDEO_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.id)")
           VIDEO_MEDIA_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.mediaId)")
           kill "$SERVER_PID"
@@ -164,6 +174,8 @@ jobs:
           node -e "const x=require('/tmp/kavosh-room-restart.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'hello')) process.exit(1)"
           curl -fsS http://127.0.0.1:3010/api/videos/$VIDEO_MEDIA_ID/stream -o /tmp/kavosh-video-downloaded.bin
           cmp /tmp/kavosh-video-original.bin /tmp/kavosh-video-downloaded.bin
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/files/$PDF_ID/download -o /tmp/kavosh-pdf-downloaded.bin
+          cmp /tmp/kavosh-pdf-original.bin /tmp/kavosh-pdf-downloaded.bin
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X DELETE http://127.0.0.1:3010/api/videos/$VIDEO_ID)" = "200"
           echo "Server, PostgreSQL persistence, social and media integration tests passed."
       - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
