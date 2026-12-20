@@ -2644,7 +2644,11 @@
             const picker = document.getElementById('ai-model-select');
             if (picker) picker.value = selectedAiModel;
             const memoryToggle = document.getElementById('long-memory-toggle');
-            if (memoryToggle) memoryToggle.checked = localStorage.getItem('kavosh_long_memory') === 'true';
+            if (memoryToggle) {
+                memoryToggle.checked = !!currentUser && localStorage.getItem('kavosh_long_memory') === 'true';
+                memoryToggle.disabled = !currentUser;
+                memoryToggle.title = currentUser ? 'ذخیره اختیاری گفتگوهای آینده در حافظه حساب' : 'برای استفاده از حافظه بلندمدت وارد حساب شوید';
+            }
             const label = document.getElementById('model-picker-label');
             if (label) label.textContent = selectedAiModel.charAt(0).toUpperCase() + selectedAiModel.slice(1);
             document.querySelectorAll('.model-check').forEach(el => {
