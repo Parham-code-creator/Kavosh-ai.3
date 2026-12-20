@@ -18,7 +18,14 @@ const pgPool = process.env.DATABASE_URL ? new Pool({
 let dbReady = false;
 let persistQueue = Promise.resolve();
 
-app.use(cors());
+const corsOrigins = String(process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || !corsOrigins.length || corsOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin is not allowed by CORS'));
+  },
+  credentials: true
+}));
 app.use(express.json({ limit: '25mb' }));
 // Save successful write requests after their handlers have updated application state.
 app.use((req, res, next) => {
@@ -35,6 +42,20 @@ app.use((req, res, next) => {
 
 // ذخیره موقت کدهای OTP در حافظه سرور (کلید = ایمیل)
 const otpStore = new Map(); // email -> { code, expires }
+const otpRequestLimiter = new Map();
+const otpVerifyLimiter = new Map();
+function allowOtpAttempt(store, key, limit, windowMs) {
+  const now = Date.now();
+  const row = store.get(key);
+  if (!row || now - row.startedAt > windowMs) {
+    store.set(key, { startedAt: now, count: 1 });
+    return true;
+  }
+  if (row.count >= limit) return false;
+  row.count += 1;
+  return true;
+}
+
 const imageJobs = new Map(); // jobId -> { status, url, error, hordeId, createdAt }
 
 function generateOtp() {
@@ -105,7 +126,7 @@ async function sendOtpEmail(to, code) {
   }
 
   const err = 'SMTP_HOST/SMTP_USER/SMTP_PASS یا RESEND_API_KEY تنظیم نشده';
-  console.log(`[OTP DEV] ${to} => ${code} (${err})`);
+  if (process.env.NODE_ENV !== 'production' && expose) console.log(`[OTP DEV] ${to} => ${code} (${err})`);
   return { ok: false, error: err, expose: true };
 }
 
@@ -165,8 +186,11 @@ app.post('/api/send-otp', async (req, res) => {
     }
 
     const key = asPhone || asEmail;
+    if (!allowOtpAttempt(otpRequestLimiter, key, 5, 15 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد درخواست کد بیش از حد مجاز است؛ کمی بعد تلاش کنید' });
+    }
     const code = generateOtp();
-    otpStore.set(key, { code, expires: Date.now() + 3 * 60 * 1000 });
+    otpStore.set(key, { code, expires: Date.now() + 3 * 60 * 1000, attempts: 0 });
     const expose = process.env.OTP_EXPOSE_CODE === 'true';
 
     let sentOk = false;
@@ -196,10 +220,10 @@ app.post('/api/send-otp', async (req, res) => {
     }
 
     // هرگز کد را در پاسخ JSON برنگردان
-    if (expose) console.log(`[OTP DEV LOG ONLY] ${key} => ${code}`);
+    if (expose && process.env.NODE_ENV !== 'production') console.log(`[OTP DEV LOG ONLY] ${key} => ${code}`);
 
-    return res.json({
-      ok: true,
+    return res.status(sentOk ? 200 : 503).json({
+      ok: sentOk,
       message: sentOk
         ? (channel === 'sms' ? 'کد تأیید به موبایل ارسال شد' : 'کد تأیید به ایمیل ارسال شد')
         : ('ارسال ناموفق: ' + (sendError || 'unknown')),
@@ -226,11 +250,16 @@ app.post('/api/verify-otp', async (req, res) => {
     if (!row) {
       return res.status(400).json({ error: 'کدی برای این شماره/ایمیل درخواست نشده است' });
     }
+    if (!allowOtpAttempt(otpVerifyLimiter, key, 10, 15 * 60 * 1000) || row.attempts >= 5) {
+      otpStore.delete(key);
+      return res.status(429).json({ ok: false, error: 'تعداد تلاش ناموفق بیش از حد مجاز است' });
+    }
     if (Date.now() > row.expires) {
       otpStore.delete(key);
       return res.status(400).json({ error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
     }
     if (row.code !== code) {
+      row.attempts = (row.attempts || 0) + 1;
       return res.status(400).json({ error: 'کد تأیید نادرست است' });
     }
 
@@ -966,7 +995,7 @@ app.get('/api/settings', (req, res) => {
   res.json(readSettings());
 });
 
-app.post('/api/settings', (req, res) => {
+app.post('/api/settings', requireAdmin, (req, res) => {
   try {
     const current = readSettings();
     const body = req.body || {};
@@ -1035,7 +1064,7 @@ function writeReceiptsFile(list) {
   }
 }
 
-app.get('/api/receipts-sync', (req, res) => {
+app.get('/api/receipts-sync', requireAdmin, (req, res) => {
   try {
     res.json({ receipts: readReceiptsFile() });
   } catch (e) {
@@ -1043,7 +1072,7 @@ app.get('/api/receipts-sync', (req, res) => {
   }
 });
 
-app.post('/api/receipts-sync', (req, res) => {
+app.post('/api/receipts-sync', requireAdmin, (req, res) => {
   try {
     const body = req.body || {};
     // جایگزینی کامل لیست یا یک رسید
@@ -1084,11 +1113,11 @@ app.post('/api/receipts-sync', (req, res) => {
 });
 
 
-app.get('/api/users-sync', (req, res) => {
+app.get('/api/users-sync', requireAdmin, (req, res) => {
   res.json({ users: readUsersFile() });
 });
 
-app.post('/api/users-sync', (req, res) => {
+app.post('/api/users-sync', requireAdmin, (req, res) => {
   try {
     const user = req.body && req.body.user;
     if (!user || !user.username) return res.status(400).json({ error: 'user required' });
@@ -1139,7 +1168,7 @@ function writeActivations(obj) {
   }
 }
 
-app.post('/api/activate-subscription', (req, res) => {
+app.post('/api/activate-subscription', requireAdmin, (req, res) => {
   try {
     const body = req.body || {};
     const username = String(body.username || '').trim();
@@ -1239,7 +1268,7 @@ app.get('/api/user-plan', (req, res) => {
 });
 
 
-app.get('/api/user-chats', (req, res) => {
+app.get('/api/user-chats', requireSelfOrAdmin, (req, res) => {
   try {
     const username = String(req.query.username || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
     if (!username) return res.status(400).json({ error: 'username required' });
@@ -1252,7 +1281,7 @@ app.get('/api/user-chats', (req, res) => {
   }
 });
 
-app.post('/api/user-chats', (req, res) => {
+app.post('/api/user-chats', requireSelfOrAdmin, (req, res) => {
   try {
     const username = String((req.body && req.body.username) || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
     const chats = (req.body && req.body.chats) || [];
@@ -1325,6 +1354,79 @@ function validateEitaaInitData(initData, botToken) {
   return { ok: true, user: parsed.user, authDate: parsed.authDate, deviceId: parsed.deviceId };
 }
 
+
+function parseCookieHeader(header) {
+  const out = {};
+  String(header || '').split(';').forEach(part => {
+    const i = part.indexOf('=');
+    if (i > 0) {
+      const key = part.slice(0, i).trim();
+      try { out[key] = decodeURIComponent(part.slice(i + 1).trim()); } catch (_) {}
+    }
+  });
+  return out;
+}
+
+function sessionSecret() {
+  const secret = String(process.env.SESSION_SECRET || '');
+  return secret.length >= 32 ? secret : '';
+}
+
+function signSession(payload) {
+  const secret = sessionSecret();
+  if (!secret) throw new Error('SESSION_SECRET must contain at least 32 characters');
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', secret).update(body).digest('base64url');
+  return body + '.' + sig;
+}
+
+function verifySessionToken(token) {
+  const secret = sessionSecret();
+  if (!secret || !token || typeof token !== 'string') return null;
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const expected = crypto.createHmac('sha256', secret).update(parts[0]).digest();
+  let actual;
+  try { actual = Buffer.from(parts[1], 'base64url'); } catch (_) { return null; }
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    if (!payload.sub || !payload.exp || payload.exp <= Math.floor(Date.now() / 1000)) return null;
+    return payload;
+  } catch (_) { return null; }
+}
+
+function requireAuth(req, res, next) {
+  const cookies = parseCookieHeader(req.headers.cookie);
+  const authHeader = String(req.headers.authorization || '');
+  const token = cookies.kavosh_session || (authHeader.startsWith('Bearer ') ? authHeader.slice(7) : '');
+  const session = verifySessionToken(token);
+  if (!session) return res.status(401).json({ ok: false, error: 'احراز هویت معتبر لازم است' });
+  req.auth = session;
+  next();
+}
+
+function requireAdmin(req, res, next) {
+  requireAuth(req, res, () => {
+    const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+    if (!allow.length || !allow.includes(String(req.auth.eitaaId || req.auth.sub))) {
+      return res.status(403).json({ ok: false, error: 'دسترسی مدیر تأیید نشد' });
+    }
+    req.auth.isAdmin = true;
+    next();
+  });
+}
+
+function requireSelfOrAdmin(req, res, next) {
+  requireAuth(req, res, () => {
+    const requested = String(req.query.username || req.query.user || req.query.uid || (req.body && (req.body.username || req.body.user || req.body.uid)) || '');
+    if (requested && requested !== String(req.auth.username || '') && requested !== String(req.auth.sub) && !req.auth.isAdmin) {
+      return res.status(403).json({ ok: false, error: 'دسترسی به اطلاعات کاربر دیگر مجاز نیست' });
+    }
+    next();
+  });
+}
+
 function buildEitaaUserPayload(u, deviceId) {
   const eitaaId = String(u.id || '');
   let username = '';
@@ -1358,11 +1460,25 @@ app.post('/api/eitaa-auth', (req, res) => {
     if (!result.ok || !result.user || !result.user.id) {
       return res.status(401).json({ ok: false, verified: false, error: result.error || 'Eitaa authentication failed' });
     }
-    return res.json({
-      ok: true,
-      verified: true,
-      user: buildEitaaUserPayload(result.user, result.deviceId)
+    const user = buildEitaaUserPayload(result.user, result.deviceId);
+    if (!sessionSecret()) {
+      return res.status(503).json({ ok: false, verified: false, error: 'SESSION_SECRET is not configured on the server' });
+    }
+    const token = signSession({
+      sub: String(result.user.id),
+      eitaaId: String(result.user.id),
+      username: user.username,
+      displayName: user.displayName,
+      exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60
     });
+    res.cookie('kavosh_session', token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+    return res.json({ ok: true, verified: true, user });
   } catch (e) {
     console.error('eitaa-auth', e);
     res.status(500).json({ ok: false, error: e.message });
@@ -1388,13 +1504,13 @@ app.get('/api/chat/models', (req, res) => {
   });
 });
 
-app.get('/api/memory', (req, res) => {
+app.get('/api/memory', requireSelfOrAdmin, (req, res) => {
   const key = String(req.query.user || req.query.uid || 'guest').slice(0, 64);
   const list = memoryStore.get(key) || [];
   res.json({ ok: true, items: list.slice(-50) });
 });
 
-app.post('/api/memory', (req, res) => {
+app.post('/api/memory', requireSelfOrAdmin, (req, res) => {
   try {
     const key = String((req.body && (req.body.user || req.body.uid)) || 'guest').slice(0, 64);
     const role = String((req.body && req.body.role) || 'user').slice(0, 20);
@@ -1410,13 +1526,13 @@ app.post('/api/memory', (req, res) => {
   }
 });
 
-app.delete('/api/memory', (req, res) => {
+app.delete('/api/memory', requireSelfOrAdmin, (req, res) => {
   const key = String((req.body && (req.body.user || req.body.uid)) || req.query.user || 'guest').slice(0, 64);
   memoryStore.delete(key);
   res.json({ ok: true });
 });
 
-app.post('/api/knowledge/ingest', (req, res) => {
+app.post('/api/knowledge/ingest', requireSelfOrAdmin, (req, res) => {
   try {
     const title = String((req.body && req.body.title) || 'بدون عنوان').slice(0, 200);
     const text = String((req.body && req.body.text) || '').slice(0, 20000);
@@ -1431,7 +1547,7 @@ app.post('/api/knowledge/ingest', (req, res) => {
   }
 });
 
-app.get('/api/knowledge/search', (req, res) => {
+app.get('/api/knowledge/search', requireSelfOrAdmin, (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   const userKey = String(req.query.user || req.query.uid || '').slice(0, 64);
   if (!q) return res.json({ ok: true, items: [] });
@@ -1577,13 +1693,13 @@ app.get('/api/plans', (req, res) => {
   res.json({ ok: true, plans: v2db.plans });
 });
 
-app.get('/api/purchases', (req, res) => {
+app.get('/api/purchases', requireAuth, (req, res) => {
   const user = String(req.query.user || '');
   const list = user ? v2db.purchases.filter(p => p.user === user) : v2db.purchases;
   res.json({ ok: true, items: list });
 });
 
-app.post('/api/purchases', (req, res) => {
+app.post('/api/purchases', requireAuth, (req, res) => {
   const user = String((req.body && req.body.user) || 'guest');
   const planId = String((req.body && req.body.planId) || '');
   const plan = v2db.plans.find(p => p.id === planId) || { id: planId, name: planId, price: 0 };
@@ -1592,7 +1708,7 @@ app.post('/api/purchases', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/purchases/update', (req, res) => {
+app.post('/api/purchases/update', requireAdmin, (req, res) => {
   const id = String((req.body && req.body.id) || '');
   const status = String((req.body && req.body.status) || 'pending');
   const item = v2db.purchases.find(p => p.id === id);
@@ -1605,7 +1721,7 @@ app.get('/api/classes', (req, res) => {
   res.json({ ok: true, items: v2db.classes });
 });
 
-app.post('/api/classes', (req, res) => {
+app.post('/api/classes', requireAuth, (req, res) => {
   const name = String((req.body && req.body.name) || 'کلاس جدید').slice(0, 80);
   const teacher = String((req.body && req.body.teacher) || 'معلم').slice(0, 40);
   const item = { id: uid('cls'), name, teacher, members: [], ts: Date.now() };
@@ -1622,7 +1738,7 @@ app.post('/api/classes/join', (req, res) => {
   res.json({ ok: true, item: cls });
 });
 
-app.post('/api/classes/delete', (req, res) => {
+app.post('/api/classes/delete', requireAdmin, (req, res) => {
   const id = String((req.body && req.body.id) || req.query.id || '');
   const before = v2db.classes.length;
   v2db.classes = v2db.classes.filter(c => c.id !== id);
@@ -1635,7 +1751,7 @@ app.get('/api/class-books', (req, res) => {
   res.json({ ok: true, items });
 });
 
-app.post('/api/class-books', (req, res) => {
+app.post('/api/class-books', requireAuth, (req, res) => {
   const classId = String((req.body && req.body.classId) || '');
   const title = String((req.body && req.body.title) || 'کتاب').slice(0, 120);
   const item = { id: uid('book'), classId, title, ts: Date.now() };
@@ -1661,7 +1777,7 @@ app.get('/api/grades', (req, res) => {
   res.json({ ok: true, items });
 });
 
-app.post('/api/grades', (req, res) => {
+app.post('/api/grades', requireAuth, (req, res) => {
   const user = String((req.body && req.body.user) || 'guest');
   const subject = String((req.body && req.body.subject) || 'عمومی').slice(0, 60);
   const score = Number((req.body && req.body.score) || 0);
@@ -1674,7 +1790,7 @@ app.get('/api/contests', (req, res) => {
   res.json({ ok: true, items: v2db.contests });
 });
 
-app.post('/api/contests', (req, res) => {
+app.post('/api/contests', requireAdmin, (req, res) => {
   const title = String((req.body && req.body.title) || 'مسابقه').slice(0, 100);
   const item = { id: uid('ct'), title, entries: [], ts: Date.now() };
   v2db.contests.push(item);
@@ -1705,7 +1821,7 @@ app.post('/api/tickets', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/tickets/reply', (req, res) => {
+app.post('/api/tickets/reply', requireAdmin, (req, res) => {
   const id = String((req.body && req.body.id) || '');
   const from = String((req.body && req.body.from) || 'user');
   const text = String((req.body && req.body.text) || '').slice(0, 2000);
@@ -1731,13 +1847,13 @@ app.get('/api/bourse/holdings', (req, res) => {
   res.json({ ok: true, holdings: v2db.bourse.holdings, cash: v2db.bourse.cash });
 });
 
-app.post('/api/bourse/grant', (req, res) => {
+app.post('/api/bourse/grant', requireAdmin, (req, res) => {
   const amount = Number((req.body && req.body.amount) || 0);
   v2db.bourse.cash += amount;
   res.json({ ok: true, cash: v2db.bourse.cash });
 });
 
-app.post('/api/bourse/teacher-grant', (req, res) => {
+app.post('/api/bourse/teacher-grant', requireAdmin, (req, res) => {
   const amount = Number((req.body && req.body.amount) || 0);
   const user = String((req.body && req.body.user) || 'student');
   v2db.notifications.push({ user, text: 'کمک‌هزینه معلم: ' + amount, ts: Date.now() });
@@ -1896,7 +2012,7 @@ app.get('/api/teacher/name', (req, res) => {
   res.json({ ok: true, name: v2db.teacherName });
 });
 
-app.post('/api/teacher/name', (req, res) => {
+app.post('/api/teacher/name', requireAdmin, (req, res) => {
   v2db.teacherName = String((req.body && req.body.name) || v2db.teacherName).slice(0, 60);
   res.json({ ok: true, name: v2db.teacherName });
 });
@@ -1918,13 +2034,13 @@ app.get('/api/ktba/status', (req, res) => {
   res.json({ ok: true, ...v2db.ktba });
 });
 
-app.post('/api/ktba/attack', (req, res) => {
+app.post('/api/ktba/attack', requireAdmin, (req, res) => {
   v2db.ktba.status = 'under_attack';
   v2db.ktba.hp = Math.max(0, (v2db.ktba.hp || 100) - 10);
   res.json({ ok: true, ...v2db.ktba });
 });
 
-app.post('/api/ktba/repair', (req, res) => {
+app.post('/api/ktba/repair', requireAdmin, (req, res) => {
   v2db.ktba.status = 'idle';
   v2db.ktba.hp = 100;
   res.json({ ok: true, ...v2db.ktba });
@@ -1938,14 +2054,14 @@ app.post('/api/files/upload', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.get('/api/owner/requests/today', (req, res) => {
+app.get('/api/owner/requests/today', requireAdmin, (req, res) => {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const items = v2db.purchases.filter(p => p.ts >= start.getTime());
   res.json({ ok: true, count: items.length, items });
 });
 
-app.get('/api/admin/summary', (req, res) => {
+app.get('/api/admin/summary', requireAdmin, (req, res) => {
   res.json({
     ok: true,
     usersHint: 'از /api/users-sync',
@@ -1957,7 +2073,7 @@ app.get('/api/admin/summary', (req, res) => {
   });
 });
 
-app.get('/api/admin/providers', (req, res) => {
+app.get('/api/admin/providers', requireAdmin, (req, res) => {
   res.json({
     ok: true,
     providers: [
@@ -1968,7 +2084,7 @@ app.get('/api/admin/providers', (req, res) => {
   });
 });
 
-app.get('/api/admin/llm-config', (req, res) => {
+app.get('/api/admin/llm-config', requireAdmin, (req, res) => {
   res.json({
     ok: true,
     defaultModel: process.env.DEFAULT_CHAT_MODEL || 'gemini-2.0-flash',
@@ -1976,12 +2092,12 @@ app.get('/api/admin/llm-config', (req, res) => {
   });
 });
 
-app.post('/api/admin/test-connection', async (req, res) => {
+app.post('/api/admin/test-connection', requireAdmin, async (req, res) => {
   const provider = String((req.body && req.body.provider) || 'gemini');
   res.json({ ok: true, provider, status: 'reachable-or-not-configured', ts: Date.now() });
 });
 
-app.get('/api/admin/csrf', (req, res) => {
+app.get('/api/admin/csrf', requireAdmin, (req, res) => {
   res.json({ ok: true, token: uid('csrf') });
 });
 
@@ -1994,7 +2110,24 @@ async function persistAppState() {
   const snapshot = {
     v2db,
     memory: Array.from(memoryStore.entries()),
-    knowledge: knowledgeStore
+    knowledge: knowledgeStore,
+    users: readUsersFile(),
+    receipts: readReceiptsFile(),
+    activations: readActivations(),
+    settings: readSettings(),
+    chats: (() => {
+      const out = {};
+      try {
+        if (fs.existsSync(CHATS_DIR)) {
+          for (const name of fs.readdirSync(CHATS_DIR)) {
+            if (name.endsWith('.json')) {
+              try { out[name] = JSON.parse(fs.readFileSync(path.join(CHATS_DIR, name), 'utf8')); } catch (_) {}
+            }
+          }
+        }
+      } catch (_) {}
+      return out;
+    })()
   };
   await pgPool.query(
     `INSERT INTO kavosh_app_state (state_key, state_value, updated_at)
@@ -2028,6 +2161,18 @@ async function initializePostgres() {
     }
     if (Array.isArray(saved.knowledge)) {
       knowledgeStore.splice(0, knowledgeStore.length, ...saved.knowledge);
+    }
+    if (Array.isArray(saved.users)) writeUsersFile(saved.users);
+    if (Array.isArray(saved.receipts)) writeReceiptsFile(saved.receipts);
+    if (saved.activations && typeof saved.activations === 'object') writeActivations(saved.activations);
+    if (saved.settings && typeof saved.settings === 'object') writeSettings(saved.settings);
+    if (saved.chats && typeof saved.chats === 'object') {
+      if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
+      for (const [name, chats] of Object.entries(saved.chats)) {
+        if (/^[a-zA-Z0-9_\-\u0600-\u06FF]+\.json$/.test(name) && Array.isArray(chats)) {
+          fs.writeFileSync(path.join(CHATS_DIR, name), JSON.stringify(chats), 'utf8');
+        }
+      }
     }
   }
   dbReady = true;
