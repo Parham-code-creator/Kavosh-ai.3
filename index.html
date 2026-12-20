@@ -6481,49 +6481,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
     
 }</script>
 
-<script>
-/* bind-touch-v2 critical buttons */
-(function () {
-  function call(name, ev) {
-    try { if (ev) { ev.preventDefault(); ev.stopPropagation(); } } catch (e) {}
-    try {
-      var fn = window[name];
-      if (typeof fn === 'function') { fn(ev); return true; }
-    } catch (e) { console.error(name, e); }
-    return false;
-  }
-  function bindClick(el, name) {
-    if (!el) return;
-    el.onclick = function (e) { return call(name, e); };
-    el.addEventListener('click', function (e) { call(name, e); }, true);
-    el.addEventListener('touchend', function (e) { call(name, e); }, { passive: false, capture: true });
-  }
-  function wire() {
-    bindClick(document.getElementById('send-btn'), 'handleSendAction');
-    bindClick(document.getElementById('auth-btn'), 'openAuthModal');
-    bindClick(document.getElementById('mic-btn'), 'toggleVoiceInput');
-    // sidebar toggles / settings by icon buttons
-    document.querySelectorAll('[onclick*="toggleSidebar"]').forEach(function (el) { bindClick(el, 'toggleSidebar'); });
-    document.querySelectorAll('[onclick*="openProfileModal"]').forEach(function (el) { bindClick(el, 'openProfileModal'); });
-    document.querySelectorAll('[onclick*="closeAuthModal"]').forEach(function (el) { bindClick(el, 'closeAuthModal'); });
-    document.querySelectorAll('[onclick*="switchTab"]').forEach(function (el) {
-      el.addEventListener('click', function (e) {
-        try { e.preventDefault(); e.stopPropagation(); } catch (err) {}
-        var m = (el.getAttribute('onclick') || '').match(/switchTab\(['"]([\w]+)['"]\)/);
-        if (m && typeof window.switchTab === 'function') window.switchTab(m[1]);
-      }, true);
-    });
-    document.querySelectorAll('[onclick*="handleLogin"]').forEach(function (el) { bindClick(el, 'handleLogin'); });
-    document.querySelectorAll('[onclick*="handleRegister"]').forEach(function (el) { bindClick(el, 'handleRegister'); });
-    console.log('bind-touch-v2 ready', typeof window.handleSendAction, typeof window.openAuthModal);
-  }
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(wire, 0); setTimeout(wire, 500); setTimeout(wire, 1500); });
-  else { setTimeout(wire, 0); setTimeout(wire, 500); setTimeout(wire, 1500); }
-})();
-</script>
-
-
-
 <!-- ابزارهای کامل هم‌سطح کاوش۲ -->
 <div id="v2-tools-modal" class="fixed inset-0 z-[120] hidden items-center justify-center bg-black/70 p-3" style="display:none">
   <div class="w-full max-w-2xl max-h-[90vh] overflow-hidden rounded-2xl bg-slate-900 border border-slate-700 text-slate-100 flex flex-col">
