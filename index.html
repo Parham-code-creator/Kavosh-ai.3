@@ -5035,28 +5035,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const btn = document.getElementById('btn-login-otp');
 
-            // فقط مدیر: کد سیستمی
-            const isAdminCreds = username === 'parham' && password === '13951395';
-            if (isAdminCreds) {
-                const otpInput = document.getElementById('login-otp');
-                if (otpInput) otpInput.value = '139595';
-                const emailInput = document.getElementById('login-email');
-                if (emailInput) emailInput.value = email || 'parham@kavosh.ir';
-                showToast('کد تأیید ثبت شد');
-                if (btn) {
-                    btn.disabled = true;
-                    let left = 60;
-                    btn.textContent = left + 'ث';
-                    if (loginOtpTimer) clearInterval(loginOtpTimer);
-                    loginOtpTimer = setInterval(() => {
-                        left--;
-                        btn.textContent = left > 0 ? (left + 'ث') : 'ارسال کد';
-                        if (left <= 0) { clearInterval(loginOtpTimer); btn.disabled = false; }
-                    }, 1000);
-                }
-                return;
-            }
-
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('ایمیل معتبر وارد کنید', 'error'); return; }
             if (btn) { btn.disabled = true; btn.textContent = '...'; }
             try {
@@ -5171,7 +5149,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 box.style.display = 'block';
                 box.innerHTML = `
                     <div><b>نام کاربری:</b> <span dir="ltr">${escapeHtml(user.username)}</span></div>
-                    <div><b>رمز عبور:</b> <span dir="ltr">${escapeHtml(user.password || '—')}</span></div>
                     <div><b>شناسه:</b> <span dir="ltr">${escapeHtml(user.uid || '—')}</span></div>
                     <div class="text-[10px] text-emerald-300/90 pt-1">در حال ورود خودکار...</div>`;
             }
