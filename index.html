@@ -3849,9 +3849,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const quotaKey = `kavosh_quota_${userId}`;
             let data = null;
             try { data = JSON.parse(localStorage.getItem(quotaKey)); } catch(e) {}
-            const now = Date.now();
-            if (!data || (now - data.startTime) > 24*60*60*1000) {
-                data = { count: 0, imgCount: 0, startTime: now };
+            const today = new Date().toISOString().slice(0, 10);
+            if (!data || data.day !== today) {
+                data = { count: 0, imgCount: 0, day: today };
                 try { localStorage.setItem(quotaKey, JSON.stringify(data)); } catch(e) {}
             }
             return { data, quotaKey };
