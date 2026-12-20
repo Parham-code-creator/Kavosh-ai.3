@@ -145,14 +145,16 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"bad","url":"javascript:alert(1)"}' http://127.0.0.1:3010/api/videos)" = "400"
           node <<'NODE'
           const fs = require('fs');
-          const bytes = Buffer.from('0000ftypisom0000');
+          const bytes = Buffer.from([0,0,0,16,0x66,0x74,0x79,0x70,0x69,0x73,0x6f,0x6d,0,0,0,0]);
           fs.writeFileSync('/tmp/kavosh-video-original.bin', bytes);
           fs.writeFileSync('/tmp/kavosh-video-upload.json', JSON.stringify({
             title: 'CI uploaded video', filename: 'ci.mp4',
             mimeType: 'video/mp4', dataBase64: bytes.toString('base64')
           }));
           NODE
-          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-video-upload.json http://127.0.0.1:3010/api/videos/upload > /tmp/kavosh-video.json
+          VIDEO_UPLOAD_STATUS=$(curl -sS -b /tmp/kavosh-cookies.txt -o /tmp/kavosh-video.json -w '%{http_code}' -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-video-upload.json http://127.0.0.1:3010/api/videos/upload)
+          echo "video upload status=$VIDEO_UPLOAD_STATUS"; cat /tmp/kavosh-video.json
+          test "$VIDEO_UPLOAD_STATUS" = "200"
           node <<'NODE'
           const fs = require('fs');
           const bytes = Buffer.from([0x25,0x50,0x44,0x46,0x2d,0x31,0x2e,0x34,0x0a,0x25,0x20,0x43,0x49,0x0a]);
@@ -161,7 +163,8 @@ jobs:
             name: 'ci.pdf', mimeType: 'application/pdf', dataBase64: bytes.toString('base64')
           }));
           NODE
-          PDF_UPLOAD_STATUS=$(curl -s -o /tmp/kavosh-pdf-response.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-pdf-upload.json http://127.0.0.1:3010/api/files/upload)
+          PDF_UPLOAD_STATUS=$(curl -sS -o /tmp/kavosh-pdf-response.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-pdf-upload.json http://127.0.0.1:3010/api/files/upload)
+          echo "PDF upload status=$PDF_UPLOAD_STATUS"; cat /tmp/kavosh-pdf-response.json
           echo "PDF upload status=$PDF_UPLOAD_STATUS"; cat /tmp/kavosh-pdf-response.json
           test "$PDF_UPLOAD_STATUS" = "200"
           cp /tmp/kavosh-pdf-response.json /tmp/kavosh-pdf.json
