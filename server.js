@@ -2068,8 +2068,13 @@ app.get('/api/class-books', (req, res) => {
 });
 
 app.post('/api/class-books', requireAuth, (req, res) => {
-  const classId = String((req.body && req.body.classId) || '');
+  const classId = String((req.body && req.body.classId) || '').slice(0, 80);
   const title = String((req.body && req.body.title) || 'کتاب').slice(0, 120);
+  const cls = v2db.classes.find(c => c.id === classId);
+  if (!cls) return res.status(404).json({ ok: false, error: 'کلاس پیدا نشد' });
+  const actor = String(req.auth.username || req.auth.sub);
+  const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
+  if (!isAdmin && String(cls.teacher) !== actor) return res.status(403).json({ ok: false, error: 'فقط سازنده کلاس یا مدیر می‌تواند کتاب اضافه کند' });
   const item = { id: uid('book'), classId, title, ts: Date.now() };
   v2db.classBooks.push(item);
   res.json({ ok: true, item });
@@ -2093,7 +2098,7 @@ app.get('/api/grades', requireSelfOrAdmin, (req, res) => {
   res.json({ ok: true, items });
 });
 
-app.post('/api/grades', requireAuth, (req, res) => {
+app.post('/api/grades', requireAdmin, (req, res) => {
   const user = String(req.auth.username || req.auth.sub);
   const subject = String((req.body && req.body.subject) || 'عمومی').slice(0, 60);
   const score = Number((req.body && req.body.score) || 0);
