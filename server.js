@@ -2632,6 +2632,24 @@ app.get('/api/videos/:id/stream', async (req, res) => {
   }
 });
 
+app.delete('/api/videos/:id', requireAuth, async (req, res) => {
+  try {
+    const id = String(req.params.id || '').slice(0, 100);
+    const item = v2db.videos.find(v => v && v.id === id);
+    if (!item) return res.status(404).json({ ok: false, error: 'ویدئو پیدا نشد' });
+    const owner = String(req.auth.username || req.auth.sub);
+    const allow = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+    const isAdmin = !!(req.auth.eitaaId && allow.includes(String(req.auth.eitaaId)));
+    if (String(item.owner || '') !== owner && !isAdmin) return res.status(403).json({ ok: false, error: 'حذف این ویدئو مجاز نیست' });
+    if (item.mediaId && pgPool && dbReady) await pgPool.query('DELETE FROM kavosh_media WHERE id = $1', [item.mediaId]);
+    v2db.videos = v2db.videos.filter(v => v && v.id !== id);
+    res.json({ ok: true, deleted: true });
+  } catch (error) {
+    console.error('video delete failed:', error.message);
+    res.status(500).json({ ok: false, error: 'حذف ویدئو ناموفق بود' });
+  }
+});
+
 app.get('/api/video', (req, res) => {
   const id = String(req.query.id || '');
   const item = v2db.videos.find(v => v.id === id);
