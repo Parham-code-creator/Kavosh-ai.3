@@ -92,5 +92,10 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"to":"ci-other","text":"private hello"}' http://127.0.0.1:3010/api/social/messages)" = "200"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm.json
           node -e "const x=require('/tmp/kavosh-dm.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"bad","url":"javascript:alert(1)"}' http://127.0.0.1:3010/api/videos)" = "400"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"title":"CI video","url":"https://example.com/video.mp4"}' http://127.0.0.1:3010/api/videos > /tmp/kavosh-video.json
+          VIDEO_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-video.json').item.id)")
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X DELETE http://127.0.0.1:3010/api/videos/$VIDEO_ID)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/videos/upload)" = "503"
           echo "Server smoke and authenticated integration tests passed."
       - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
