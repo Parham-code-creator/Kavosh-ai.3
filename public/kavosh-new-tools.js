@@ -117,7 +117,7 @@
   };
   const video=$('#kn-video',root); let objectUrl=null, raf=0, history=[], historyAt=-1, restoring=false;
   const readSettings=()=>{const o={};root.querySelectorAll('[data-filter],#kn-rotate,#kn-crop,#kn-mirror,#kn-direction,#kn-speed,#kn-volume,#kn-preset,#kn-start,#kn-end,#kn-overlay,#kn-audio,#kn-quality').forEach(x=>o[x.id||x.dataset.filter]=x.value);return o;};
-  const applySettings=o=>{restoring=true;Object.keys(o).forEach(k=>{const x=root.querySelector('#'+CSS.escape(k))||root.querySelector('[data-filter="'+k+'"]');if(x)x.value=o[k];});restoring=false;syncPreview();};
+  const applySettings=o=>{restoring=true;Object.keys(o).forEach(k=>{const x=root.querySelector('#'+CSS.escape(k))||root.querySelector('[data-filter="'+k+'"]');if(x)x.value=o[k];});restoring=false;video.playbackRate=Number($('#kn-speed',root).value)||1;video.volume=Number($('#kn-volume',root).value)/100;syncPreview();};
   const saveHistory=()=>{if(restoring)return;const snap=readSettings();history=history.slice(0,historyAt+1);history.push(snap);if(history.length>60)history.shift();historyAt=history.length-1;};
   const filters=()=>['brightness','contrast','saturate','sepia','hue-rotate'].map(k=>{const x=$('[data-filter="'+k+'"]',root);return k+'('+x.value+(k==='hue-rotate'?'deg':'%')+')';}).join(' ');
   function syncPreview(){video.style.filter=filters();video.style.transform='rotate('+$('#kn-rotate',root).value+'deg) scaleX('+(['horizontal','both'].includes($('#kn-mirror',root).value)?'-1':'1')+') scaleY('+(['vertical','both'].includes($('#kn-mirror',root).value)?'-1':'1')+')';video.style.clipPath='inset('+$('#kn-crop',root).value+'%)';}
@@ -172,7 +172,7 @@
     const ctx=canvas.getContext('2d');const stream=canvas.captureStream(30);
     let sourceStream=null;
     try{sourceStream=video.captureStream?video.captureStream():null;}catch(_){}
-    if($('#kn-audio',root).value==='on'&&sourceStream)sourceStream.getAudioTracks().forEach(t=>stream.addTrack(t));
+    if($('#kn-audio',root).value==='on'&&$('#kn-direction',root).value!=='reverse'&&sourceStream)sourceStream.getAudioTracks().forEach(t=>stream.addTrack(t));
     const mime=['video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
     if(!mime){status.textContent='فرمت خروجی در این مرورگر پشتیبانی نمی‌شود.';return;}
     const recorder=new MediaRecorder(stream,{mimeType:mime}), chunks=[];
@@ -187,7 +187,7 @@
     status.textContent='در حال پردازش… تا پایان پخش صبر کنید.';
     const wasMuted=video.muted, wasVolume=video.volume, reverse=$('#kn-direction',root).value==='reverse', speed=Number($('#kn-speed',root).value)||1;
     video.muted=reverse||$('#kn-audio',root).value==='off';video.volume=Number($('#kn-volume',root).value)/100;video.playbackRate=speed;
-    const seek=t=>new Promise((resolve,reject)=>{const done=()=>resolve();video.addEventListener('seeked',done,{once:true});video.currentTime=t;setTimeout(()=>{video.removeEventListener('seeked',done);resolve();},1500);});
+    const seek=t=>new Promise(resolve=>{if(Math.abs(video.currentTime-t)<0.025){resolve();return;}const done=()=>resolve();video.addEventListener('seeked',done,{once:true});video.currentTime=t;setTimeout(()=>{video.removeEventListener('seeked',done);resolve();},1500);});
     const finish=()=>{if(recorder.state!=='inactive')recorder.stop();video.pause();video.muted=wasMuted;video.volume=wasVolume;};
     if(reverse){
       await seek(end);recorder.start(250);status.textContent='در حال ساخت نسخه معکوس؛ این حالت ممکن است زمان‌بر باشد…';
@@ -195,7 +195,7 @@
       const renderNext=async()=>{if(frame>=total||recorder.state==='inactive'){finish();return;}const t=Math.max(start,end-frame/fps*speed);await seek(t);drawLoopOnce(canvas,ctx);frame++;status.textContent='پردازش معکوس: '+Math.round(frame/total*100)+'٪';setTimeout(renderNext,1000/fps);};
       renderNext();
     }else{
-      await seek(start);recorder.start(250);video.play().catch(()=>finish());drawLoop(canvas,ctx);
+      await seek(start);recorder.start(250);video.play().then(()=>drawLoop(canvas,ctx)).catch(()=>finish());
       const check=()=>{if(video.currentTime>=end||video.ended)finish();else if(recorder.state!=='inactive')requestAnimationFrame(check);};
       requestAnimationFrame(check);
     }
