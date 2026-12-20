@@ -1,28 +1,42 @@
 # Kavosh AI3 — Security and deployment notes
 
-## Current development branch
-- Branch: `next-v2-all-phases`
-- Production branch `main` is intentionally unchanged.
-- This branch is a work-in-progress integration branch, not yet approved for production deployment.
+## Development status
+- Development branch: `next-v2-all-phases`.
+- Production branch `main` remains unchanged.
+- This is an integration branch under test; do not merge or deploy it to the production service yet.
 
-## Required server environment
+## Runtime
+- Node.js 20 or newer is required (Nodemailer 10.x).
+- Start command: `npm start`.
+
+## Required Render environment
 - `DATABASE_URL`: Render PostgreSQL internal connection string.
-- `EITAA_BOT_TOKEN`: required to validate Eitaa Mini App initData. Eitaa sign-in now fails closed if this is missing or the initData signature/time window is invalid.
-- `SESSION_SECRET`: required; generate a random secret of at least 32 characters. It signs HttpOnly session cookies.
-- `ADMIN_EITAA_IDS`: comma-separated Eitaa numeric IDs allowed to administer the application. Do not use phone numbers or display names for authorization.
-- `CORS_ORIGINS`: comma-separated exact origins allowed to call the API cross-origin. Leave unset if the frontend and API are same-origin.
-- `ADMIN_EITAA_IDS`: planned server-side allowlist for administrator identities; do not rely on browser-side `isAdmin` flags.
-- Provider credentials (Gemini, image, email/SMS, payment) must be configured only as Render environment variables. Never commit secrets.
+- `SESSION_SECRET`: random secret with at least 32 characters; signs HttpOnly session cookies.
+- `ADMIN_EITAA_IDS`: comma-separated Eitaa numeric IDs allowed to administer the application.
+- `EITAA_BOT_TOKEN` (or supported legacy `EITAA_TOKEN`): validates Eitaa Mini App initData.
+- `CORS_ORIGINS`: comma-separated exact origins only when a separate frontend origin needs API access; leave unset for same-origin hosting.
+- Provider credentials such as `GEMINI_API_KEY`, `GROQ_API_KEY`, `AI_HORDE_API_KEY`, `HF_TOKEN`, SMTP/SMS credentials, and SEP terminal credentials belong only in Render environment variables. Never commit or share their values.
 
-## Security work remaining before production
-- Issue and verify server-side sessions for all supported login methods.
-- Enforce authenticated identity and role checks on private, financial, and administrative routes.
-- Replace client-supplied user IDs as authorization evidence.
-- Add rate limits and OTP attempt limits.
-- Add CSRF/origin protections and restrict CORS.
-- Move uploads to durable object storage with validation and size limits.
-- Add transactional database tables for accounts, purchases, payments, messages, and media metadata.
-- Add automated integration tests and verify payment callbacks with the payment provider.
+## Implemented on this branch
+- Signed HttpOnly session cookies for password and Eitaa login.
+- Password hashing with Node.js scrypt and migration of legacy plaintext passwords at login.
+- Client-side cleanup of legacy browser-stored passwords.
+- Server-side administrator allowlist; browser flags, phone numbers, and display names are not authorization.
+- Authentication and per-user identity checks on private account, AI, commerce, classroom, and social API actions.
+- Per-IP OTP request, verification, and password-reset throttling.
+- Restricted cross-origin access and same-origin API handling.
+- PostgreSQL JSONB snapshot persistence for application state, including users, receipts, plans, chats, memory, knowledge, and V2 module data.
+- Per-user simulated-market balances and validation of trade inputs.
+- Actual provider connectivity probes for Gemini, Groq, AI Horde, and Hugging Face.
+- CI checks for server syntax, inline frontend JavaScript syntax, and production dependency audit.
+
+## Remaining before production
+- Replace the single JSONB application snapshot with normalized PostgreSQL tables and transactional operations for accounts, subscriptions, purchases, payments, messages, and media metadata.
+- Move uploaded media to durable object storage; validate MIME type, file size, ownership, and download permissions.
+- Move OTP/rate-limit state to a shared persistent store if multiple instances are used; add general API rate limits and session revocation/rotation.
+- Add end-to-end tests for registration, login, Eitaa auth, role boundaries, subscription payment callbacks, file handling, and PostgreSQL restart recovery.
+- Verify provider behavior using the actual Render environment and real test credentials; CI syntax checks do not prove external API credentials work.
+- Complete feature-level browser testing for chat/model selection, image generation/editing, voice, video, classroom, social feed, shop, and admin workflows.
 
 ## Deployment warning
-Do not deploy this branch to the production Render service until the remaining security and integration work is complete and tested. Keep `main` as the rollback point.
+Do not merge or deploy this branch to the production Render service until the remaining work is complete and the integration tests pass. Keep `main` as the rollback point.
