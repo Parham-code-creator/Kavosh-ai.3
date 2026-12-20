@@ -1218,6 +1218,73 @@ app.post('/api/image', requireAuthOrGuest, async (req, res) => {
   }
 });
 
+app.post('/api/image/edit', requireAuthOrGuest, async (req, res) => {
+  let quotaReservation = null;
+  try {
+    const apiKey = process.env.GEMINI_API_KEY || '';
+    if (!apiKey) return res.status(503).json({ ok: false, error: 'ویرایش تصویر به GEMINI_API_KEY نیاز دارد' });
+    const body = req.body || {};
+    const prompt = String(body.prompt || '').trim().slice(0, 1500);
+    if (!prompt) return res.status(400).json({ ok: false, error: 'توضیح ویرایش تصویر را وارد کنید' });
+    const raw = String(body.imageData || '');
+    const mimeType = String(body.mimeType || '').toLowerCase().split(';')[0].trim();
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(mimeType)) return res.status(415).json({ ok: false, error: 'فرمت مجاز تصویر: PNG، JPEG یا WebP' });
+    const encoded = raw.startsWith('data:') ? raw.slice(raw.indexOf(',') + 1) : raw;
+    if (!encoded || encoded.length > 11.5 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return res.status(413).json({ ok: false, error: 'تصویر خالی، نامعتبر یا بیش از حد بزرگ است' });
+    const imageBytes = Buffer.from(encoded, 'base64');
+    if (!imageBytes.length || imageBytes.length > 8 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'حداکثر حجم تصویر ۸ مگابایت است' });
+    const signatureOk = mimeType === 'image/png'
+      ? imageBytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))
+      : mimeType === 'image/jpeg'
+        ? imageBytes[0] === 0xFF && imageBytes[1] === 0xD8 && imageBytes[2] === 0xFF
+        : imageBytes.toString('ascii', 0, 4) === 'RIFF' && imageBytes.toString('ascii', 8, 12) === 'WEBP';
+    if (!signatureOk) return res.status(415).json({ ok: false, error: 'محتوای فایل با فرمت تصویر اعلام‌شده مطابقت ندارد' });
+
+    const imageUser = String(req.auth.username || req.auth.sub);
+    const imageIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(imageUserLimiter, imageUser, 8, 10 * 60 * 1000) || !allowOtpAttempt(imageIpLimiter, imageIp, 20, 10 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد درخواست‌های ویرایش تصویر بیش از حد مجاز است' });
+    }
+    quotaReservation = consumeUserQuota(req.auth, 'image');
+    if (!quotaReservation.allowed) return res.status(429).json({ ok: false, error: 'سهمیه روزانه تصویرسازی شما تکمیل شده است.', quota: { used: quotaReservation.used, limit: quotaReservation.limit } });
+
+    const model = String(process.env.GEMINI_IMAGE_MODEL || 'gemini-3.1-flash-image');
+    if (!/^[a-zA-Z0-9._-]{3,80}$/.test(model)) {
+      refundUserQuota(quotaReservation);
+      return res.status(500).json({ ok: false, error: 'مدل ویرایش تصویر روی سرور معتبر نیست' });
+    }
+    const endpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent?key=' + encodeURIComponent(apiKey);
+    const providerResponse = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }, { inlineData: { mimeType, data: encoded } }] }],
+        generationConfig: { responseModalities: ['IMAGE'], imageConfig: { imageSize: '1K' } }
+      })
+    });
+    const providerData = await providerResponse.json().catch(() => ({}));
+    if (!providerResponse.ok) {
+      refundUserQuota(quotaReservation);
+      const detail = providerData.error && providerData.error.message ? providerData.error.message : 'Gemini image editing failed';
+      return res.status(502).json({ ok: false, error: detail.slice(0, 500) });
+    }
+    const parts = providerData.candidates && providerData.candidates[0] && providerData.candidates[0].content && providerData.candidates[0].content.parts || [];
+    const imagePart = parts.find(part => part && (part.inlineData || part.inline_data));
+    const image = imagePart && (imagePart.inlineData || imagePart.inline_data);
+    if (!image || !image.data) {
+      refundUserQuota(quotaReservation);
+      return res.status(502).json({ ok: false, error: 'مدل تصویر ویرایش‌شده‌ای برنگرداند؛ دوباره با توضیح ساده‌تر تلاش کنید' });
+    }
+    const outputMime = ['image/png','image/jpeg','image/webp'].includes(String(image.mimeType || image.mime_type || '').toLowerCase())
+      ? String(image.mimeType || image.mime_type).toLowerCase() : 'image/png';
+    return res.json({ ok: true, imageData: 'data:' + outputMime + ';base64,' + image.data, mimeType: outputMime, model });
+  } catch (error) {
+    refundUserQuota(quotaReservation);
+    console.error('image edit failed:', error.message);
+    return res.status(502).json({ ok: false, error: 'ویرایش تصویر ناموفق بود؛ تنظیمات مدل و کلید Gemini را بررسی کنید' });
+  }
+});
+
 app.get('/api/image/job/:id', requireAuthOrGuest, async (req, res) => {
   try {
     const id = String(req.params.id || '');
