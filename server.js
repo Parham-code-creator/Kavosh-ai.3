@@ -638,7 +638,8 @@ app.post('/api/groq', requireAuthOrGuest, async (req, res) => {
 const SEP_TOKEN_URL = process.env.SEP_TOKEN_URL || 'https://sep.shaparak.ir/onlinepg/onlinepg';
 const SEP_PAYMENT_URL = process.env.SEP_PAYMENT_URL || 'https://sep.shaparak.ir/OnlinePG/OnlinePG';
 const SEP_VERIFY_URL = process.env.SEP_VERIFY_URL || 'https://sep.shaparak.ir/verifyTxnRandomSessionkey/ipg/VerifyTransaction';
-const pendingPayments = new Map(); // resNum -> payment meta
+const pendingPayments = new Map();
+const paymentVerificationLocks = new Set(); // resNum -> payment meta
 
 function getPublicBaseUrl(req) {
   const envBase = process.env.PUBLIC_BASE_URL || process.env.SITE_URL;
@@ -776,17 +777,24 @@ app.all('/api/payment/sep/callback', async (req, res) => {
     let paidAmount = 0;
 
     if (okState && refNum && meta.status === 'pending') {
-      try {
-        const verifyData = await sepVerify(refNum);
-        const rc = verifyData.ResultCode != null ? Number(verifyData.ResultCode) : null;
-        const providerSuccess = rc === 0 || verifyData.Success === true || verifyData.success === true;
-        const detail = verifyData.TransactionDetail || {};
-        paidAmount = Number(detail.OrginalAmount || detail.OriginalAmount || detail.Amount || verifyData.Amount || 0);
-        // A successful status is not enough: the verified amount must match the server-side order.
-        verified = providerSuccess && paidAmount > 0 && paidAmount === Number(meta.amountRial);
-      } catch (e) {
+      if (paymentVerificationLocks.has(resNum)) {
         verificationError = true;
-        console.error('SEP verify error', e);
+      } else {
+        paymentVerificationLocks.add(resNum);
+        try {
+          const verifyData = await sepVerify(refNum);
+          const rc = verifyData.ResultCode != null ? Number(verifyData.ResultCode) : null;
+          const providerSuccess = rc === 0 || verifyData.Success === true || verifyData.success === true;
+          const detail = verifyData.TransactionDetail || {};
+          paidAmount = Number(detail.OrginalAmount || detail.OriginalAmount || detail.Amount || verifyData.Amount || 0);
+          // A successful status is not enough: the verified amount must match the server-side order.
+          verified = providerSuccess && paidAmount > 0 && paidAmount === Number(meta.amountRial);
+        } catch (e) {
+          verificationError = true;
+          console.error('SEP verify error', e);
+        } finally {
+          paymentVerificationLocks.delete(resNum);
+        }
       }
     }
 
@@ -838,6 +846,9 @@ app.all('/api/payment/sep/callback', async (req, res) => {
 
 async function retrySepPaymentVerification(resNum, meta) {
   if (!meta || meta.status !== 'pending' || !meta.refNum) return meta;
+  if (paymentVerificationLocks.has(resNum)) return meta;
+  paymentVerificationLocks.add(resNum);
+  try {
   if (Date.now() - Number(meta.createdAt || 0) > 30 * 60 * 1000) {
     meta.status = 'expired';
   } else {
@@ -875,6 +886,9 @@ async function retrySepPaymentVerification(resNum, meta) {
       meta.status = 'pending';
       meta.lastVerifyError = 'provider_unavailable';
     }
+  }
+  } finally {
+    paymentVerificationLocks.delete(resNum);
   }
   pendingPayments.set(resNum, meta);
   if (dbReady) await persistAppState();
