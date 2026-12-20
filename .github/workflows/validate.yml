@@ -43,8 +43,9 @@ jobs:
           const users = fs.existsSync('kavosh-users.json') ? JSON.parse(fs.readFileSync('kavosh-users.json', 'utf8')) : [];
           const salt = 'kavosh-ci-fixed-salt';
           const hash = crypto.scryptSync('TestPass!123', salt, 64).toString('base64url');
-          const filtered = users.filter(u => u && u.username !== 'ci-login');
+          const filtered = users.filter(u => u && !['ci-login','ci-other'].includes(u.username));
           filtered.push({ username: 'ci-login', uid: 'CI-UID-1234', phone: '09123456789', passwordHash: { salt, hash }, tier: 'رایگان' });
+          filtered.push({ username: 'ci-other', uid: 'CI-UID-2222', phone: '09123456780', passwordHash: { salt, hash }, tier: 'رایگان' });
           fs.writeFileSync('kavosh-users.json', JSON.stringify(filtered));
           NODE
           PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters node server.js > /tmp/kavosh-server.log 2>&1 &
@@ -86,5 +87,10 @@ jobs:
           MEMORY_STATUS=$(curl -s -o /tmp/kavosh-memory.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"role":"user","content":"remember this"}' http://127.0.0.1:3010/api/memory)
           echo "memory status=$MEMORY_STATUS"; cat /tmp/kavosh-memory.json
           test "$MEMORY_STATUS" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"displayName":"CI Test","bio":"Integration profile"}' http://127.0.0.1:3010/api/social/profile)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-other"}' http://127.0.0.1:3010/api/social/follow)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"to":"ci-other","text":"private hello"}' http://127.0.0.1:3010/api/social/messages)" = "200"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm.json
+          node -e "const x=require('/tmp/kavosh-dm.json'); if (!x.ok || !x.items || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
           echo "Server smoke and authenticated integration tests passed."
       - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
