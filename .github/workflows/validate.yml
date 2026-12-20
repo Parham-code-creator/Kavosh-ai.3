@@ -50,6 +50,10 @@ jobs:
           set -e
           if [ -f kavosh-users.json ]; then cp kavosh-users.json /tmp/kavosh-users-ci-backup.json; fi
           if [ -f /tmp/kavosh-users.json ]; then cp /tmp/kavosh-users.json /tmp/kavosh-users-fallback-ci-backup.json; fi
+          if [ -f kavosh-settings.json ]; then cp kavosh-settings.json /tmp/kavosh-settings-ci-backup.json; fi
+          if [ -f /tmp/kavosh-settings.json ]; then cp /tmp/kavosh-settings.json /tmp/kavosh-settings-fallback-ci-backup.json; fi
+          if [ -f kavosh-activations.json ]; then cp kavosh-activations.json /tmp/kavosh-activations-ci-backup.json; fi
+          if [ -f /tmp/kavosh-activations.json ]; then cp /tmp/kavosh-activations.json /tmp/kavosh-activations-fallback-ci-backup.json; fi
           node <<'NODE'
           const fs = require('fs');
           const crypto = require('crypto');
@@ -60,10 +64,13 @@ jobs:
           filtered.push({ username: 'ci-login', uid: 'CI-UID-1234', phone: '09123456789', passwordHash: { salt, hash }, tier: 'رایگان' });
           filtered.push({ username: 'ci-other', uid: 'CI-UID-2222', phone: '09123456780', passwordHash: { salt, hash }, tier: 'رایگان' });
           fs.writeFileSync('kavosh-users.json', JSON.stringify(filtered));
+          fs.writeFileSync('kavosh-settings.json', JSON.stringify({
+            discountCodes: [{ code: 'CI-FREE-100', active: true, type: 'percent', percent: 100, amount: 0, allowedPlans: ['پرو'] }]
+          }));
           NODE
           PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/kavosh_test node server.js > /tmp/kavosh-server.log 2>&1 &
           SERVER_PID=$!
-          trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; echo "--- Kavosh server log ---"; cat /tmp/kavosh-server.log || true; echo "--- Kavosh restart log ---"; cat /tmp/kavosh-server-restart.log || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi; exit "$status"' EXIT
+          trap 'status=$?; kill "$SERVER_PID" 2>/dev/null || true; echo "--- Kavosh server log ---"; cat /tmp/kavosh-server.log || true; echo "--- Kavosh restart log ---"; cat /tmp/kavosh-server-restart.log || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi; if [ -f /tmp/kavosh-settings-ci-backup.json ]; then mv /tmp/kavosh-settings-ci-backup.json kavosh-settings.json; else rm -f kavosh-settings.json; fi; if [ -f /tmp/kavosh-settings-fallback-ci-backup.json ]; then mv /tmp/kavosh-settings-fallback-ci-backup.json /tmp/kavosh-settings.json; else rm -f /tmp/kavosh-settings.json; fi; if [ -f /tmp/kavosh-activations-ci-backup.json ]; then mv /tmp/kavosh-activations-ci-backup.json kavosh-activations.json; else rm -f kavosh-activations.json; fi; if [ -f /tmp/kavosh-activations-fallback-ci-backup.json ]; then mv /tmp/kavosh-activations-fallback-ci-backup.json /tmp/kavosh-activations.json; else rm -f /tmp/kavosh-activations.json; fi; exit "$status"' EXIT
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:3010/api/health > /tmp/kavosh-health.json; then break; fi
             sleep 1
@@ -92,6 +99,11 @@ jobs:
           node -e "const x=require('/tmp/kavosh-session.json'); console.log('session',x); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-quota.json
           node -e "const x=require('/tmp/kavosh-quota.json'); if (!x.ok || x.messages.limit !== 25 || x.images.limit !== 2) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"CI-FREE-100"}' http://127.0.0.1:3010/api/payment/sep/create > /tmp/kavosh-free-activation.json
+          node -e "const x=require('/tmp/kavosh-free-activation.json'); if (!x.ok || !x.free || x.amountToman !== 0 || x.months !== 3) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-upgraded-quota.json
+          node -e "const x=require('/tmp/kavosh-upgraded-quota.json'); if (!x.ok || x.messages.limit !== 100 || x.images.limit !== 15) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"NOT-A-REAL-CODE"}' http://127.0.0.1:3010/api/payment/sep/create)" = "400"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me.json
           node -e "const x=require('/tmp/kavosh-me.json'); console.log('me',x); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-login","uid":"CI-UID-5678"}}' http://127.0.0.1:3010/api/users-sync > /tmp/kavosh-sync.json
@@ -140,6 +152,8 @@ jobs:
           node -e "const x=require('/tmp/kavosh-db-restart.json'); if (!x.ok || !x.connected || !x.persistence) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me-restart.json
           node -e "const x=require('/tmp/kavosh-me-restart.json'); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/user-plan > /tmp/kavosh-plan-restart.json
+          node -e "const x=require('/tmp/kavosh-plan-restart.json'); if (!x.ok || !x.plan || x.plan.tier !== 'پرو' || !x.plan.active) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/social/messages/ci-other > /tmp/kavosh-dm-restart.json
           node -e "const x=require('/tmp/kavosh-dm-restart.json'); if (!x.ok || !x.items.some(m => m.text === 'private hello')) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/memory > /tmp/kavosh-memory-restart.json
