@@ -1273,6 +1273,8 @@ app.post('/api/users-sync', (req, res) => {
       if (!authenticated && (!isValidPhone(verifiedPhone) || phoneVerifiedUntil < Date.now())) {
         return res.status(403).json({ ok: false, error: 'برای ثبت‌نام ابتدا شماره تلفن را با کد پیامک تأیید کنید' });
       }
+      const phoneOwner = users.find(u => u && normalizePhone(u.phone) === verifiedPhone && String(u.username).toLowerCase() !== username.toLowerCase());
+      if (phoneOwner) return res.status(409).json({ ok: false, error: 'این شماره تلفن قبلاً به حساب دیگری متصل شده است' });
       const user = {
         username,
         uid: String(incoming.uid || '').slice(0, 80),
