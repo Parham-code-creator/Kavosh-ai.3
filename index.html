@@ -6600,7 +6600,7 @@ window.closeV2Tools=closeV2Tools;
 })();
 function v2User(){
   try{
-    var u=JSON.parse(localStorage.getItem('kavosh_user')||localStorage.getItem('currentUser')||'null');
+    var u=JSON.parse(localStorage.getItem('kavosh_current_user')||localStorage.getItem('kavosh_user')||localStorage.getItem('currentUser')||'null');
     return (u && (u.username||u.id)) || 'guest';
   }catch(e){ return 'guest'; }
 }
@@ -6861,10 +6861,24 @@ async function v2Videos(){
       }else if(v.url){
         var link=document.createElement('a'); link.href=String(v.url); link.target='_blank'; link.rel='noopener noreferrer'; link.textContent='مشاهده لینک ویدئو'; link.className='text-sky-400 underline'; row.appendChild(link);
       }
+      if(v.owner && v.owner===v2User()){
+        var remove=document.createElement('button'); remove.type='button'; remove.textContent='حذف ویدئو'; remove.className='text-xs text-rose-400'; remove.onclick=function(){v2DeleteVideo(v.id);}; row.appendChild(remove);
+      }
       out.appendChild(row);
     });
     if(!out.children.length) out.textContent='هنوز ویدئویی منتشر نشده است';
   }catch(e){ out.textContent='خطا در دریافت ویدئوها'; }
+}
+async function v2DeleteVideo(id){
+  var out=document.getElementById('v2-more-out');
+  if(!confirm('این ویدئو حذف شود؟')) return;
+  try{
+    var r=await fetch('/api/videos/'+encodeURIComponent(id),{method:'DELETE'});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'حذف ویدئو ناموفق بود');
+    if(out) out.textContent='ویدئو حذف شد';
+    await v2Videos();
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2UploadVideoFile(){
   var fileInput=document.getElementById('v2-video-file');
@@ -6938,6 +6952,7 @@ window.v2LoadDm=v2LoadDm;
 window.v2Videos=v2Videos;
 window.v2PublishVideo=v2PublishVideo;
 window.v2UploadVideoFile=v2UploadVideoFile;
+window.v2DeleteVideo=v2DeleteVideo;
 window.v2Ktba=v2Ktba;
 window.v2AdminSummary=v2AdminSummary;
 </script>
