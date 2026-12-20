@@ -3225,6 +3225,30 @@ async function initializePostgres() {
 const ROOT = __dirname;
 const INDEX_HTML = path.join(ROOT, 'index.html');
 
+// Readiness is distinct from liveness: Render should only route production traffic
+// after required session signing and durable storage are available.
+app.get('/api/ready', async (req, res) => {
+  const checks = {
+    sessionSecret: !!sessionSecret(),
+    databaseConfigured: !!pgPool,
+    databaseConnected: false,
+    persistenceReady: !!dbReady
+  };
+  if (pgPool) {
+    try {
+      await pgPool.query('SELECT 1');
+      checks.databaseConnected = true;
+    } catch (_) {}
+  }
+  const ready = checks.sessionSecret && checks.databaseConfigured &&
+    checks.databaseConnected && checks.persistenceReady;
+  res.status(ready ? 200 : 503).json({
+    ok: ready,
+    status: ready ? 'ready' : 'not_ready',
+    checks
+  });
+});
+
 app.get('/api/db-status', async (req, res) => {
   if (!pgPool) return res.status(503).json({ ok: false, configured: false, connected: false });
   try {
