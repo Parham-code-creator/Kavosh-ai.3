@@ -6789,9 +6789,16 @@ async function v2SaveProfile(){
   }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2LoadProfile(){
-  var username=(document.getElementById('v2-social-user')||{}).value||'';
+  var userInput=document.getElementById('v2-social-user');
+  var username=(userInput&&userInput.value||'').trim();
   var out=document.getElementById('v2-social-out');
   try{
+    if(!username){
+      var session=await (await fetch('/api/auth/session')).json();
+      if(!session.ok||!session.user) throw new Error('ابتدا وارد حساب شوید');
+      username=session.user.username;
+      if(userInput) userInput.value=username;
+    }
     var r=await fetch('/api/social/profile/'+encodeURIComponent(username));
     var d=await r.json().catch(()=>({}));
     if(!r.ok||!d.ok) throw new Error(d.error||'پروفایل پیدا نشد');
