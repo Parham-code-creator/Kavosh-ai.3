@@ -1141,7 +1141,7 @@ app.post('/api/users-sync', (req, res) => {
     const incoming = req.body && req.body.user;
     if (!incoming || !incoming.username) return res.status(400).json({ ok: false, error: 'user required' });
     const username = String(incoming.username).trim().slice(0, 64);
-    if (!/^[\\p{L}\\p{N}_-]{2,64}$/u.test(username)) return res.status(400).json({ ok: false, error: 'نام کاربری نامعتبر است' });
+    if (!/^[\p{L}\p{N}_-]{2,64}$/u.test(username)) return res.status(400).json({ ok: false, error: 'نام کاربری نامعتبر است' });
     let users = readUsersFile();
     let idx = users.findIndex(u => String(u.username).toLowerCase() === username.toLowerCase());
     if (incoming.deleted) {
@@ -1175,7 +1175,7 @@ app.post('/api/users-sync', (req, res) => {
       const user = {
         username,
         uid: String(incoming.uid || '').slice(0, 80),
-        phone: String(incoming.phone || '').replace(/\\D/g, '').slice(0, 20),
+        phone: String(incoming.phone || '').replace(/\D/g, '').slice(0, 20),
         tier: 'رایگان',
         plan: 'رایگان',
         planExpires: 0,
@@ -1197,7 +1197,7 @@ app.post('/api/users-sync', (req, res) => {
       return res.status(401).json({ ok: false, error: 'برای تغییر حساب باید وارد همان حساب شوید' });
     }
     const current = users[idx];
-    if (incoming.phone) current.phone = String(incoming.phone).replace(/\\D/g, '').slice(0, 20);
+    if (incoming.phone) current.phone = String(incoming.phone).replace(/\D/g, '').slice(0, 20);
     if (incoming.displayName) current.displayName = String(incoming.displayName).slice(0, 80);
     writeUsersFile(users);
     return res.json({ ok: true, username, updated: true });
@@ -1397,14 +1397,11 @@ function validateEitaaInitData(initData, botToken) {
   if (!parsed.user || !parsed.user.id) return { ok: false, error: 'user missing' };
   if (!parsed.hash || !/^[a-f0-9]{64}$/i.test(parsed.hash)) return { ok: false, error: 'invalid hash format' };
 
-  const secretKey1 = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
-  const calc1 = crypto.createHmac('sha256', secretKey1).update(parsed.dataCheckString).digest();
-  const secretKey2 = crypto.createHmac('sha256', botToken).update('WebAppData').digest();
-  const calc2 = crypto.createHmac('sha256', secretKey2).update(parsed.dataCheckString).digest();
+  const secretKey = crypto.createHmac('sha256', 'WebAppData').update(botToken).digest();
+  const expectedHash = crypto.createHmac('sha256', secretKey).update(parsed.dataCheckString).digest();
   const supplied = Buffer.from(parsed.hash, 'hex');
-  const valid1 = supplied.length === calc1.length && crypto.timingSafeEqual(calc1, supplied);
-  const valid2 = supplied.length === calc2.length && crypto.timingSafeEqual(calc2, supplied);
-  if (!valid1 && !valid2) return { ok: false, error: 'invalid hash' };
+  const valid = supplied.length === expectedHash.length && crypto.timingSafeEqual(expectedHash, supplied);
+  if (!valid) return { ok: false, error: 'invalid hash' };
 
   const now = Math.floor(Date.now() / 1000);
   if (!parsed.authDate || parsed.authDate > now + 60 || now - parsed.authDate > 86400) {
@@ -1578,7 +1575,7 @@ app.get('/api/auth/session', requireAuth, (req, res) => {
 });
 
 app.post('/api/auth/logout', (req, res) => {
-  res.clearCookie('kavosh_session', { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/' });
+  res.clearCookie('kavosh_session', { httpOnly: true, secure: process.env.NODE_ENV !== 'development', sameSite: 'lax', path: '/' });
   res.json({ ok: true });
 });
 
@@ -1608,7 +1605,7 @@ app.post('/api/eitaa-auth', (req, res) => {
     });
     res.cookie('kavosh_session', token, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: process.env.NODE_ENV !== 'development',
       sameSite: 'lax',
       path: '/',
       maxAge: 7 * 24 * 60 * 60 * 1000
