@@ -35,9 +35,21 @@ jobs:
       - name: Smoke-test server routes and auth boundaries
         run: |
           set -e
-          PORT=3010 NODE_ENV=test SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters node server.js > /tmp/kavosh-server.log 2>&1 &
+          if [ -f kavosh-users.json ]; then cp kavosh-users.json /tmp/kavosh-users-ci-backup.json; fi
+          if [ -f /tmp/kavosh-users.json ]; then cp /tmp/kavosh-users.json /tmp/kavosh-users-fallback-ci-backup.json; fi
+          node <<'NODE'
+          const fs = require('fs');
+          const crypto = require('crypto');
+          const users = fs.existsSync('kavosh-users.json') ? JSON.parse(fs.readFileSync('kavosh-users.json', 'utf8')) : [];
+          const salt = 'kavosh-ci-fixed-salt';
+          const hash = crypto.scryptSync('TestPass!123', salt, 64).toString('base64url');
+          const filtered = users.filter(u => u && u.username !== 'ci-login');
+          filtered.push({ username: 'ci-login', uid: 'CI-UID-1234', phone: '09123456789', passwordHash: { salt, hash }, tier: 'رایگان' });
+          fs.writeFileSync('kavosh-users.json', JSON.stringify(filtered));
+          NODE
+          PORT=3010 NODE_ENV=development SESSION_SECRET=ci-test-secret-with-at-least-thirty-two-characters node server.js > /tmp/kavosh-server.log 2>&1 &
           SERVER_PID=$!
-          trap 'kill "$SERVER_PID" 2>/dev/null || true' EXIT
+          trap 'kill "$SERVER_PID" 2>/dev/null || true; if [ -f /tmp/kavosh-users-ci-backup.json ]; then mv /tmp/kavosh-users-ci-backup.json kavosh-users.json; else rm -f kavosh-users.json; fi; if [ -f /tmp/kavosh-users-fallback-ci-backup.json ]; then mv /tmp/kavosh-users-fallback-ci-backup.json /tmp/kavosh-users.json; else rm -f /tmp/kavosh-users.json; fi' EXIT
           for i in {1..30}; do
             if curl -fsS http://127.0.0.1:3010/api/health > /tmp/kavosh-health.json; then break; fi
             sleep 1
@@ -53,5 +65,16 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"phone":"09123456789","newPassword":"TestPass!123"}' http://127.0.0.1:3010/api/password/reset)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:3010/api/health)" = "403"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/v2-features)" = "200"
-          echo "Server smoke tests passed."
+          curl -fsS -c /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-login","password":"TestPass!123","uid":"CI-UID-1234"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-login.json
+          node -e "const x=require('/tmp/kavosh-login.json'); if (!x.ok || !x.user || x.user.username !== 'ci-login') process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-session.json
+          node -e "const x=require('/tmp/kavosh-session.json'); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me.json
+          node -e "const x=require('/tmp/kavosh-me.json'); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-login","uid":"CI-UID-5678"}}' http://127.0.0.1:3010/api/users-sync > /tmp/kavosh-sync.json
+          node -e "const x=require('/tmp/kavosh-sync.json'); if (!x.ok || !x.updated) process.exit(1)"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room"}' http://127.0.0.1:3010/api/room/join)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"hello"}' http://127.0.0.1:3010/api/room/chat)" = "200"
+          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"remember this"}' http://127.0.0.1:3010/api/memory)" = "200"
+          echo "Server smoke and authenticated integration tests passed."
       - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
