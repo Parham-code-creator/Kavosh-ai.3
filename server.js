@@ -52,6 +52,7 @@ app.use((req, res, next) => {
 
 // ذخیره موقت کدهای OTP در حافظه سرور (کلید = ایمیل)
 const otpStore = new Map(); // email -> { code, expires }
+const verifiedOtpStore = new Map(); // contact -> verified-until
 const otpRequestLimiter = new Map();
 const otpVerifyLimiter = new Map();
 function allowOtpAttempt(store, key, limit, windowMs) {
@@ -274,6 +275,7 @@ app.post('/api/verify-otp', async (req, res) => {
     }
 
     otpStore.delete(key);
+    verifiedOtpStore.set(key, Date.now() + 10 * 60 * 1000);
     return res.json({ ok: true, verified: true });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1568,6 +1570,48 @@ app.post('/api/auth/login', (req, res) => {
     return res.status(500).json({ ok: false, error: 'خطا در ورود؛ دوباره تلاش کنید' });
   }
 });
+
+
+app.post('/api/password/reset', (req, res) => {
+  try {
+    const phone = normalizePhone(req.body && req.body.phone);
+    const newPassword = String((req.body && req.body.newPassword) || '');
+    if (!isValidPhone(phone) || newPassword.length < 8 || newPassword.length > 128) {
+      return res.status(400).json({ ok: false, error: 'شماره یا رمز عبور جدید نامعتبر است' });
+    }
+    const verifiedUntil = verifiedOtpStore.get(phone) || 0;
+    if (verifiedUntil < Date.now()) {
+      verifiedOtpStore.delete(phone);
+      return res.status(401).json({ ok: false, error: 'ابتدا شماره تلفن را با کد پیامک تأیید کنید' });
+    }
+    const users = readUsersFile();
+    const user = users.find(u => normalizePhone(u.phone) === phone);
+    if (!user) return res.status(404).json({ ok: false, error: 'حسابی با این شماره تلفن پیدا نشد' });
+    user.passwordHash = hashUserPassword(newPassword);
+    delete user.password;
+    writeUsersFile(users);
+    verifiedOtpStore.delete(phone);
+    const token = signSession({
+      sub: String(user.username),
+      username: String(user.username),
+      exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60
+    });
+    res.cookie('kavosh_session', token, {
+      httpOnly: true, secure: process.env.NODE_ENV !== 'development',
+      sameSite: 'lax', path: '/', maxAge: 7 * 24 * 60 * 60 * 1000
+    });
+    const safeUser = { ...user };
+    delete safeUser.password;
+    delete safeUser.passwordHash;
+    safeUser.isAdmin = false;
+    safeUser.isVice = false;
+    return res.json({ ok: true, user: safeUser });
+  } catch (e) {
+    console.error('password reset failed:', e.message);
+    return res.status(500).json({ ok: false, error: 'بازیابی رمز عبور انجام نشد' });
+  }
+});
+
 
 app.get('/api/auth/session', requireAuth, (req, res) => {
   const isAdmin = !!(req.auth.eitaaId && String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).includes(String(req.auth.eitaaId)));
