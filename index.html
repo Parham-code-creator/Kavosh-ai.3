@@ -4634,6 +4634,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     showToast('ثبت حساب روی سرور ناموفق بود', 'error');
                     return;
                 }
+                delete newUser.password;
+                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (_) {}
 
                 currentUser = newUser;
                 try { persistSession(newUser, true); } catch (e) {}
