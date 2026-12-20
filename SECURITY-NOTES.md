@@ -33,6 +33,7 @@
 - Chat composer model selection routes Gemini and Groq requests to their respective providers.
 - Video URLs are restricted to HTTP/HTTPS; bounded MP4/WebM/OGG uploads are stored in PostgreSQL with MIME signature checks, public playback, and owner-checked deletion.
 - Social profiles, follower/following relationships, and private direct messages are session-bound and persisted in the PostgreSQL application snapshot.
+- Private PDF uploads up to 6 MB are stored in PostgreSQL, validated by PDF signature, downloadable only by the owner (or admin), and deletable by the owner.
 - SEP checkout now calculates duration discounts and discount codes server-side, supports secure free-plan activation, expires pending orders, retries transient verification failures, prevents duplicate activation, and records purchase history.
 - Actual provider connectivity probes for Gemini, Groq, AI Horde, and Hugging Face.
 - CI checks for server syntax, inline frontend JavaScript syntax, and production dependency audit.
