@@ -90,6 +90,8 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3010/api/image/job/unknown)" = "404"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/image/edit)" = "503"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:3010/api/room/join)" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3010/api/room/board?room=ci-room')" = "401"
+          test "$(curl -s -o /dev/null -w '%{http_code}' 'http://127.0.0.1:3010/api/room/chat?room=ci-room')" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-user","phone":"09123456789","password":"TestPass!123"}}' http://127.0.0.1:3010/api/users-sync)" = "403"
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{"phone":"09123456789","newPassword":"TestPass!123"}' http://127.0.0.1:3010/api/password/reset)" = "401"
           test "$(curl -s -o /dev/null -w '%{http_code}' -H 'Origin: https://evil.example' http://127.0.0.1:3010/api/health)" = "403"
@@ -116,6 +118,8 @@ jobs:
           ROOM_JOIN_STATUS=$(curl -s -o /tmp/kavosh-room-join.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room"}' http://127.0.0.1:3010/api/room/join)
           echo "room join status=$ROOM_JOIN_STATUS"; cat /tmp/kavosh-room-join.json
           test "$ROOM_JOIN_STATUS" = "200"
+          curl -fsS -b /tmp/kavosh-cookies.txt 'http://127.0.0.1:3010/api/room/board?room=ci-room' > /tmp/kavosh-room-board.json
+          node -e "const x=require('/tmp/kavosh-room-board.json'); if (!x.ok) process.exit(1)"
           ROOM_CHAT_STATUS=$(curl -s -o /tmp/kavosh-room-chat.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"hello"}' http://127.0.0.1:3010/api/room/chat)
           echo "room chat status=$ROOM_CHAT_STATUS"; cat /tmp/kavosh-room-chat.json
           test "$ROOM_CHAT_STATUS" = "200"
