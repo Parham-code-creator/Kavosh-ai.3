@@ -3003,7 +3003,10 @@ app.post('/api/files/upload', requireAuth, async (req, res) => {
     const body = req.body || {};
     const name = path.basename(String(body.name || 'document.pdf').replace(/[\\\\/\\\\]/g, '/')).replace(/[\\x00-\\x1f\\x7f]/g, '').slice(0, 120) || 'document.pdf';
     const mimeType = String(body.mimeType || 'application/pdf').toLowerCase().split(';')[0].trim();
-    if (mimeType !== 'application/pdf' || !name.toLowerCase().endsWith('.pdf')) return res.status(415).json({ ok: false, error: 'فقط فایل PDF مجاز است' });
+    if (mimeType !== 'application/pdf' || !name.toLowerCase().endsWith('.pdf')) {
+      console.warn('Rejected PDF upload metadata:', { name, mimeType });
+      return res.status(415).json({ ok: false, error: 'فقط فایل PDF مجاز است' });
+    }
     const owner = String(req.auth.username || req.auth.sub).slice(0, 64);
     const uploadIp = String(req.ip || req.socket.remoteAddress || 'unknown');
     if (!allowOtpAttempt(fileUploadLimiter, owner, 15, 60 * 60 * 1000) || !allowOtpAttempt(fileUploadIpLimiter, uploadIp, 30, 60 * 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد آپلود فایل بیش از حد مجاز است' });
