@@ -1456,7 +1456,9 @@
             }, 60000);
         }
 
-        document.addEventListener('DOMContentLoaded', () => {
+        // GLOBAL SCOPE (onclick-safe)
+        function __kavoshBootUI(){
+            try {
             applyLanguage(currentLang);
             initTheme();
             // بازیابی نشست فقط اگر کاربر اجازه ذخیره داده باشد (یا نشست ایتا)
@@ -1515,6 +1517,8 @@
                     if (currentUser && currentUser.username) persistSession(currentUser, true);
                 } catch (e) {}
             }, 3000);
+            } catch(e) { console.error('boot ui', e); }
+        } // end __kavoshBootUI
 
         function getEitaaWebApp() {
             try {
@@ -1537,6 +1541,7 @@
 
         function initEitaaWebApp() {
             try {
+                eitaaAuthDone = false;
                 const wa = getEitaaWebApp();
                 if (!wa) {
                     let tries = 0;
@@ -1583,7 +1588,7 @@
 
         let eitaaAuthDone = false;
         function authenticateWithEitaa(wa) {
-            if (eitaaAuthDone && currentUser && currentUser.fromEitaa) return;
+            /* always re-auth on open */
             wa = wa || getEitaaWebApp();
             if (!wa) return;
 
@@ -1617,7 +1622,7 @@
 
         function tryEitaaClientFallback(wa) {
             try {
-                if (eitaaAuthDone && currentUser && currentUser.fromEitaa) return;
+                /* always re-auth on open */
                 wa = wa || getEitaaWebApp();
                 if (!wa) return;
                 const unsafe = wa.initDataUnsafe || {};
@@ -6432,6 +6437,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
     });
 
+
+        window.addEventListener('pageshow', function () {
+            try { eitaaAuthDone = false; if (typeof initEitaaWebApp === 'function') initEitaaWebApp(); } catch (e) {}
+        });
+        document.addEventListener('visibilitychange', function () {
+            if (document.visibilityState === 'visible') {
+                try { eitaaAuthDone = false; if (typeof initEitaaWebApp === 'function') initEitaaWebApp(); } catch (e) {}
+            }
+        });
+
             // FINAL BIND — always runs
             var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
             __bindNames.forEach(function(n){
@@ -6452,9 +6467,19 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 if (typeof openProfileModal === 'function') window.openProfileModal = openProfileModal;
             } catch (e) {}
             console.log('Kavosh FINAL bind', typeof window.handleSendAction, typeof window.openAuthModal, typeof window.switchTab, typeof window.toggleSidebar);
-            }
-        });
-    </script>
+
+        // start boot once DOM ready
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', function () {
+                try { __kavoshBootUI(); } catch (e) { console.error(e); }
+                try { if (typeof initEitaaWebApp === 'function') initEitaaWebApp(); } catch (e) {}
+            });
+        } else {
+            try { __kavoshBootUI(); } catch (e) { console.error(e); }
+            try { if (typeof initEitaaWebApp === 'function') initEitaaWebApp(); } catch (e) {}
+        }
+    
+}</script>
 
 <script>
 /* bind-touch-v2 critical buttons */
