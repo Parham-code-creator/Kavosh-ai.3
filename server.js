@@ -311,6 +311,8 @@ app.post('/api/send-otp', async (req, res) => {
       }
     }
 
+    // Never leave an unusable code active when the delivery provider failed.
+    if (!sentOk) otpStore.delete(key);
     // هرگز کد را در پاسخ JSON برنگردان
     if (expose && process.env.NODE_ENV !== 'production') console.log(`[OTP DEV LOG ONLY] ${key} => ${code}`);
 
