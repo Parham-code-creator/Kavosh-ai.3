@@ -698,6 +698,7 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
       activations[authenticatedUsername] = activation;
       activations[authenticatedUsername.toLowerCase()] = activation;
       writeActivations(activations);
+      recordPurchaseOnce(receiptId, authenticatedUsername, safePlanName, 0, duration);
       const users = readUsersFile();
       const userIndex = users.findIndex(user => String(user.username).toLowerCase() === authenticatedUsername.toLowerCase());
       if (userIndex >= 0) {
@@ -764,6 +765,20 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
     res.status(500).json({ ok: false, error: 'ایجاد درخواست پرداخت ناموفق بود' });
   }
 });
+
+function recordPurchaseOnce(id, username, planName, amountToman, months) {
+  if (!Array.isArray(v2db.purchases)) v2db.purchases = [];
+  const key = String(id || '');
+  if (!key || v2db.purchases.some(item => item && String(item.id || item.receiptId || '') === key)) return;
+  const amount = Math.max(0, Number(amountToman) || 0);
+  v2db.purchases.push({
+    id: key, receiptId: key, user: String(username || ''),
+    plan: String(planName || ''), planName: String(planName || ''),
+    amount, amountToman: amount, months: Number(months) || 1,
+    status: 'paid', ts: Date.now(), createdAt: Date.now()
+  });
+  v2db.purchases = v2db.purchases.slice(-5000);
+}
 
 async function sepVerify(refNum) {
   const terminalId = process.env.SEP_TERMINAL_ID || process.env.SEP_TERMINAL || '';
@@ -851,6 +866,7 @@ app.all('/api/payment/sep/callback', async (req, res) => {
       activations[meta.username] = activation;
       activations[String(meta.username).toLowerCase()] = activation;
       writeActivations(activations);
+      recordPurchaseOnce(resNum, meta.username, meta.planName, meta.amountToman, meta.months);
       const users = readUsersFile();
       const userIndex = users.findIndex(u => String(u.username).toLowerCase() === String(meta.username).toLowerCase());
       if (userIndex >= 0) {
@@ -899,6 +915,7 @@ async function retrySepPaymentVerification(resNum, meta) {
         activations[meta.username] = activation;
         activations[String(meta.username).toLowerCase()] = activation;
         writeActivations(activations);
+        recordPurchaseOnce(resNum, meta.username, meta.planName, meta.amountToman, meta.months);
         const users = readUsersFile();
         const userIndex = users.findIndex(u => String(u.username).toLowerCase() === String(meta.username).toLowerCase());
         if (userIndex >= 0) {
