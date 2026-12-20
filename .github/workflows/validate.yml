@@ -103,6 +103,8 @@ jobs:
           node -e "const x=require('/tmp/kavosh-free-activation.json'); if (!x.ok || !x.free || x.amountToman !== 0 || x.months !== 3) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-upgraded-quota.json
           node -e "const x=require('/tmp/kavosh-upgraded-quota.json'); if (!x.ok || x.messages.limit !== 100 || x.images.limit !== 15) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/purchases > /tmp/kavosh-purchases.json
+          node -e "const x=require('/tmp/kavosh-purchases.json'); if (!x.ok || !x.items || !x.items.some(p => p.plan === 'پرو' && p.status === 'paid' && p.amount === 0)) process.exit(1)"
           test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"planName":"پرو","months":3,"discountCode":"NOT-A-REAL-CODE"}' http://127.0.0.1:3010/api/payment/sep/create)" = "400"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me.json
           node -e "const x=require('/tmp/kavosh-me.json'); console.log('me',x); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
