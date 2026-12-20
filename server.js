@@ -1962,6 +1962,8 @@ const socialFollowLimiter = new Map();
 const socialDmLimiter = new Map();
 const videoUploadLimiter = new Map();
 const videoUploadIpLimiter = new Map();
+const fileUploadLimiter = new Map();
+const fileUploadIpLimiter = new Map();
 const quotaUsage = new Map();
 function hashUserPassword(password, salt) {
   const actualSalt = salt || crypto.randomBytes(16).toString('base64url');
@@ -2920,12 +2922,52 @@ app.post('/api/ktba/repair', requireAdmin, (req, res) => {
   res.json({ ok: true, ...v2db.ktba });
 });
 
-app.post('/api/files/upload', requireAuth, (req, res) => {
-  const name = String((req.body && req.body.name) || 'upload.txt').slice(0, 80);
-  const content = String((req.body && req.body.content) || '');
-  const item = { id: uid('file'), name, size: Buffer.byteLength(content, 'utf8'), ts: Date.now() };
-  v2db.files.push(item);
-  res.json({ ok: true, item });
+app.post('/api/files/upload', requireAuth, async (req, res) => {
+  try {
+    if (!dbReady || !pgPool) return res.status(503).json({ ok: false, error: 'ذخیره‌سازی فایل هنوز آماده نیست' });
+    const body = req.body || {};
+    const name = path.basename(String(body.name || 'document.pdf').replace(/[\\\\/\\\\]/g, '/')).replace(/[\\x00-\\x1f\\x7f]/g, '').slice(0, 120) || 'document.pdf';
+    const mimeType = String(body.mimeType || 'application/pdf').toLowerCase().split(';')[0].trim();
+    if (mimeType !== 'application/pdf' || !name.toLowerCase().endsWith('.pdf')) return res.status(415).json({ ok: false, error: 'فقط فایل PDF مجاز است' });
+    const owner = String(req.auth.username || req.auth.sub).slice(0, 64);
+    const uploadIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(fileUploadLimiter, owner, 15, 60 * 60 * 1000) || !allowOtpAttempt(fileUploadIpLimiter, uploadIp, 30, 60 * 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد آپلود فایل بیش از حد مجاز است' });
+    let encoded = String(body.dataBase64 || '');
+    if (encoded.startsWith('data:')) encoded = encoded.slice(encoded.indexOf(',') + 1);
+    if (!encoded || encoded.length > 8.5 * 1024 * 1024 || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) return res.status(413).json({ ok: false, error: 'فایل خالی، نامعتبر یا بزرگ‌تر از ۶ مگابایت است' });
+    const content = Buffer.from(encoded, 'base64');
+    if (!content.length || content.length > 6 * 1024 * 1024 || content.subarray(0, 5).toString('ascii') !== '%PDF-') return res.status(415).json({ ok: false, error: 'محتوای فایل PDF معتبر نیست یا حجم آن بیش از ۶ مگابایت است' });
+    const id = uid('file');
+    const mediaId = uid('media');
+    await pgPool.query('INSERT INTO kavosh_media (id, owner, filename, mime_type, content, created_at) VALUES ($1,$2,$3,$4,$5,$6)', [mediaId, owner, name, mimeType, content, Date.now()]);
+    const item = { id, mediaId, name, size: content.length, owner, ts: Date.now(), type: 'application/pdf' };
+    v2db.files.push(item);
+    res.json({ ok: true, item, downloadUrl: '/api/files/' + encodeURIComponent(id) + '/download' });
+  } catch (error) {
+    console.error('PDF upload failed:', error.message);
+    res.status(500).json({ ok: false, error: 'ذخیره فایل PDF ناموفق بود' });
+  }
+});
+
+app.get('/api/files/:id/download', requireAuth, async (req, res) => {
+  try {
+    const item = v2db.files.find(f => f && f.id === String(req.params.id || '').slice(0, 100));
+    if (!item || !item.mediaId) return res.status(404).json({ ok: false, error: 'فایل پیدا نشد' });
+    const owner = String(req.auth.username || req.auth.sub);
+    if (item.owner !== owner && !isAdminSession(req.auth)) return res.status(403).json({ ok: false, error: 'دسترسی به این فایل مجاز نیست' });
+    const result = await pgPool.query('SELECT filename, mime_type, content FROM kavosh_media WHERE id = $1 AND owner = $2', [item.mediaId, item.owner]);
+    if (!result.rows.length) return res.status(404).json({ ok: false, error: 'محتوای فایل پیدا نشد' });
+    const media = result.rows[0];
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Length', media.content.length);
+    res.setHeader('Content-Disposition', 'attachment; filename="document.pdf"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.send(media.content);
+  } catch (error) {
+    console.error('PDF download failed:', error.message);
+    res.status(500).json({ ok: false, error: 'دریافت فایل ناموفق بود' });
+  }
 });
 
 app.get('/api/owner/requests/today', requireAdmin, (req, res) => {
