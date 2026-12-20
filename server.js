@@ -1274,7 +1274,7 @@ app.get('/api/users-sync', requireAdmin, (req, res) => {
   res.json({ users });
 });
 
-app.post('/api/users-sync', (req, res) => {
+app.post('/api/users-sync', async (req, res) => {
   try {
     const incoming = req.body && req.body.user;
     if (!incoming || !incoming.username) return res.status(400).json({ ok: false, error: 'user required' });
@@ -1309,6 +1309,7 @@ app.post('/api/users-sync', (req, res) => {
       if (typeof pendingPayments !== 'undefined') {
         for (const [paymentId, payment] of pendingPayments.entries()) if (payment && String(payment.username).toLowerCase() === username.toLowerCase()) pendingPayments.delete(paymentId);
       }
+      if (pgPool && dbReady) await pgPool.query('DELETE FROM kavosh_media WHERE owner = $1', [username]).catch(error => console.error('media cleanup failed:', error.message));
       try {
         const chatFile = path.join(CHATS_DIR, username + '.json');
         if (fs.existsSync(chatFile)) fs.unlinkSync(chatFile);
@@ -2575,12 +2576,53 @@ app.post('/api/videos', requireAuth, (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/videos/upload', requireAuth, (req, res) => {
-  // آپلود باینری کامل نیاز به multer دارد؛ اینجا متادیتا
-  const title = String((req.body && req.body.title) || 'آپلود').slice(0, 120);
-  const item = { id: uid('vid'), title, url: '', owner: String(req.auth.username || req.auth.sub), status: 'pending-upload', ts: Date.now() };
-  v2db.videos.push(item);
-  res.json({ ok: true, item, hint: 'برای فایل حجیم از استوریج جدا استفاده کنید' });
+app.post('/api/videos/upload', requireAuth, async (req, res) => {
+  try {
+    if (!dbReady || !pgPool) return res.status(503).json({ ok: false, error: 'ذخیره‌سازی رسانه هنوز آماده نیست' });
+    const body = req.body || {};
+    const title = String(body.title || 'ویدئو').trim().slice(0, 120);
+    const filename = path.basename(String(body.filename || 'video').replace(/[\\\\/\\\\]/g, '/')).replace(/[\\x00-\\x1f]/g, '').slice(0, 160) || 'video';
+    const mimeType = String(body.mimeType || '').toLowerCase().split(';')[0].trim();
+    if (!['video/mp4', 'video/webm', 'video/ogg'].includes(mimeType)) return res.status(415).json({ ok: false, error: 'فرمت مجاز: MP4، WebM یا OGG' });
+    let encoded = String(body.dataBase64 || '');
+    if (encoded.startsWith('data:')) encoded = encoded.slice(encoded.indexOf(',') + 1);
+    if (!encoded || encoded.length > 14 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'حجم فایل ویدئو بیش از حد مجاز است' });
+    const content = Buffer.from(encoded, 'base64');
+    if (!content.length || content.length > 10 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'حداکثر حجم ویدئو ۱۰ مگابایت است' });
+    const owner = String(req.auth.username || req.auth.sub);
+    const mediaId = uid('media');
+    await pgPool.query(
+      'INSERT INTO kavosh_media (id, owner, filename, mime_type, content, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+      [mediaId, owner, filename, mimeType, content, Date.now()]
+    );
+    const item = { id: uid('vid'), mediaId, title, url: '/api/videos/' + encodeURIComponent(mediaId) + '/stream', owner, status: 'published', ts: Date.now() };
+    v2db.videos.push(item);
+    v2db.videos = v2db.videos.slice(-500);
+    res.json({ ok: true, item });
+  } catch (error) {
+    console.error('video upload failed:', error.message);
+    res.status(500).json({ ok: false, error: 'ذخیره ویدئو ناموفق بود' });
+  }
+});
+
+app.get('/api/videos/:id/stream', async (req, res) => {
+  try {
+    const id = String(req.params.id || '').slice(0, 100);
+    const item = v2db.videos.find(v => v && v.mediaId === id && v.status === 'published');
+    if (!item || !pgPool || !dbReady) return res.status(404).json({ ok: false, error: 'ویدئو پیدا نشد' });
+    const result = await pgPool.query('SELECT filename, mime_type, content FROM kavosh_media WHERE id = $1', [id]);
+    if (!result.rows.length) return res.status(404).json({ ok: false, error: 'فایل ویدئو پیدا نشد' });
+    const media = result.rows[0];
+    res.setHeader('Content-Type', media.mime_type);
+    res.setHeader('Content-Length', media.content.length);
+    res.setHeader('Content-Disposition', 'inline; filename="' + String(media.filename).replace(/["\\\\]/g, '') + '"');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(media.content);
+  } catch (error) {
+    console.error('video stream failed:', error.message);
+    res.status(500).json({ ok: false, error: 'دریافت ویدئو ناموفق بود' });
+  }
 });
 
 app.get('/api/video', (req, res) => {
@@ -2749,6 +2791,15 @@ async function initializePostgres() {
     state_value JSONB NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
+  await pgPool.query(`CREATE TABLE IF NOT EXISTS kavosh_media (
+    id TEXT PRIMARY KEY,
+    owner TEXT NOT NULL,
+    filename TEXT NOT NULL,
+    mime_type TEXT NOT NULL,
+    content BYTEA NOT NULL,
+    created_at BIGINT NOT NULL
+  )`);
+  await pgPool.query('CREATE INDEX IF NOT EXISTS kavosh_media_owner_idx ON kavosh_media(owner)');
   const result = await pgPool.query('SELECT state_value FROM kavosh_app_state WHERE state_key = $1', ['main']);
   if (result.rows.length) {
     const saved = result.rows[0].state_value || {};
