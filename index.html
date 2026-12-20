@@ -1592,9 +1592,7 @@
             wa = wa || getEitaaWebApp();
             if (!wa) return;
 
-            // فوری از کلاینت
-            tryEitaaClientFallback(wa);
-
+            // اطلاعات initDataUnsafe فقط برای نمایش است و هرگز مبنای ورود معتبر نیست.
             const initData = wa.initData ? String(wa.initData) : '';
             if (!initData) return;
 
@@ -1610,13 +1608,11 @@
                     eitaaAuthDone = true;
                     loginFromEitaaUser(data.user);
                 } else {
-                    console.warn('eitaa-auth soft fail', data);
-                    tryEitaaClientFallback(wa);
+                    console.warn('eitaa-auth rejected; no client-side identity fallback is permitted', data);
                 }
             })
             .catch(function (err) {
-                console.warn('eitaa-auth network', err);
-                tryEitaaClientFallback(wa);
+                console.warn('eitaa-auth network error', err);
             });
         }
 
