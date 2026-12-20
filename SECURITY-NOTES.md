@@ -47,3 +47,5 @@
 
 ## Deployment warning
 Do not merge or deploy this branch to the production Render service until the remaining work is complete and the integration tests pass. Keep `main` as the rollback point.
+
+- PDF uploads are limited to 6 MB, signature-checked, stored in PostgreSQL, and downloadable only by the owning signed-in account (or an authorized administrator).
