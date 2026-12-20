@@ -19,13 +19,23 @@ let dbReady = false;
 let persistQueue = Promise.resolve();
 
 const corsOrigins = String(process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
-app.use(cors({
-  origin(origin, callback) {
-    if (!origin || corsOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error('Origin is not allowed by CORS'));
-  },
-  credentials: true
-}));
+app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const host = req.get('host');
+  const sameOrigin = !!origin && (origin === 'https://' + host || origin === 'http://' + host);
+  const allowed = !origin || sameOrigin || corsOrigins.includes(origin);
+  if (!allowed) return res.status(403).json({ ok: false, error: 'Origin is not allowed' });
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  }
+  if (req.method === 'OPTIONS') return res.sendStatus(204);
+  next();
+});
 app.use(express.json({ limit: '25mb' }));
 // Save successful write requests after their handlers have updated application state.
 app.use((req, res, next) => {
@@ -1523,7 +1533,7 @@ app.post('/api/auth/login', (req, res) => {
       exp: Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60
     });
     res.cookie('kavosh_session', token, {
-      httpOnly: true, secure: process.env.NODE_ENV === 'production',
+      httpOnly: true, secure: process.env.NODE_ENV !== 'development',
       sameSite: 'lax', path: '/', maxAge: 7 * 24 * 60 * 60 * 1000
     });
     const safeUser = { ...user };
