@@ -165,7 +165,7 @@
     if(!HTMLCanvasElement.prototype.captureStream||!window.MediaRecorder){status.textContent='مرورگر شما خروجی ویدیویی را پشتیبانی نمی‌کند.';return;}
     const start=Math.max(0,Number($('#kn-start',root).value)||0), end=Number($('#kn-end',root).value)||video.duration;
     if(!Number.isFinite(end)||end<=start||start>=video.duration){status.textContent='محدوده برش معتبر نیست.';return;}
-    const quality=Number($('#kn-quality',root).value), factor=Math.min(1,quality/Math.max(video.videoWidth,video.videoHeight));
+    const quality=Number($('#kn-quality',root).value), factor=Math.min(2,quality/Math.max(video.videoWidth,video.videoHeight));
     const canvas=document.createElement('canvas'), rot=Number($('#kn-rotate',root).value);
     const sw=Math.round(video.videoWidth*factor), sh=Math.round(video.videoHeight*factor);
     canvas.width=rot%180?sh:sw;canvas.height=rot%180?sw:sh;
