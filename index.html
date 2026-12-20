@@ -1057,7 +1057,8 @@
                             <input type="text" id="recover-otp" maxlength="6" placeholder="کد تأیید" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                             <button type="button" id="btn-recover-otp" onclick="window.sendRecoverOtp&&window.sendRecoverOtp();return false;" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                         </div>
-                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount();return false;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
+                        <input type="password" id="recover-new-password" minlength="8" maxlength="30" placeholder="رمز عبور جدید (۸ تا ۳۰ کاراکتر)" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr" autocomplete="new-password">
+                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount();return false;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید کد و تغییر رمز</button>
                         <div id="recover-result" style="display:none;" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-slate-200 space-y-1"></div>
                     </div>
                 </div>
@@ -5114,101 +5115,46 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         async function submitRecoverAccount() {
             const phone = (document.getElementById('recover-phone')?.value || '').trim();
             const code = (document.getElementById('recover-otp')?.value || '').trim();
-            if (!phone || !code) { showToast('شماره و کد تأیید را وارد کنید', 'error'); return; }
+            const newPassword = document.getElementById('recover-new-password')?.value || '';
+            if (!phone || !code || newPassword.length < 8 || newPassword.length > 30) {
+                showToast('شماره، کد تأیید و رمز جدید معتبر را وارد کنید', 'error');
+                return;
+            }
             try {
-                const res = await fetch('/api/verify-otp', {
+                const verifyRes = await fetch('/api/verify-otp', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ phone, code })
                 });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) { showToast(data.error || 'کد نادرست است', 'error'); return; }
-            } catch (e) {
-                showToast('خطا در بررسی کد', 'error');
-                return;
-            }
-
-            await pullUsersFromServer();
-            const norm = (p) => String(p || '').replace(/\D/g, '').replace(/^98/, '0');
-            const p = norm(phone);
-            let user = usersDB.find(u => norm(u.phone) === p);
-            if (!user) {
-                showToast('حسابی با این شماره یافت نشد', 'error');
-                return;
-            }
-            // اگر uid نداشت بساز
-            if (!user.uid) {
-                user.uid = generateAccountUid(user);
-                const idx = usersDB.findIndex(u => u.username === user.username);
-                if (idx >= 0) {
-                    usersDB[idx].uid = user.uid;
-                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
+                const verifyData = await verifyRes.json().catch(() => ({}));
+                if (!verifyRes.ok || !verifyData.verified) {
+                    showToast(verifyData.error || 'کد تأیید نادرست است', 'error');
+                    return;
                 }
-            }
-
-            const box = document.getElementById('recover-result');
-            if (box) {
-                box.style.display = 'block';
-                box.innerHTML = `
-                    <div><b>نام کاربری:</b> <span dir="ltr">${escapeHtml(user.username)}</span></div>
-                    <div><b>شناسه:</b> <span dir="ltr">${escapeHtml(user.uid || '—')}</span></div>
-                    <div class="text-[10px] text-emerald-300/90 pt-1">در حال ورود خودکار...</div>`;
-            }
-
-            currentUser = normalizeSessionUser(user);
-            persistSession(currentUser, true);
-            updateUIForUser(
-                currentUser.isAdmin ? (user.username + ' (مدیر کل)') : user.username,
-                !!currentUser.isAdmin,
-                !!currentUser.isVice
-            );
-            updateQuotaUI();
-            await loadUserChats();
-            restoreLastChatOrNew();
-            setTimeout(() => {
-                closeAuthModal();
-                showToast('حساب بازیابی و وارد شدید');
-            }, 1200);
-        }
-
-        async function handleLogin(e) {
-            e.preventDefault();
-            const username = document.getElementById('login-username').value.trim();
-            const password = document.getElementById('login-password').value;
-            const uid = (document.getElementById('login-uid')?.value || '').trim();
-            const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
-            if (!username || !password) {
-                showToast('نام کاربری و رمز عبور را وارد کنید', 'error');
-                return;
-            }
-            try {
-                const response = await fetch('/api/auth/login', {
+                const resetRes = await fetch('/api/password/reset', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ username, password, uid })
+                    body: JSON.stringify({ phone, newPassword })
                 });
-                const data = await response.json().catch(() => ({}));
-                if (!response.ok || !data.ok || !data.user) {
-                    showToast(data.error || 'ورود ناموفق بود', 'error');
+                const data = await resetRes.json().catch(() => ({}));
+                if (!resetRes.ok || !data.ok || !data.user) {
+                    showToast(data.error || 'تغییر رمز انجام نشد', 'error');
                     return;
                 }
-                const user = data.user;
-                if (user.banUntil && Date.now() < user.banUntil) {
-                    showToast('حساب کاربری شما مسدود است', 'error');
-                    return;
+                currentUser = normalizeSessionUser(data.user);
+                persistSession(currentUser, true);
+                const box = document.getElementById('recover-result');
+                if (box) {
+                    box.style.display = 'block';
+                    box.textContent = 'رمز عبور با موفقیت تغییر کرد و وارد حساب شدید.';
                 }
-                currentUser = normalizeSessionUser(user);
-                persistSession(currentUser, remember);
                 updateUIForUser(currentUser.username, !!currentUser.isAdmin, false);
-                try { await refreshMyPlanFromServer(); } catch (_) {}
                 updateQuotaUI();
                 await loadUserChats();
                 restoreLastChatOrNew();
-                closeAuthModal();
-                showToast(remember ? 'با موفقیت وارد شدید و نشست ذخیره شد' : 'با موفقیت وارد شدید');
-            } catch (err) {
-                console.error('login error', err);
+                showToast('رمز عبور تغییر کرد و ورود انجام شد');
+            } catch (e) {
                 showToast('ارتباط با سرور برقرار نشد', 'error');
             }
         }
