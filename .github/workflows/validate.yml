@@ -77,8 +77,14 @@ jobs:
           node -e "const x=require('/tmp/kavosh-me.json'); console.log('me',x); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-login","uid":"CI-UID-5678"}}' http://127.0.0.1:3010/api/users-sync > /tmp/kavosh-sync.json
           node -e "const x=require('/tmp/kavosh-sync.json'); console.log('sync',x); if (!x.ok || !x.updated) process.exit(1)"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room"}' http://127.0.0.1:3010/api/room/join)" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"hello"}' http://127.0.0.1:3010/api/room/chat)" = "200"
-          test "$(curl -s -o /dev/null -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"remember this"}' http://127.0.0.1:3010/api/memory)" = "200"
+          ROOM_JOIN_STATUS=$(curl -s -o /tmp/kavosh-room-join.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room"}' http://127.0.0.1:3010/api/room/join)
+          echo "room join status=$ROOM_JOIN_STATUS"; cat /tmp/kavosh-room-join.json
+          test "$ROOM_JOIN_STATUS" = "200"
+          ROOM_CHAT_STATUS=$(curl -s -o /tmp/kavosh-room-chat.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"hello"}' http://127.0.0.1:3010/api/room/chat)
+          echo "room chat status=$ROOM_CHAT_STATUS"; cat /tmp/kavosh-room-chat.json
+          test "$ROOM_CHAT_STATUS" = "200"
+          MEMORY_STATUS=$(curl -s -o /tmp/kavosh-memory.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"room":"ci-room","text":"remember this"}' http://127.0.0.1:3010/api/memory)
+          echo "memory status=$MEMORY_STATUS"; cat /tmp/kavosh-memory.json
+          test "$MEMORY_STATUS" = "200"
           echo "Server smoke and authenticated integration tests passed."
       - run: node -e "const p=require('./package.json'); if (!p.scripts || !p.scripts.start || !p.dependencies.pg) process.exit(1)"
