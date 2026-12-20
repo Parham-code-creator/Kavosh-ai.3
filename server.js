@@ -21,7 +21,7 @@ let persistQueue = Promise.resolve();
 const corsOrigins = String(process.env.CORS_ORIGINS || '').split(',').map(x => x.trim()).filter(Boolean);
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || !corsOrigins.length || corsOrigins.includes(origin)) return callback(null, true);
+    if (!origin || corsOrigins.includes(origin)) return callback(null, true);
     return callback(new Error('Origin is not allowed by CORS'));
   },
   credentials: true
@@ -1461,6 +1461,8 @@ app.post('/api/eitaa-auth', (req, res) => {
       return res.status(401).json({ ok: false, verified: false, error: result.error || 'Eitaa authentication failed' });
     }
     const user = buildEitaaUserPayload(result.user, result.deviceId);
+    const adminIds = String(process.env.ADMIN_EITAA_IDS || '').split(',').map(x => x.trim()).filter(Boolean);
+    user.isAdmin = adminIds.includes(String(result.user.id));
     if (!sessionSecret()) {
       return res.status(503).json({ ok: false, verified: false, error: 'SESSION_SECRET is not configured on the server' });
     }
@@ -1693,14 +1695,14 @@ app.get('/api/plans', (req, res) => {
   res.json({ ok: true, plans: v2db.plans });
 });
 
-app.get('/api/purchases', requireAuth, (req, res) => {
+app.get('/api/purchases', requireSelfOrAdmin, (req, res) => {
   const user = String(req.query.user || '');
   const list = user ? v2db.purchases.filter(p => p.user === user) : v2db.purchases;
   res.json({ ok: true, items: list });
 });
 
 app.post('/api/purchases', requireAuth, (req, res) => {
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const planId = String((req.body && req.body.planId) || '');
   const plan = v2db.plans.find(p => p.id === planId) || { id: planId, name: planId, price: 0 };
   const item = { id: uid('pur'), user, planId: plan.id, name: plan.name, price: plan.price, status: 'pending', ts: Date.now() };
@@ -1813,7 +1815,7 @@ app.get('/api/tickets', (req, res) => {
 });
 
 app.post('/api/tickets', (req, res) => {
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   const text = String((req.body && req.body.text) || '').slice(0, 2000);
   if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
   const item = { id: uid('tk'), user, text, status: 'open', replies: [], ts: Date.now() };
