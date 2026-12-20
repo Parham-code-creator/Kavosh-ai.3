@@ -1323,6 +1323,9 @@ app.post('/api/users-sync', (req, res) => {
         v2db.tickets = v2db.tickets.filter(x => !owned(x.user));
         v2db.purchases = v2db.purchases.filter(x => !owned(x.user));
         v2db.notifications = v2db.notifications.filter(x => !owned(x.user));
+        v2db.follows = v2db.follows.filter(x => !owned(x.follower) && !owned(x.following));
+        v2db.directMessages = v2db.directMessages.filter(x => !owned(x.from) && !owned(x.to));
+        if (v2db.profiles) delete v2db.profiles[username];
         v2db.messages = v2db.messages.filter(x => !owned(x.user));
         v2db.videos = v2db.videos.filter(x => !owned(x.owner));
         for (const [jobId, job] of imageJobs.entries()) if (job && owned(job.owner)) imageJobs.delete(jobId);
@@ -2075,6 +2078,9 @@ const v2db = {
     { id: 'pro', name: 'پرو', price: 50000 }
   ],
   notifications: [],
+  follows: [],
+  directMessages: [],
+  profiles: {},
   messages: [],
   rooms: {},
   videos: [],
@@ -2376,6 +2382,94 @@ app.post('/api/notifications', requireAuth, (req, res) => {
   const item = { id: uid('nt'), user, text, ts: Date.now() };
   v2db.notifications.push(item);
   res.json({ ok: true, item });
+});
+
+function socialUserExists(username) {
+  const key = String(username || '').toLowerCase();
+  return !!(key && (readUsersFile().some(u => u && String(u.username).toLowerCase() === key) ||
+    (v2db.profiles && Object.keys(v2db.profiles).some(name => name.toLowerCase() === key))));
+}
+
+app.get('/api/social/profile/:username', (req, res) => {
+  const username = String(req.params.username || '').trim().slice(0, 64);
+  const stored = (v2db.profiles && v2db.profiles[username]) || {};
+  const user = readUsersFile().find(u => u && String(u.username).toLowerCase() === username.toLowerCase()) || {};
+  res.json({
+    ok: true,
+    profile: {
+      username,
+      displayName: String(stored.displayName || user.displayName || username).slice(0, 80),
+      bio: String(stored.bio || '').slice(0, 280),
+      avatarUrl: String(stored.avatarUrl || '').slice(0, 500),
+      followers: v2db.follows.filter(x => x.following === username).length,
+      following: v2db.follows.filter(x => x.follower === username).length
+    }
+  });
+});
+
+app.post('/api/social/profile', requireAuth, (req, res) => {
+  const username = String(req.auth.username || req.auth.sub).slice(0, 64);
+  const body = req.body || {};
+  const current = (v2db.profiles[username] && typeof v2db.profiles[username] === 'object') ? v2db.profiles[username] : {};
+  if (typeof body.displayName === 'string') current.displayName = body.displayName.trim().slice(0, 80);
+  if (typeof body.bio === 'string') current.bio = body.bio.trim().slice(0, 280);
+  if (typeof body.avatarUrl === 'string') {
+    const avatar = body.avatarUrl.trim().slice(0, 500);
+    if (avatar) {
+      try { const parsed = new URL(avatar); if (!['https:', 'http:'].includes(parsed.protocol)) return res.status(400).json({ ok: false, error: 'آدرس تصویر پروفایل معتبر نیست' }); }
+      catch (_) { return res.status(400).json({ ok: false, error: 'آدرس تصویر پروفایل معتبر نیست' }); }
+    }
+    current.avatarUrl = avatar;
+  }
+  current.updatedAt = Date.now();
+  v2db.profiles[username] = current;
+  res.json({ ok: true, profile: { username, ...current } });
+});
+
+app.post('/api/social/follow', requireAuth, (req, res) => {
+  const follower = String(req.auth.username || req.auth.sub).slice(0, 64);
+  const following = String((req.body && req.body.username) || '').trim().slice(0, 64);
+  if (!following || !/^[\\p{L}\\p{N}_-]{2,64}$/u.test(following) || following.toLowerCase() === follower.toLowerCase()) return res.status(400).json({ ok: false, error: 'نام کاربری مقصد معتبر نیست' });
+  if (!socialUserExists(following)) return res.status(404).json({ ok: false, error: 'کاربر پیدا نشد' });
+  const index = v2db.follows.findIndex(x => x.follower === follower && x.following.toLowerCase() === following.toLowerCase());
+  let isFollowing = true;
+  if (index >= 0) { v2db.follows.splice(index, 1); isFollowing = false; }
+  else v2db.follows.push({ follower, following, ts: Date.now() });
+  res.json({ ok: true, following: isFollowing });
+});
+
+app.get('/api/social/followers/:username', (req, res) => {
+  const username = String(req.params.username || '').slice(0, 64);
+  res.json({ ok: true, users: v2db.follows.filter(x => x.following.toLowerCase() === username.toLowerCase()).map(x => x.follower).slice(-500) });
+});
+
+app.get('/api/social/following/:username', (req, res) => {
+  const username = String(req.params.username || '').slice(0, 64);
+  res.json({ ok: true, users: v2db.follows.filter(x => x.follower.toLowerCase() === username.toLowerCase()).map(x => x.following).slice(-500) });
+});
+
+app.post('/api/social/messages', requireAuth, (req, res) => {
+  const from = String(req.auth.username || req.auth.sub).slice(0, 64);
+  const to = String((req.body && req.body.to) || '').trim().slice(0, 64);
+  const message = String((req.body && req.body.text) || '').trim().slice(0, 2000);
+  if (!to || to.toLowerCase() === from.toLowerCase() || !socialUserExists(to)) return res.status(404).json({ ok: false, error: 'گیرنده معتبر پیدا نشد' });
+  if (!message) return res.status(400).json({ ok: false, error: 'متن پیام خالی است' });
+  const item = { id: uid('dm'), from, to, text: message, ts: Date.now(), read: false };
+  v2db.directMessages.push(item);
+  v2db.directMessages = v2db.directMessages.slice(-5000);
+  v2db.notifications.push({ id: uid('nt'), user: to, text: 'پیام خصوصی جدید از ' + from, ts: Date.now() });
+  res.json({ ok: true, item: { id: item.id, from, to, text: item.text, ts: item.ts } });
+});
+
+app.get('/api/social/messages/:username', requireAuth, (req, res) => {
+  const user = String(req.auth.username || req.auth.sub).slice(0, 64);
+  const other = String(req.params.username || '').slice(0, 64);
+  if (!socialUserExists(other)) return res.status(404).json({ ok: false, error: 'کاربر پیدا نشد' });
+  const items = v2db.directMessages.filter(x =>
+    (x.from === user && x.to.toLowerCase() === other.toLowerCase()) ||
+    (x.to === user && x.from.toLowerCase() === other.toLowerCase())
+  ).slice(-100);
+  res.json({ ok: true, items });
 });
 
 app.get('/api/messages', (req, res) => {
