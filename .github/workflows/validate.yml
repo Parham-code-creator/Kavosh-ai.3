@@ -89,6 +89,8 @@ jobs:
           echo "login ok"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/auth/session > /tmp/kavosh-session.json
           node -e "const x=require('/tmp/kavosh-session.json'); console.log('session',x); if (!x.ok || x.user.username !== 'ci-login' || x.user.isAdmin) process.exit(1)"
+          curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/quota > /tmp/kavosh-quota.json
+          node -e "const x=require('/tmp/kavosh-quota.json'); if (!x.ok || x.messages.limit !== 25 || x.images.limit !== 2) process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt http://127.0.0.1:3010/api/me > /tmp/kavosh-me.json
           node -e "const x=require('/tmp/kavosh-me.json'); console.log('me',x); if (!x.ok || x.user.username !== 'ci-login') process.exit(1)"
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"user":{"username":"ci-login","uid":"CI-UID-5678"}}' http://127.0.0.1:3010/api/users-sync > /tmp/kavosh-sync.json
