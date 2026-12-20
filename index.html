@@ -6648,9 +6648,11 @@ async function v2AddGrade(){
   var score=Number((document.getElementById('v2-grade-score')||{}).value||0);
   var out=document.getElementById('v2-grade-out');
   try{
-    var d=await (await fetch('/api/grades',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user:v2User(),subject:subject,score:score})})).json();
-    out.textContent=d.ok?('نمره ثبت شد'):'خطا';
-  }catch(e){ out.textContent='خطا'; }
+    var r=await fetch('/api/grades',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subject:subject,score:score})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'ثبت نمره فقط برای مدیر مجاز است');
+    out.textContent='نمره ثبت شد';
+  }catch(e){ out.textContent=e.message||'خطا'; }
 }
 async function v2Bourse(){
   var out=document.getElementById('v2-bourse-out');
@@ -6680,17 +6682,26 @@ async function v2RoomJoin(){
 async function v2RoomSaveBoard(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
   var board=(document.getElementById('v2-room-board')||{}).value||'';
-  await fetch('/api/room/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,board:board})});
   var out=document.getElementById('v2-room-out');
-  if(out) out.textContent='تخته ذخیره شد';
+  try{
+    var r=await fetch('/api/room/board',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,board:board})});
+    var d=await r.json().catch(()=>({}));
+    if(!r.ok||!d.ok) throw new Error(d.error||'ذخیره تخته ناموفق بود');
+    if(out) out.textContent='تخته ذخیره شد';
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2RoomChat(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
   var text=(document.getElementById('v2-room-chat')||{}).value||'';
-  await fetch('/api/room/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,user:v2User(),text:text})});
-  var d=await (await fetch('/api/room/chat?room='+encodeURIComponent(room))).json();
   var out=document.getElementById('v2-room-out');
-  out.innerHTML=(d.items||[]).map(function(m){return '<div class="p-1 rounded bg-slate-800/80"><b>'+String(m.user).replace(/</g,'&lt;')+':</b> '+String(m.text).replace(/</g,'&lt;')+'</div>';}).join('');
+  try{
+    var sent=await fetch('/api/room/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,text:text})});
+    var sentData=await sent.json().catch(()=>({}));
+    if(!sent.ok||!sentData.ok) throw new Error(sentData.error||'ارسال پیام ناموفق بود');
+    var d=await (await fetch('/api/room/chat?room='+encodeURIComponent(room))).json();
+    out.innerHTML=(d.items||[]).map(function(m){return '<div class="p-1 rounded bg-slate-800/80"><b>'+String(m.user).replace(/</g,'&lt;')+':</b> '+String(m.text).replace(/</g,'&lt;')+'</div>';}).join('');
+    var input=document.getElementById('v2-room-chat'); if(input) input.value='';
+  }catch(e){ if(out) out.textContent=e.message||'خطا'; }
 }
 async function v2Shop(){
   var out=document.getElementById('v2-shop-out');
