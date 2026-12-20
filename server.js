@@ -67,6 +67,9 @@ const otpStore = new Map(); // email -> { code, expires }
 const verifiedOtpStore = new Map(); // contact -> verified-until
 const otpRequestLimiter = new Map();
 const otpVerifyLimiter = new Map();
+const otpRequestIpLimiter = new Map();
+const otpVerifyIpLimiter = new Map();
+const passwordResetIpLimiter = new Map();
 function allowOtpAttempt(store, key, limit, windowMs) {
   const now = Date.now();
   const row = store.get(key);
@@ -199,6 +202,10 @@ async function sendOtpSms(phone, code) {
 // ==================== ارسال کد تأیید (ایمیل یا موبایل) ====================
 app.post('/api/send-otp', async (req, res) => {
   try {
+    const requestIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(otpRequestIpLimiter, requestIp, 20, 15 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'درخواست‌های این اتصال بیش از حد مجاز است؛ کمی بعد تلاش کنید' });
+    }
     const rawPhone = req.body.phone || '';
     const rawEmail = req.body.email || '';
     const asPhone = isValidPhone(rawPhone) ? normalizePhone(rawPhone) : (isValidPhone(rawEmail) ? normalizePhone(rawEmail) : '');
@@ -262,6 +269,10 @@ app.post('/api/send-otp', async (req, res) => {
 // ==================== بررسی کد تأیید ====================
 app.post('/api/verify-otp', async (req, res) => {
   try {
+    const requestIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(otpVerifyIpLimiter, requestIp, 30, 15 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'تلاش‌های تأیید از این اتصال بیش از حد مجاز است' });
+    }
     const rawPhone = req.body.phone || '';
     const rawEmail = req.body.email || '';
     const asPhone = isValidPhone(rawPhone) ? normalizePhone(rawPhone) : (isValidPhone(rawEmail) ? normalizePhone(rawEmail) : '');
@@ -1624,6 +1635,10 @@ app.post('/api/auth/login', (req, res) => {
 
 app.post('/api/password/reset', (req, res) => {
   try {
+    const requestIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!allowOtpAttempt(passwordResetIpLimiter, requestIp, 5, 15 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'تعداد تلاش بازیابی رمز بیش از حد مجاز است' });
+    }
     const phone = normalizePhone(req.body && req.body.phone);
     const newPassword = String((req.body && req.body.newPassword) || '');
     if (!isValidPhone(phone) || newPassword.length < 8 || newPassword.length > 128) {
