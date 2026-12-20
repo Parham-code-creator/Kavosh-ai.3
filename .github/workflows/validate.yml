@@ -155,13 +155,16 @@ jobs:
           curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-video-upload.json http://127.0.0.1:3010/api/videos/upload > /tmp/kavosh-video.json
           node <<'NODE'
           const fs = require('fs');
-          const bytes = Buffer.from('%PDF-1.4\\n% Kavosh CI PDF fixture\\n');
+          const bytes = Buffer.from([0x25,0x50,0x44,0x46,0x2d,0x31,0x2e,0x34,0x0a,0x25,0x20,0x43,0x49,0x0a]);
           fs.writeFileSync('/tmp/kavosh-pdf-original.bin', bytes);
           fs.writeFileSync('/tmp/kavosh-pdf-upload.json', JSON.stringify({
             name: 'ci.pdf', mimeType: 'application/pdf', dataBase64: bytes.toString('base64')
           }));
           NODE
-          curl -fsS -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-pdf-upload.json http://127.0.0.1:3010/api/files/upload > /tmp/kavosh-pdf.json
+          PDF_UPLOAD_STATUS=$(curl -s -o /tmp/kavosh-pdf-response.json -w '%{http_code}' -b /tmp/kavosh-cookies.txt -X POST -H 'Content-Type: application/json' --data-binary @/tmp/kavosh-pdf-upload.json http://127.0.0.1:3010/api/files/upload)
+          echo "PDF upload status=$PDF_UPLOAD_STATUS"; cat /tmp/kavosh-pdf-response.json
+          test "$PDF_UPLOAD_STATUS" = "200"
+          cp /tmp/kavosh-pdf-response.json /tmp/kavosh-pdf.json
           PDF_ID=$(node -e "process.stdout.write(require('/tmp/kavosh-pdf.json').item.id)")
           PDF_DOWNLOAD=$(node -e "process.stdout.write(require('/tmp/kavosh-pdf.json').downloadUrl)")
           curl -fsS -c /tmp/kavosh-other-cookies.txt -X POST -H 'Content-Type: application/json' -d '{"username":"ci-other","password":"TestPass!123","uid":"CI-UID-2222"}' http://127.0.0.1:3010/api/auth/login > /tmp/kavosh-other-login.json
