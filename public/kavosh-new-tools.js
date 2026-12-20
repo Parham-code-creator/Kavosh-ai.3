@@ -4,10 +4,14 @@
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const style = document.createElement('style');
   style.textContent = `
-  #kavosh-new-tools{position:fixed;inset:0;z-index:99999;background:rgba(2,6,23,.82);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;padding:12px;color:#e2e8f0;font-family:inherit}
-  #kavosh-new-tools.open{display:flex} #kavosh-new-tools .kn-panel{width:min(960px,100%);max-height:92vh;overflow:auto;background:#0f172a;border:1px solid #334155;border-radius:18px;box-shadow:0 24px 80px #0009}
-  #kavosh-new-tools .kn-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #334155}
-  #kavosh-new-tools .kn-body{padding:16px} #kavosh-new-tools .kn-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  #kavosh-new-tools{position:fixed;inset:0;z-index:99999;background:#020617;display:none;align-items:stretch;justify-content:stretch;padding:0;color:#e2e8f0;font-family:inherit;overflow:auto}
+  #kavosh-new-tools.open{display:flex} #kavosh-new-tools .kn-panel{width:100%;min-height:100dvh;overflow:auto;background:#0f172a;border:0;border-radius:0;box-shadow:none}
+  #kavosh-new-tools .kn-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px;border-bottom:1px solid #334155;position:sticky;top:0;background:#0f172a;z-index:5}
+  #kavosh-new-tools .kn-body{padding:clamp(14px,3vw,28px);max-width:1180px;margin:0 auto;width:100%} #kavosh-new-tools .kn-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  #kavosh-new-tools .kn-home{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;max-width:900px;margin:5vh auto}
+  #kavosh-new-tools .kn-home-card{min-height:170px;text-align:right;display:flex;flex-direction:column;justify-content:space-between;gap:18px;padding:22px;border:1px solid #334155;border-radius:18px;background:linear-gradient(145deg,#1e293b,#0f172a);cursor:pointer}
+  #kavosh-new-tools .kn-home-card strong{font-size:18px} #kavosh-new-tools .kn-backbar{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid #334155}
+  #kavosh-new-tools .kn-backbar button{background:#1e293b}
   #kavosh-new-tools button,#kavosh-new-tools input,#kavosh-new-tools select,#kavosh-new-tools textarea{font:inherit}
   #kavosh-new-tools button{border:1px solid #475569;background:#1e293b;color:#e2e8f0;border-radius:9px;padding:8px 12px;cursor:pointer}
   #kavosh-new-tools button.active,#kavosh-new-tools .primary{background:#0369a1;border-color:#0284c7}
@@ -20,25 +24,29 @@
   #kavosh-new-tools video{max-width:100%;max-height:48vh}
   #kavosh-new-tools .kn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   #kavosh-new-tools .kn-muted{color:#94a3b8;font-size:12px}
-  @media(max-width:600px){#kavosh-new-tools .kn-body{padding:10px}#kavosh-new-tools .kn-panel{max-height:96vh}}
+  @media(max-width:600px){#kavosh-new-tools .kn-body{padding:12px}#kavosh-new-tools .kn-home{margin:2vh auto}#kavosh-new-tools .kn-home-card{min-height:130px}}
   `;
   document.head.appendChild(style);
   const root = document.createElement('div');
   root.id = 'kavosh-new-tools';
   root.innerHTML = `<section class="kn-panel" role="dialog" aria-modal="true" aria-label="ابزارهای کاوش">
-    <header class="kn-head"><strong>ابزارهای کاوش</strong><button type="button" data-close>بستن ✕</button></header>
+    <header class="kn-head"><strong>صفحه اختصاصی ابزارهای کاوش</strong><button type="button" data-close><i class="fa-solid fa-arrow-right"></i> بازگشت به سایت</button></header>
     <div class="kn-body">
-      <nav class="kn-tabs"><button class="active" data-tab="calc">ماشین‌حساب</button><button data-tab="notice">اعلان‌ها</button><button data-tab="video">کاوش ویدیو</button></nav>
-      <section class="kn-view active" data-view="calc"><div class="kn-card" style="max-width:460px;margin:auto">
+      <section class="kn-home" data-home>
+        <button type="button" class="kn-home-card" data-open-view="calc"><strong><i class="fa-solid fa-calculator" style="color:#38bdf8"></i> ماشین‌حساب</strong><span class="kn-muted">محاسبه عبارت‌های ریاضی، درصد و توان</span><span>ورود به ماشین‌حساب ←</span></button>
+        <button type="button" class="kn-home-card" data-open-view="notice"><strong><i class="fa-solid fa-bell" style="color:#a78bfa"></i> اعلان‌ها</strong><span class="kn-muted">مشاهده و به‌روزرسانی اعلان‌های حساب</span><span>ورود به اعلان‌ها ←</span></button>
+        <button type="button" class="kn-home-card" data-open-view="video"><strong><i class="fa-solid fa-film" style="color:#34d399"></i> ویرایشگر ویدیو</strong><span class="kn-muted">فیلتر، برش، چرخش، سرعت و خروجی ویدیو</span><span>ورود به ویرایشگر ←</span></button>
+      </section>
+      <section class="kn-view" data-view="calc"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>ماشین‌حساب</strong></div><div class="kn-card" style="max-width:760px;margin:auto">
         <label class="kn-field">عبارت ریاضی<input id="kn-expression" dir="ltr" inputmode="decimal" placeholder="مثلاً (12 + 8) × 3" /></label>
         <div class="kn-row" style="margin-top:10px"><button class="primary" id="kn-calc">محاسبه</button><button id="kn-clear">پاک‌کردن</button></div>
         <p id="kn-result" aria-live="polite">نتیجه اینجا نمایش داده می‌شود.</p><p class="kn-muted">عملگرهای مجاز: + − × ÷، پرانتز، درصد و توان.</p>
       </div></section>
-      <section class="kn-view" data-view="notice"><div class="kn-card">
+      <section class="kn-view" data-view="notice"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>اعلان‌ها</strong></div><div class="kn-card">
         <div class="kn-row"><strong>اعلان‌های حساب</strong><button id="kn-notice-refresh">بروزرسانی</button></div><p class="kn-muted">این بخش فقط اعلان‌های ثبت‌شده برای حساب شما و اعلان‌های عمومی را نمایش می‌دهد.</p>
         <div id="kn-notice-list" style="display:grid;gap:8px;margin-top:14px">در حال دریافت اعلان‌ها…</div>
       </div></section>
-      <section class="kn-view" data-view="video"><div class="kn-card">
+      <section class="kn-view" data-view="video"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>ویرایشگر ویدیو</strong></div><div class="kn-card">
         <div class="kn-row"><label class="kn-field">انتخاب ویدیو<input id="kn-video-file" type="file" accept="video/*"></label><label class="kn-field">کیفیت خروجی<select id="kn-quality"><option value="720">720p</option><option value="1080">1080p (در صورت پشتیبانی مرورگر)</option><option value="480">480p</option></select></label></div>
         <div class="kn-video-wrap" style="margin:12px 0"><video id="kn-video" controls playsinline></video></div>
         <div class="kn-grid">
@@ -64,14 +72,18 @@
       </div></section>
     </div></section>`;
   document.body.appendChild(root);
-  const open = () => { root.classList.add('open'); refreshNotices(); };
+  const home=root.querySelector('[data-home]');
+  const views=[...root.querySelectorAll('[data-view]')];
+  const showHome=()=>{home.style.display='grid';views.forEach(v=>v.classList.remove('active'));};
+  const openView=name=>{home.style.display='none';views.forEach(v=>v.classList.toggle('active',v.dataset.view===name));if(name==='notice')refreshNotices();};
+  const open = () => { showHome();root.classList.add('open'); };
   window.openKavoshNewTools = open;
   const close = () => root.classList.remove('open');
-  root.addEventListener('click', e => { if(e.target===root || e.target.closest('[data-close]')) close(); });
-  root.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{
-    root.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));
-    root.querySelectorAll('[data-view]').forEach(x=>x.classList.toggle('active',x.dataset.view===b.dataset.tab));
-  }));
+  root.addEventListener('click', e => {
+    if(e.target===root || e.target.closest('[data-close]')) close();
+    const card=e.target.closest('[data-open-view]');if(card)openView(card.dataset.openView);
+    if(e.target.closest('[data-back]'))showHome();
+  });
   function addLauncher(){
     const modal=document.getElementById('v2-tools-modal');
     if(!modal || modal.querySelector('[data-kavosh-tools-launch]')) return;
