@@ -4087,6 +4087,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         await new Promise(resolve => setTimeout(resolve, 2500));
                         const response = await fetch('/api/payment/sep/status?resNum=' + encodeURIComponent(resNum), { credentials: 'same-origin' });
                         const data = await response.json().catch(() => ({}));
+                        if (response.status === 403 || data.status === 'not_found') {
+                            try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
+                            showToast('این پرداخت به حساب فعلی تعلق ندارد یا پیدا نشد', 'error');
+                            return false;
+                        }
                         if (data.status === 'paid') {
                             try { localStorage.removeItem('kavosh_pending_payment'); } catch (_) {}
                             showToast('پرداخت با موفقیت تأیید شد');
