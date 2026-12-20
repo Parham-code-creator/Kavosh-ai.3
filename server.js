@@ -2415,21 +2415,33 @@ app.get('/api/room/rtc', (req, res) => {
 });
 
 app.get('/api/videos', (req, res) => {
-  res.json({ ok: true, items: v2db.videos });
+  res.json({ ok: true, items: v2db.videos.filter(v => v && v.status !== 'pending-upload') });
 });
 
 app.post('/api/videos', requireAuth, (req, res) => {
-  const title = String((req.body && req.body.title) || 'ویدیو').slice(0, 120);
-  const url = String((req.body && req.body.url) || '').slice(0, 500);
-  const item = { id: uid('vid'), title, url, ts: Date.now() };
+  const title = String((req.body && req.body.title) || 'ویدیو').trim().slice(0, 120);
+  const rawUrl = String((req.body && req.body.url) || '').trim().slice(0, 500);
+  let url = '';
+  if (rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (!['https:', 'http:'].includes(parsed.protocol)) return res.status(400).json({ ok: false, error: 'فقط لینک HTTP یا HTTPS مجاز است' });
+      url = parsed.toString();
+    } catch (_) {
+      return res.status(400).json({ ok: false, error: 'لینک ویدئو معتبر نیست' });
+    }
+  }
+  const owner = String(req.auth.username || req.auth.sub);
+  const item = { id: uid('vid'), title, url, owner, status: 'published', ts: Date.now() };
   v2db.videos.push(item);
+  v2db.videos = v2db.videos.slice(-500);
   res.json({ ok: true, item });
 });
 
 app.post('/api/videos/upload', requireAuth, (req, res) => {
   // آپلود باینری کامل نیاز به multer دارد؛ اینجا متادیتا
   const title = String((req.body && req.body.title) || 'آپلود').slice(0, 120);
-  const item = { id: uid('vid'), title, url: '', status: 'pending-upload', ts: Date.now() };
+  const item = { id: uid('vid'), title, url: '', owner: String(req.auth.username || req.auth.sub), status: 'pending-upload', ts: Date.now() };
   v2db.videos.push(item);
   res.json({ ok: true, item, hint: 'برای فایل حجیم از استوریج جدا استفاده کنید' });
 });
