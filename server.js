@@ -1268,6 +1268,11 @@ app.post('/api/users-sync', (req, res) => {
       if (!authenticated && (password.length < 8 || password.length > 128)) {
         return res.status(400).json({ ok: false, error: 'رمز عبور معتبر لازم است' });
       }
+      const verifiedPhone = normalizePhone(incoming.phone);
+      const phoneVerifiedUntil = verifiedOtpStore.get(verifiedPhone) || 0;
+      if (!authenticated && (!isValidPhone(verifiedPhone) || phoneVerifiedUntil < Date.now())) {
+        return res.status(403).json({ ok: false, error: 'برای ثبت‌نام ابتدا شماره تلفن را با کد پیامک تأیید کنید' });
+      }
       const user = {
         username,
         uid: String(incoming.uid || '').slice(0, 80),
@@ -1282,6 +1287,7 @@ app.post('/api/users-sync', (req, res) => {
       if (!authenticated) user.passwordHash = hashUserPassword(password);
       users.push(user);
       writeUsersFile(users);
+      if (!authenticated) verifiedOtpStore.delete(verifiedPhone);
       if (!sessionSecret()) return res.status(503).json({ ok: false, error: 'SESSION_SECRET is not configured on the server' });
       const token = signSession({
         sub: username, username,
