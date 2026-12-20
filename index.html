@@ -2056,6 +2056,30 @@
             }).join('');
         }
 
+        function speakText(encodedText) {
+            try {
+                if (!('speechSynthesis' in window) || typeof window.SpeechSynthesisUtterance !== 'function') {
+                    showToast('پخش صوتی در این مرورگر پشتیبانی نمی‌شود', 'error');
+                    return false;
+                }
+                const text = decodeURIComponent(String(encodedText || ''));
+                if (!text.trim()) return false;
+                window.speechSynthesis.cancel();
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = currentLang === 'en' ? 'en-US' : 'fa-IR';
+                utterance.rate = 1;
+                utterance.pitch = 1;
+                utterance.volume = 1;
+                utterance.onerror = function () { showToast('پخش صوتی ناموفق بود', 'error'); };
+                window.speechSynthesis.speak(utterance);
+                return true;
+            } catch (error) {
+                console.warn('speech synthesis failed', error);
+                showToast('پخش صوتی در این دستگاه در دسترس نیست', 'error');
+                return false;
+            }
+        }
+
         function initSpeechRecognition() {
             try {
                 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
