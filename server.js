@@ -595,24 +595,25 @@ app.all('/api/payment/sep/callback', async (req, res) => {
     const refNum = body.RefNum || body.refNum || '';
     const resNum = body.ResNum || body.resNum || '';
     const meta = pendingPayments.get(resNum) || null;
+    if (meta && meta.status === 'paid') {
+      const site = (process.env.PUBLIC_BASE_URL || 'https://kavosh-ai-3.ir').replace(/\/$/, '');
+      const q = new URLSearchParams({ pay: 'ok', plan: meta.planName, months: String(meta.months), user: meta.username, resNum });
+      return res.redirect(302, site + '/?payment=success&' + q.toString());
+    }
 
     const okState = state === 'ok' || status === '0' || status === '00' || String(body.State) === 'OK';
     let verified = false;
     let verifyData = null;
 
-    if (okState && refNum) {
+    if (okState && refNum && meta && meta.status === 'pending') {
       try {
         verifyData = await sepVerify(refNum);
-        // ResultCode === 0 موفق؛ یا Success true
         const rc = verifyData.ResultCode != null ? Number(verifyData.ResultCode) : null;
-        if (rc === 0 || verifyData.Success === true || verifyData.success === true) {
-          verified = true;
-        }
-        // بعضی پاسخ‌ها مبلغ را برمی‌گردانند (مثبت = موفق در SOAP قدیمی)
-        if (!verified && typeof verifyData === 'number' && verifyData > 0) verified = true;
-        if (!verified && verifyData.TransactionDetail && Number(verifyData.TransactionDetail.OrginalAmount || verifyData.TransactionDetail.OriginalAmount) > 0) {
-          verified = true;
-        }
+        const providerSuccess = rc === 0 || verifyData.Success === true || verifyData.success === true;
+        const detail = verifyData.TransactionDetail || {};
+        const paidAmount = Number(detail.OrginalAmount || detail.OriginalAmount || detail.Amount || verifyData.Amount || 0);
+        // A successful status is not enough: the verified amount must match the server-side order.
+        verified = providerSuccess && paidAmount > 0 && paidAmount === Number(meta.amountRial);
       } catch (e) {
         console.error('SEP verify error', e);
       }
@@ -644,6 +645,7 @@ app.all('/api/payment/sep/callback', async (req, res) => {
         users[userIndex].planExpires = expires;
         writeUsersFile(users);
       }
+      if (dbReady) await persistAppState();
     }
 
     // صفحه نتیجه ساده + هدایت به سایت
