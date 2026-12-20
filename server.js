@@ -15,6 +15,11 @@ const pgPool = process.env.DATABASE_URL ? new Pool({
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000
 }) : null;
+if (pgPool) {
+  pgPool.on('error', error => {
+    console.error('Unexpected PostgreSQL idle-client error:', error.message);
+  });
+}
 let dbReady = false;
 let persistQueue = Promise.resolve();
 
