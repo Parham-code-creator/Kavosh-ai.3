@@ -2206,7 +2206,7 @@ app.post('/api/room/join', requireAuth, (req, res) => {
 
 app.post('/api/room/heartbeat', requireAuth, (req, res) => {
   const room = String((req.body && req.body.room) || 'lobby');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.username || req.auth.sub);
   if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
   v2db.rooms[room].users[user] = Date.now();
   const now = Date.now();
