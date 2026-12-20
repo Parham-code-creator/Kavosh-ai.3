@@ -2815,9 +2815,11 @@ app.post('/api/room/heartbeat', requireAuth, (req, res) => {
   res.json({ ok: true, users: Object.keys(v2db.rooms[room].users) });
 });
 
-app.get('/api/room/board', (req, res) => {
+app.get('/api/room/board', requireAuth, (req, res) => {
   const room = normalizeRoomName(req.query.room);
-  const r = v2db.rooms[room] || { board: '' };
+  const user = String(req.auth.username || req.auth.sub);
+  const r = v2db.rooms[room];
+  if (!r || !r.users || !r.users[user]) return res.status(403).json({ ok: false, error: 'ابتدا باید عضو اتاق شوید' });
   res.json({ ok: true, board: r.board || '' });
 });
 
@@ -2830,9 +2832,11 @@ app.post('/api/room/board', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.get('/api/room/chat', (req, res) => {
+app.get('/api/room/chat', requireAuth, (req, res) => {
   const room = normalizeRoomName(req.query.room);
-  const r = v2db.rooms[room] || { chat: [] };
+  const user = String(req.auth.username || req.auth.sub);
+  const r = v2db.rooms[room];
+  if (!r || !r.users || !r.users[user]) return res.status(403).json({ ok: false, error: 'ابتدا باید عضو اتاق شوید' });
   res.json({ ok: true, items: (r.chat || []).slice(-100) });
 });
 
