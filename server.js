@@ -2435,7 +2435,7 @@ app.post('/api/social/follow', requireAuth, (req, res) => {
   const follower = String(req.auth.username || req.auth.sub).slice(0, 64);
   if (!allowOtpAttempt(socialFollowLimiter, follower, 30, 60 * 1000)) return res.status(429).json({ ok: false, error: 'تعداد درخواست‌های دنبال‌کردن بیش از حد مجاز است' });
   const following = String((req.body && req.body.username) || '').trim().slice(0, 64);
-  if (!following || !/^[\\p{L}\\p{N}_-]{2,64}$/u.test(following) || following.toLowerCase() === follower.toLowerCase()) return res.status(400).json({ ok: false, error: 'نام کاربری مقصد معتبر نیست' });
+  if (!following || !/^[\p{L}\p{N}_-]{2,64}$/u.test(following) || following.toLowerCase() === follower.toLowerCase()) return res.status(400).json({ ok: false, error: 'نام کاربری مقصد معتبر نیست' });
   if (!socialUserExists(following)) return res.status(404).json({ ok: false, error: 'کاربر پیدا نشد' });
   const index = v2db.follows.findIndex(x => x.follower === follower && x.following.toLowerCase() === following.toLowerCase());
   let isFollowing = true;
