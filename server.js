@@ -2088,7 +2088,7 @@ app.post('/api/auth/login', (req, res) => {
     const safeUser = { ...user };
     delete safeUser.password;
     delete safeUser.passwordHash;
-    safeUser.isAdmin = false;
+    safeUser.isAdmin = isAdminSession({ username: safeUser.username });
     safeUser.isVice = false;
     return res.json({ ok: true, user: safeUser });
   } catch (e) {
@@ -2133,7 +2133,7 @@ app.post('/api/password/reset', (req, res) => {
     const safeUser = { ...user };
     delete safeUser.password;
     delete safeUser.passwordHash;
-    safeUser.isAdmin = false;
+    safeUser.isAdmin = isAdminSession({ username: safeUser.username });
     safeUser.isVice = false;
     return res.json({ ok: true, user: safeUser });
   } catch (e) {
