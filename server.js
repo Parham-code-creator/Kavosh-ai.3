@@ -651,23 +651,67 @@ function getPublicBaseUrl(req) {
 
 app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
   try {
-    const terminalId = process.env.SEP_TERMINAL_ID || process.env.SEP_TERMINAL || '';
-    if (!terminalId) {
-      return res.status(500).json({ error: 'SEP_TERMINAL_ID در سرور تنظیم نشده است' });
-    }
-
-    const { planName, months, cellNumber } = req.body || {};
+    const { planName, months, cellNumber, discountCode } = req.body || {};
     const authenticatedUsername = String(req.auth.username || req.auth.sub);
     const safePlanName = String(planName || '').trim();
     const settings = readSettings();
     const configuredPrice = Number(settings.planPrices && settings.planPrices[safePlanName]);
-    const amount = Math.round(configuredPrice);
-    const duration = Math.max(1, Math.min(12, parseInt(months || '1', 10) || 1));
-    if (!safePlanName || !Number.isFinite(amount) || amount < 1000) {
-      return res.status(400).json({ error: 'پلن انتخابی یا قیمت آن معتبر نیست' });
+    const duration = Number.parseInt(months || '1', 10);
+    const durationDiscount = ({ 1: 0, 3: 10, 6: 15, 12: 20 })[duration];
+    if (!safePlanName || !Number.isFinite(configuredPrice) || configuredPrice < 1000 || durationDiscount === undefined) {
+      return res.status(400).json({ ok: false, error: 'پلن یا مدت اشتراک معتبر نیست' });
     }
 
-    // قیمت و هویت خریدار فقط از سرور تعیین می‌شوند؛ مبلغ ارسالی مرورگر قابل اعتماد نیست.
+    const rawPrice = Math.round(configuredPrice * duration);
+    let amount = Math.round(rawPrice * (1 - durationDiscount / 100));
+    const requestedCode = String(discountCode || '').trim().toUpperCase();
+    if (requestedCode) {
+      const codes = Array.isArray(settings.discountCodes) ? settings.discountCodes : [];
+      const discount = codes.find(item => item && String(item.code || '').trim().toUpperCase() === requestedCode);
+      if (!discount || discount.active !== true || (discount.expiresAt && Date.now() > Number(discount.expiresAt))) {
+        return res.status(400).json({ ok: false, error: 'کد تخفیف معتبر یا فعال نیست' });
+      }
+      const allowed = Array.isArray(discount.allowedPlans) ? discount.allowedPlans : [];
+      if (allowed.length && !allowed.some(name => String(name).toLowerCase() === safePlanName.toLowerCase())) {
+        return res.status(400).json({ ok: false, error: 'این کد برای پلن انتخاب‌شده معتبر نیست' });
+      }
+      if (discount.type === 'amount') {
+        amount = Math.max(0, amount - Math.max(0, Math.round(Number(discount.amount) || 0)));
+      } else {
+        const percent = Math.max(0, Math.min(100, Math.round(Number(discount.percent) || 0)));
+        amount = percent >= 100 ? 0 : Math.round(amount * (1 - percent / 100));
+      }
+    }
+
+    // Server-calculated total is authoritative; never trust a price from the browser.
+    if (amount > 0 && amount < 1000) return res.status(400).json({ ok: false, error: 'مبلغ نهایی کمتر از حداقل مبلغ قابل پرداخت است' });
+    if (amount === 0) {
+      const activations = readActivations();
+      const existing = activations[authenticatedUsername] || activations[authenticatedUsername.toLowerCase()] || {};
+      const expires = Math.max(Date.now(), Number(existing.planExpires || 0)) + duration * 30 * 24 * 60 * 60 * 1000;
+      const receiptId = 'free_' + Date.now() + crypto.randomBytes(5).toString('hex');
+      const activation = {
+        username: authenticatedUsername, tier: safePlanName, plan: safePlanName,
+        planExpires: expires, months: duration, receiptId, activatedAt: Date.now(),
+        paymentRef: null, discountCode: requestedCode || null
+      };
+      activations[authenticatedUsername] = activation;
+      activations[authenticatedUsername.toLowerCase()] = activation;
+      writeActivations(activations);
+      const users = readUsersFile();
+      const userIndex = users.findIndex(user => String(user.username).toLowerCase() === authenticatedUsername.toLowerCase());
+      if (userIndex >= 0) {
+        users[userIndex].tier = safePlanName;
+        users[userIndex].plan = safePlanName;
+        users[userIndex].planExpires = expires;
+        writeUsersFile(users);
+      }
+      if (dbReady) await persistAppState();
+      return res.json({ ok: true, free: true, planName: safePlanName, months: duration, amountToman: 0, planExpires: expires });
+    }
+
+    const terminalId = process.env.SEP_TERMINAL_ID || process.env.SEP_TERMINAL || '';
+    if (!terminalId) return res.status(503).json({ ok: false, error: 'درگاه سپ روی سرور پیکربندی نشده است' });
 
     const amountRial = amount * 10;
     const now = Date.now();
@@ -679,14 +723,10 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
     while (pendingPayments.size > 5000) pendingPayments.delete(pendingPayments.keys().next().value);
     const resNum = 'KAV' + now + crypto.randomBytes(8).toString('hex').toUpperCase();
     const redirectUrl = getPublicBaseUrl(req) + '/api/payment/sep/callback';
-
+    const phone = String(cellNumber || '').replace(/\D/g, '').replace(/^0/, '').slice(0, 15);
     const tokenBody = {
-      action: 'Token',
-      TerminalId: terminalId,
-      Amount: amountRial,
-      ResNum: resNum,
-      RedirectUrl: redirectUrl,
-      CellNumber: (cellNumber || '').replace(/^0/, '') || undefined
+      action: 'Token', TerminalId: terminalId, Amount: amountRial,
+      ResNum: resNum, RedirectUrl: redirectUrl, CellNumber: phone || undefined
     };
 
     const tokenRes = await fetch(SEP_TOKEN_URL, {
@@ -695,40 +735,33 @@ app.post('/api/payment/sep/create', requireAuth, async (req, res) => {
       body: JSON.stringify(tokenBody)
     });
     const tokenData = await tokenRes.json().catch(() => ({}));
-    // پاسخ موفق معمولاً status=1 و token
     const token = tokenData.token || tokenData.Token;
     const status = tokenData.status != null ? Number(tokenData.status) : Number(tokenData.Status);
-    if (!token || (status !== 1 && status !== 0 && !tokenData.token)) {
-      // بعضی نسخه‌ها فقط token برمی‌گردانند
-      if (!token) {
-        return res.status(502).json({
-          error: 'دریافت توکن سپ ناموفق',
-          detail: tokenData.errorDesc || tokenData.errorCode || tokenData
-        });
-      }
+    if (!token || (!tokenRes.ok && !token)) {
+      return res.status(502).json({ ok: false, error: 'دریافت توکن سپ ناموفق بود', detail: tokenData.errorDesc || tokenData.errorCode || tokenData });
+    }
+    if (!tokenData.token && status !== 1 && status !== 0) {
+      return res.status(502).json({ ok: false, error: 'درگاه سپ درخواست پرداخت را نپذیرفت', detail: tokenData.errorDesc || tokenData.errorCode || status });
+    }
+
+    let paymentUrl = SEP_PAYMENT_URL;
+    const returnedUrl = tokenRes.headers.get('x-ipg-url');
+    if (returnedUrl) {
+      try {
+        const parsed = new URL(returnedUrl);
+        if (parsed.protocol === 'https:' && ['sep.shaparak.ir', 'neo-pg.sep.ir'].includes(parsed.hostname)) paymentUrl = parsed.toString();
+      } catch (_) {}
     }
 
     pendingPayments.set(resNum, {
-      username: authenticatedUsername,
-      planName: safePlanName,
-      months: duration,
-      amountToman: amount,
-      amountRial,
-      createdAt: Date.now(),
-      status: 'pending'
+      username: authenticatedUsername, planName: safePlanName, months: duration,
+      amountToman: amount, amountRial, discountCode: requestedCode || null,
+      createdAt: Date.now(), status: 'pending'
     });
-
-    // فرم HTML برای هدایت کاربر (POST با فیلد Token)
-    return res.json({
-      ok: true,
-      token,
-      resNum,
-      paymentUrl: SEP_PAYMENT_URL,
-      amountToman: amount
-    });
+    return res.json({ ok: true, token, resNum, paymentUrl, amountToman: amount });
   } catch (e) {
     console.error('SEP create error', e);
-    res.status(500).json({ error: e.message });
+    res.status(500).json({ ok: false, error: 'ایجاد درخواست پرداخت ناموفق بود' });
   }
 });
 
