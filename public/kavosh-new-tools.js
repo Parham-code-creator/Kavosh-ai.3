@@ -12,6 +12,12 @@
   #kavosh-new-tools .kn-home-card{min-height:170px;text-align:right;display:flex;flex-direction:column;justify-content:space-between;gap:18px;padding:22px;border:1px solid #334155;border-radius:18px;background:linear-gradient(145deg,#1e293b,#0f172a);cursor:pointer}
   #kavosh-new-tools .kn-home-card strong{font-size:18px} #kavosh-new-tools .kn-backbar{display:flex;align-items:center;gap:12px;margin:0 0 18px;padding-bottom:14px;border-bottom:1px solid #334155}
   #kavosh-new-tools .kn-backbar button{background:#1e293b}
+  #kavosh-new-tools .kn-keypad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;max-width:560px;margin:12px auto}
+  #kavosh-new-tools .kn-keypad button{min-height:58px;font-size:21px;font-weight:650;background:#1e293b;border-color:#475569}
+  #kavosh-new-tools .kn-keypad button:nth-child(4n){background:#164e63;border-color:#0e7490}
+  #kavosh-new-tools .kn-keypad button:active{transform:scale(.97);background:#0369a1}
+  #kavosh-new-tools #kn-result{max-width:560px;margin:14px auto;padding:12px;background:#020617;border-radius:10px;min-height:48px;text-align:right;font-weight:700}
+
   #kavosh-new-tools button,#kavosh-new-tools input,#kavosh-new-tools select,#kavosh-new-tools textarea{font:inherit}
   #kavosh-new-tools button{border:1px solid #475569;background:#1e293b;color:#e2e8f0;border-radius:9px;padding:8px 12px;cursor:pointer}
   #kavosh-new-tools button.active,#kavosh-new-tools .primary{background:#0369a1;border-color:#0284c7}
@@ -38,9 +44,16 @@
         <button type="button" class="kn-home-card" data-open-view="video"><strong><i class="fa-solid fa-film" style="color:#34d399"></i> ویرایشگر ویدیو</strong><span class="kn-muted">فیلتر، برش، چرخش، سرعت و خروجی ویدیو</span><span>ورود به ویرایشگر ←</span></button>
       </section>
       <section class="kn-view" data-view="calc"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>ماشین‌حساب</strong></div><div class="kn-card" style="max-width:760px;margin:auto">
-        <label class="kn-field">عبارت ریاضی<input id="kn-expression" dir="ltr" inputmode="decimal" placeholder="مثلاً (12 + 8) × 3" /></label>
-        <div class="kn-row" style="margin-top:10px"><button class="primary" id="kn-calc">محاسبه</button><button id="kn-clear">پاک‌کردن</button></div>
-        <p id="kn-result" aria-live="polite">نتیجه اینجا نمایش داده می‌شود.</p><p class="kn-muted">عملگرهای مجاز: + − × ÷، پرانتز، درصد و توان.</p>
+        <label class="kn-field">عبارت ریاضی<input id="kn-expression" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="مثلاً (12 + 8) × 3" /></label>
+        <div class="kn-row" style="margin:10px 0"><button class="primary" id="kn-calc">= محاسبه</button><button id="kn-clear">AC پاک‌کردن</button><button id="kn-delete">⌫ حذف</button></div>
+        <div class="kn-keypad" aria-label="کلیدهای ماشین‌حساب">
+          <button type="button" data-key="7">۷</button><button type="button" data-key="8">۸</button><button type="button" data-key="9">۹</button><button type="button" data-key="/">÷</button>
+          <button type="button" data-key="4">۴</button><button type="button" data-key="5">۵</button><button type="button" data-key="6">۶</button><button type="button" data-key="*">×</button>
+          <button type="button" data-key="1">۱</button><button type="button" data-key="2">۲</button><button type="button" data-key="3">۳</button><button type="button" data-key="-">−</button>
+          <button type="button" data-key="0">۰</button><button type="button" data-key=".">٫</button><button type="button" data-key="(">(</button><button type="button" data-key=")">)</button>
+          <button type="button" data-key="%">٪</button><button type="button" data-key="^">xʸ</button><button type="button" data-key="+">+</button><button type="button" data-key="00">۰۰</button>
+        </div>
+        <p id="kn-result" aria-live="polite">نتیجه اینجا نمایش داده می‌شود.</p><p class="kn-muted">با دکمه‌ها یا صفحه‌کلید دستگاه عبارت را وارد کنید؛ × ضرب، ÷ تقسیم و xʸ توان است.</p>
       </div></section>
       <section class="kn-view" data-view="notice"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>اعلان‌ها</strong></div><div class="kn-card">
         <div class="kn-row"><strong>اعلان‌های حساب</strong><button id="kn-notice-refresh">بروزرسانی</button></div><p class="kn-muted">این بخش فقط اعلان‌های ثبت‌شده برای حساب شما و اعلان‌های عمومی را نمایش می‌دهد.</p>
@@ -111,8 +124,13 @@
     const add=()=>{let a=mul();while(s[i]==='+'||s[i]==='-'){const op=s[i++],b=mul();a=op==='+'?a+b:a-b;}return a;};
     const value=add();if(i!==s.length||!Number.isFinite(value))throw Error('نتیجه قابل محاسبه نیست.');return value;
   };
-  $('#kn-calc',root).onclick=()=>{try{$('#kn-result',root).textContent='نتیجه: '+new Intl.NumberFormat('fa-IR',{maximumFractionDigits:10}).format(safeMath($('#kn-expression',root).value));}catch(e){$('#kn-result',root).textContent=e.message;}};
-  $('#kn-clear',root).onclick=()=>{$('#kn-expression',root).value='';$('#kn-result',root).textContent='';};
+  const calcInput=$('#kn-expression',root),calcResult=$('#kn-result',root);
+  const insertKey=key=>{const a=calcInput.selectionStart??calcInput.value.length,b=calcInput.selectionEnd??a;calcInput.setRangeText(key,a,b,'end');calcInput.focus();};
+  root.querySelectorAll('[data-key]').forEach(button=>button.addEventListener('click',()=>insertKey(button.dataset.key)));
+  $('#kn-delete',root).onclick=()=>{const a=calcInput.selectionStart??calcInput.value.length,b=calcInput.selectionEnd??a;if(a===b&&a>0)calcInput.setRangeText('',a-1,a,'end');else calcInput.setRangeText('',a,b,'end');calcInput.focus();};
+  $('#kn-calc',root).onclick=()=>{try{calcResult.textContent='نتیجه: '+new Intl.NumberFormat('fa-IR',{maximumFractionDigits:10}).format(safeMath(calcInput.value));}catch(e){calcResult.textContent=e.message;}};
+  $('#kn-clear',root).onclick=()=>{calcInput.value='';calcResult.textContent='';calcInput.focus();};
+  calcInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('#kn-calc',root).click();}else if(e.key==='Escape')$('#kn-clear',root).click();});
   async function refreshNotices(){
     const list=$('#kn-notice-list',root); list.textContent='در حال دریافت…';
     try{
