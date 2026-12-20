@@ -37,15 +37,27 @@ app.use((req, res, next) => {
   next();
 });
 app.use(express.json({ limit: '25mb' }));
-// Save successful write requests after their handlers have updated application state.
+// Persist successful API mutations before acknowledging them to the client.
 app.use((req, res, next) => {
   const originalJson = res.json.bind(res);
+  let responseStarted = false;
   res.json = (body) => {
-    const result = originalJson(body);
-    if (dbReady && /^\/api\//.test(req.path) && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && res.statusCode < 400) {
-      persistQueue = persistQueue.then(() => persistAppState()).catch(err => console.error('PostgreSQL persistence failed:', err.message));
-    }
-    return result;
+    if (responseStarted) return res;
+    const shouldPersist = dbReady && req.path.startsWith('/api/') &&
+      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && res.statusCode < 400;
+    if (!shouldPersist) return originalJson(body);
+    responseStarted = true;
+    persistQueue = persistQueue.then(() => persistAppState());
+    persistQueue.then(() => {
+      if (!res.headersSent) originalJson(body);
+    }).catch(err => {
+      console.error('PostgreSQL persistence failed:', err.message);
+      if (!res.headersSent) {
+        res.status(503);
+        originalJson({ ok: false, error: 'ذخیره پایدار اطلاعات ناموفق بود؛ دوباره تلاش کنید' });
+      }
+    });
+    return res;
   };
   next();
 });
@@ -70,7 +82,7 @@ function allowOtpAttempt(store, key, limit, windowMs) {
 const imageJobs = new Map(); // jobId -> { status, url, error, hordeId, createdAt }
 
 function generateOtp() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(require('crypto').randomInt(100000, 1000000));
 }
 
 function normalizeEmail(email) {
