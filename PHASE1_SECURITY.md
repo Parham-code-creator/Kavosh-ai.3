@@ -124,3 +124,11 @@ The browser must first complete OTP/Eitaa sign-in, then call `POST /api/auth/pas
 
 ### Recovery UI integration
 The login modal's phone-recovery panel now sends OTP through the existing server endpoint, verifies it to establish a server-side OTP session, and calls `POST /api/auth/password/set` with the newly chosen password. It no longer reads or displays passwords from the legacy browser `usersDB` cache, nor attempts client-side account impersonation. The same panel exposes `POST /api/legacy-account/link`; this action succeeds only after a recent OTP/Eitaa verification and a unique staged identity match. The UI displays server responses as text, not injected HTML. Static JavaScript syntax checks pass; end-to-end testing with a configured SMS provider and deployed migrations remains required.
+
+
+## Legacy AI data migration (chats and files)
+Migration `007_legacy_ai_staging.sql` expands the quarantine table to include `chat` and `file` records. The existing admin-only `POST /api/admin/legacy-import/stage` now also stages JSON chat files found in `kavosh-chats/` (bounded to 2,000 files and 5 MB per file) and in-memory legacy `v2db.files` entries. These are quarantined and are not automatically attached to any account.
+
+After an administrator has staged the records and linked a legacy user row to an active account using the verified identity workflow, the administrator can import an individual staged chat using `POST /api/admin/legacy-import/import-chat` with `legacyRowId` and `legacyUserRef`, or a text file using `POST /api/admin/legacy-import/import-file`. Both require exactly one linked legacy account reference, enforce existing per-account chat/file size limits, record audit events, and mark imported rows to prevent duplicate imports. Chat imports merge by chat ID and keep the latest updated version, capped at 500 chats / 5 MB. File imports are text-only and capped at 2 MB. No legacy memory records are imported because the previous browser-only localStorage data is not accessible to the server-side staging process. In-memory files are only available if present in the running process when staging is invoked.
+
+The staging and import endpoints are code-complete but have not been run against the production database or real legacy files. Apply migrations through `007` before invoking them; review staged records before importing.
