@@ -23,6 +23,11 @@
   #kavosh-new-tools .kn-video-wrap{background:#020617;border-radius:12px;overflow:hidden;text-align:center}
   #kavosh-new-tools video{max-width:100%;max-height:48vh}
   #kavosh-new-tools .kn-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  #kavosh-new-tools .kn-keypad{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:12px}
+  #kavosh-new-tools .kn-keypad button{min-height:48px;font-size:17px;font-weight:700;touch-action:manipulation}
+  #kavosh-new-tools .kn-keypad .kn-key-action{background:#475569}
+  #kavosh-new-tools .kn-keypad .kn-key-equals{background:#0369a1;border-color:#0284c7}
+  #kavosh-new-tools #kn-result{font-size:18px;font-weight:700;overflow-wrap:anywhere;min-height:28px}
   #kavosh-new-tools .kn-muted{color:#94a3b8;font-size:12px}
   @media(max-width:600px){#kavosh-new-tools .kn-body{padding:12px}#kavosh-new-tools .kn-home{margin:2vh auto}#kavosh-new-tools .kn-home-card{min-height:130px}}
   `;
@@ -38,8 +43,15 @@
         <button type="button" class="kn-home-card" data-open-view="video"><strong><i class="fa-solid fa-film" style="color:#34d399"></i> ویرایشگر ویدیو</strong><span class="kn-muted">فیلتر، برش، چرخش، سرعت و خروجی ویدیو</span><span>ورود به ویرایشگر ←</span></button>
       </section>
       <section class="kn-view" data-view="calc"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>ماشین‌حساب</strong></div><div class="kn-card" style="max-width:760px;margin:auto">
-        <label class="kn-field">عبارت ریاضی<input id="kn-expression" dir="ltr" inputmode="decimal" placeholder="مثلاً (12 + 8) × 3" /></label>
-        <div class="kn-row" style="margin-top:10px"><button class="primary" id="kn-calc">محاسبه</button><button id="kn-clear">پاک‌کردن</button></div>
+        <label class="kn-field">عبارت ریاضی<input id="kn-expression" dir="ltr" inputmode="decimal" autocomplete="off" placeholder="مثلاً (12 + 8) × 3" /></label>
+        <div class="kn-keypad" dir="ltr" aria-label="کلیدهای ماشین‌حساب">
+          <button type="button" data-key="clear" class="kn-key-action">AC</button><button type="button" data-key="back">⌫</button><button type="button" data-key="(">(</button><button type="button" data-key=")">)</button>
+          <button type="button" data-key="7">7</button><button type="button" data-key="8">8</button><button type="button" data-key="9">9</button><button type="button" data-key="/">÷</button>
+          <button type="button" data-key="4">4</button><button type="button" data-key="5">5</button><button type="button" data-key="6">6</button><button type="button" data-key="*">×</button>
+          <button type="button" data-key="1">1</button><button type="button" data-key="2">2</button><button type="button" data-key="3">3</button><button type="button" data-key="-">−</button>
+          <button type="button" data-key="sign">±</button><button type="button" data-key="0">0</button><button type="button" data-key="00">00</button><button type="button" data-key="+">+</button>
+          <button type="button" data-key=".">.</button><button type="button" data-key="%">%</button><button type="button" data-key="^">xʸ</button><button type="button" data-key="=" class="primary kn-key-equals">=</button>
+        </div>
         <p id="kn-result" aria-live="polite">نتیجه اینجا نمایش داده می‌شود.</p><p class="kn-muted">عملگرهای مجاز: + − × ÷، پرانتز، درصد و توان.</p>
       </div></section>
       <section class="kn-view" data-view="notice"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>اعلان‌ها</strong></div><div class="kn-card">
@@ -111,8 +123,21 @@
     const add=()=>{let a=mul();while(s[i]==='+'||s[i]==='-'){const op=s[i++],b=mul();a=op==='+'?a+b:a-b;}return a;};
     const value=add();if(i!==s.length||!Number.isFinite(value))throw Error('نتیجه قابل محاسبه نیست.');return value;
   };
-  $('#kn-calc',root).onclick=()=>{try{$('#kn-result',root).textContent='نتیجه: '+new Intl.NumberFormat('fa-IR',{maximumFractionDigits:10}).format(safeMath($('#kn-expression',root).value));}catch(e){$('#kn-result',root).textContent=e.message;}};
-  $('#kn-clear',root).onclick=()=>{$('#kn-expression',root).value='';$('#kn-result',root).textContent='';};
+  const expression=$('#kn-expression',root), result=$('#kn-result',root);
+  const calculate=()=>{try{result.textContent='نتیجه: '+new Intl.NumberFormat('fa-IR',{maximumFractionDigits:10}).format(safeMath(expression.value));}catch(e){result.textContent=e.message;}};
+  const clearCalc=()=>{expression.value='';result.textContent='';};
+  root.querySelector('.kn-keypad').addEventListener('click',e=>{
+    const button=e.target.closest('button[data-key]');if(!button)return;
+    const key=button.dataset.key;
+    if(key==='='){calculate();return;}
+    if(key==='clear'){clearCalc();expression.focus();return;}
+    if(key==='back'){expression.value=expression.value.slice(0,-1);expression.focus();return;}
+    if(key==='sign'){const value=expression.value.trim();if(value)expression.value=value.startsWith('-(')&&value.endsWith(')')?value.slice(2,-1):'-('+value+')';else expression.value='-';expression.focus();return;}
+    expression.value+=key;expression.focus();
+  });
+  $('#kn-calc',root).onclick=calculate;
+  $('#kn-clear',root).onclick=clearCalc;
+  expression.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();calculate();}else if(e.key==='Escape'){e.preventDefault();clearCalc();}});
   async function refreshNotices(){
     const list=$('#kn-notice-list',root); list.textContent='در حال دریافت…';
     try{
