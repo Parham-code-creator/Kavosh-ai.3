@@ -1835,23 +1835,7 @@
                     try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
                 }
             }
-            // مدیر کل از ایتا: شماره 09965817522 یا نام Parham Khanahmadi
-            const phoneNow = currentUser.phone || user.phone || '';
-            const disp = (currentUser.displayName || user.displayName || '').toLowerCase().replace(/\s+/g, '');
-            const unameLow = (currentUser.username || '').toLowerCase().replace(/\s+/g, '');
-            if (isMasterAdminPhone(phoneNow) || disp.includes('parhamkhanahmadi') || unameLow.includes('parhamkhanahmadi') || disp.includes('پرهام') && disp.includes('احمدی')) {
-                currentUser.isAdmin = true;
-                currentUser.username = 'Parham Khanahmadi';
-                currentUser.displayName = 'Parham Khanahmadi';
-                currentUser.tier = 'Admin';
-                currentUser.plan = 'Admin';
-                existing.isAdmin = true;
-                existing.username = 'Parham Khanahmadi';
-                existing.displayName = 'Parham Khanahmadi';
-                existing.tier = 'Admin';
-                if (phoneNow) existing.phone = String(phoneNow).replace(/\D/g, '');
-                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
-            }
+            // نقش مدیر از نام، شماره یا اطلاعات initData مرورگر استنتاج نمی‌شود؛ سرور مرجع مجوز است.
             try {
                 localStorage.setItem('kavosh_eitaa_session', 'true');
                 localStorage.setItem('kavosh_remember', 'true');
