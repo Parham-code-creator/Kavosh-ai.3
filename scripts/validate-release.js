@@ -259,3 +259,24 @@ const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
 if (failures.length) { console.error('\n' + failures.join('\n')); process.exitCode = 1; }
 else console.log('\nOffline checks passed. Live DB/provider/browser tests are not performed by this script.');
+
+check('audio quota refunds explicit provider failures but not ambiguous network errors', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.post('/api/audio/transcribe'");
+  const end = source.indexOf("\n});", start) + 4;
+  const route = source.slice(start, end);
+  if (!route.includes('let requestId=null, quotaReserved=false, providerResponded=false')) throw new Error('audio route must track its reservation and explicit provider response');
+  if (!(route.indexOf('quotaReserved=true') < route.indexOf('const response=await fetch'))) throw new Error('audio route must mark quota reservation before provider call');
+  if (!(route.indexOf('providerResponded=true') < route.indexOf('if(!response.ok)'))) throw new Error('audio route must distinguish HTTP responses from network failures');
+  if (!route.includes("refundUserQuotaReservation(req.auth.userId,'audio',requestId)")) throw new Error('audio route must refund explicit provider failures and empty transcripts');
+});
+check('image quota refunds explicit provider failures only when no provider succeeds or job remains pending', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.post('/api/image'");
+  const end = source.indexOf("\n});", start) + 4;
+  const route = source.slice(start, end);
+  if (!route.includes('let requestId=null, quotaReserved=false, providerResponded=false')) throw new Error('image route must track its reservation and explicit provider responses');
+  if (!route.includes('providerResponded=true')) throw new Error('image route must track provider responses');
+  if (!route.includes("refundUserQuotaReservation(req.auth.userId,'image',requestId)")) throw new Error('image route must refund explicit failures');
+  if (!(route.indexOf("if(quotaReserved&&providerResponded){await refundUserQuotaReservation") < route.indexOf("return res.status(500).json({"))) throw new Error('image route must refund only after all providers fail');
+});
