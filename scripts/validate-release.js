@@ -315,6 +315,23 @@ check('image quota refunds explicit provider failures only when no provider succ
   if (!(route.indexOf("if(quotaReserved&&providerResponded){await refundUserQuotaReservation") < route.indexOf("return res.status(500).json({"))) throw new Error('image route must refund only after all providers fail');
 });
 
+check('social write endpoints use shared database-backed rate limits', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const limits = [
+    ["app.post('/api/messages/direct/:userId'", "social_direct_message", 30],
+    ["app.post('/api/social/follow/:userId'", "social_follow", 30],
+    ["app.post('/api/room/board'", "room_board_write", 10],
+    ["app.post('/api/room/chat'", "room_chat_message", 30],
+    ["app.post('/api/videos'", "video_link_create", 10]
+  ];
+  for (const [route, bucket, maximum] of limits) {
+    const start = source.indexOf(route);
+    const end = source.indexOf("\\n});", start) + 4;
+    const body = source.slice(start, end);
+    if (!body.includes("consumeAuthLimit('" + bucket + "',req.auth.userId," + maximum + ",5*60*1000)")) throw new Error(route + ' must have a shared per-user write limit');
+    if (!body.includes("return res.status(429)")) throw new Error(route + ' must reject over-limit writes');
+  }
+});
 check('generated image provider outputs are signature-checked and size-bounded', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf("app.post('/api/image'");
