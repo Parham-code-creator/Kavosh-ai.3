@@ -307,7 +307,7 @@ app.post('/api/auth/password/login', async (req, res) => {
 const passwordResetAttempts = new Map();
 function requireRecentIdentityVerification(req, res, next) {
   const verifiedAt = req.auth && req.auth.verified_at ? new Date(req.auth.verified_at).getTime() : 0;
-  const method = req.auth && req.auth.auth_method;
+  const method = req.auth && req.auth.authMethod;
   if (!['otp','eitaa'].includes(method) || !verifiedAt || Date.now() - verifiedAt > 10 * 60 * 1000) {
     return res.status(403).json({ok:false,error:'برای این عملیات ابتدا با کد یک‌بارمصرف یا ایتا احراز هویت کنید.'});
   }
