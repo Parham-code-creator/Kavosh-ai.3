@@ -202,6 +202,105 @@ async function upsertEitaaUser(user) {
   if (!result.rows.length || result.rows[0].status !== 'active') throw new Error('Eitaa account is unavailable');
   return result.rows[0];
 }
+
+const passwordLoginAttempts = new Map();
+const passwordRegisterAttempts = new Map();
+const scryptAsync = require('util').promisify(require('crypto').scrypt);
+
+function consumeAuthLimit(store, key, max, windowMs) {
+  const now = Date.now();
+  let item = store.get(key);
+  if (!item || item.resetAt <= now) item = { count: 0, resetAt: now + windowMs };
+  if (item.count >= max) { store.set(key, item); return false; }
+  item.count += 1;
+  store.set(key, item);
+  if (store.size > 10000) {
+    for (const [k,v] of store) if (v.resetAt <= now) store.delete(k);
+  }
+  return true;
+}
+async function hashLocalPassword(password) {
+  const crypto = require('crypto');
+  const salt = crypto.randomBytes(16);
+  const derived = await scryptAsync(password, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  return 'scrypt$16384$8$1$' + salt.toString('hex') + '$' + derived.toString('hex');
+}
+async function verifyLocalPassword(password, encoded) {
+  const parts = String(encoded || '').split('$');
+  if (parts.length !== 6 || parts[0] !== 'scrypt' || parts[1] !== '16384' || parts[2] !== '8' || parts[3] !== '1' || !/^[a-f0-9]{32}$/i.test(parts[4]) || !/^[a-f0-9]{128}$/i.test(parts[5])) return false;
+  const actual = await scryptAsync(password, Buffer.from(parts[4], 'hex'), 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  return safeEqualText(actual.toString('hex'), parts[5].toLowerCase());
+}
+function publicPasswordUser(row) {
+  return {
+    uid: row.profile && row.profile.legacyUid ? row.profile.legacyUid : row.id,
+    username: row.username, phone: row.phone, email: row.email,
+    displayName: row.display_name || row.username, tier: row.tier,
+    role: row.role, profile: row.profile || {}
+  };
+}
+
+app.post('/api/auth/password/register', async (req, res) => {
+  try {
+    if (!pgPool || !dbReady) return res.status(503).json({ ok:false, error:'ثبت‌نام امن فعلاً در دسترس نیست.' });
+    const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!consumeAuthLimit(passwordRegisterAttempts, ip, 5, 60 * 60 * 1000)) return res.status(429).json({ok:false,error:'تعداد ثبت‌نام از این اتصال بیش از حد مجاز است.'});
+    const username = String((req.body && req.body.username) || '').trim().toLowerCase();
+    const phone = String((req.body && req.body.phone) || '').replace(/\D/g, '');
+    const password = String((req.body && req.body.password) || '');
+    if (!/^[\p{L}\p{N}_.-]{3,40}$/u.test(username)) return res.status(400).json({ok:false,error:'نام کاربری باید ۳ تا ۴۰ نویسه معتبر باشد.'});
+    if (!/^\d{10,15}$/.test(phone)) return res.status(400).json({ok:false,error:'شماره تلفن معتبر نیست.'});
+    if (password.length < 8 || password.length > 72 || !/[A-Za-z]/.test(password) || !/\d/.test(password) || !/[@#$%!&*]/.test(password)) return res.status(400).json({ok:false,error:'رمز باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.'});
+    const passwordHash = await hashLocalPassword(password);
+    const uid = 'KV-' + require('crypto').randomBytes(9).toString('hex').toUpperCase();
+    const id = require('crypto').randomUUID();
+    const inserted = await pgPool.query(
+      `INSERT INTO kavosh_users (id,username,phone,display_name,profile,password_hash)
+       VALUES ($1,$2,$3,$2,$4::jsonb,$5)
+       RETURNING id,username,phone,email,display_name,tier,role,profile,status`,
+      [id,username,phone,JSON.stringify({legacyUid:uid,registrationMethod:'password'}),passwordHash]
+    );
+    const user = inserted.rows[0];
+    const session = await createUserSession(user);
+    setUserSessionCookie(res, session.token, session.expiresIn);
+    passwordRegisterAttempts.delete(ip);
+    res.status(201).json({ok:true,authenticated:true,user:publicPasswordUser(user)});
+  } catch (error) {
+    if (error && error.code === '23505') return res.status(409).json({ok:false,error:'این نام کاربری یا شماره تلفن قبلاً ثبت شده است.'});
+    console.error('Password registration failed:', error.message);
+    res.status(503).json({ok:false,error:'ثبت‌نام انجام نشد؛ دوباره تلاش کنید.'});
+  }
+});
+
+app.post('/api/auth/password/login', async (req, res) => {
+  try {
+    if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'ورود امن فعلاً در دسترس نیست.'});
+    const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!consumeAuthLimit(passwordLoginAttempts, ip, 10, 15 * 60 * 1000)) return res.status(429).json({ok:false,error:'تلاش‌های ورود بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.'});
+    const username = String((req.body && req.body.username) || '').trim().toLowerCase();
+    const password = String((req.body && req.body.password) || '');
+    const uid = String((req.body && req.body.uid) || '').trim().toUpperCase();
+    if (!username || !password || !uid) return res.status(400).json({ok:false,error:'نام کاربری، رمز و شناسه حساب الزامی است.'});
+    const result = await pgPool.query(
+      `SELECT id,username,phone,email,display_name,tier,role,profile,status,password_hash
+       FROM kavosh_users WHERE username=$1 LIMIT 1`,
+      [username]
+    );
+    const user = result.rows[0];
+    const valid = !!(user && user.status === 'active' && user.password_hash &&
+      user.profile && String(user.profile.legacyUid || '').toUpperCase() === uid &&
+      await verifyLocalPassword(password, user.password_hash));
+    if (!valid) return res.status(401).json({ok:false,error:'نام کاربری، رمز یا شناسه حساب نادرست است.'});
+    const session = await createUserSession(user);
+    setUserSessionCookie(res, session.token, session.expiresIn);
+    passwordLoginAttempts.delete(ip);
+    res.json({ok:true,authenticated:true,user:publicPasswordUser(user)});
+  } catch (error) {
+    console.error('Password login failed:', error.message);
+    res.status(503).json({ok:false,error:'ورود انجام نشد؛ دوباره تلاش کنید.'});
+  }
+});
+
 app.get('/api/auth/me', requireUserSession, (req,res) => {
   const u=req.auth.user;
   res.json({ok:true,authenticated:true,user:{uid:u.id,username:u.username || u.email || u.phone || ('user_'+u.id.slice(0,8)),eitaaId:u.eitaa_id, email:u.email,phone:u.phone,displayName:u.display_name,tier:u.tier,role:u.role,profile:u.profile}});
