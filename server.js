@@ -1408,11 +1408,12 @@ function validateEitaaInitData(initData, botToken) {
   const secretKey2 = crypto.createHmac('sha256', botToken).update('WebAppData').digest();
   const calc2 = crypto.createHmac('sha256', secretKey2).update(parsed.dataCheckString).digest('hex');
 
-  if (calc1 !== parsed.hash && calc2 !== parsed.hash) {
-    return { ok: false, error: 'invalid hash', user: parsed.user, soft: true, authDate: parsed.authDate, deviceId: parsed.deviceId };
+  if (!safeEqualText(calc1, parsed.hash) && !safeEqualText(calc2, parsed.hash)) {
+    return { ok: false, error: 'invalid hash', user: parsed.user, authDate: parsed.authDate, deviceId: parsed.deviceId };
   }
-  if (parsed.authDate && (Date.now() / 1000 - parsed.authDate) > 86400 * 7) {
-    return { ok: false, error: 'auth_date expired', user: parsed.user, soft: true, authDate: parsed.authDate, deviceId: parsed.deviceId };
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (!parsed.authDate || parsed.authDate > nowSeconds + 60 || nowSeconds - parsed.authDate > 86400) {
+    return { ok: false, error: 'auth_date missing, expired, or in the future', user: parsed.user, authDate: parsed.authDate, deviceId: parsed.deviceId };
   }
   return { ok: true, user: parsed.user, authDate: parsed.authDate, deviceId: parsed.deviceId };
 }
