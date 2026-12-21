@@ -1318,7 +1318,7 @@ function writeReceiptsFile(list) {
 
 app.get('/api/receipts-sync', async (req, res) => {
   try {
-    const admin = await resolveAdminSession(req);
+    const admin = readAdminSession(req);
     const user = admin ? null : await resolveUserSession(req);
     if (!admin && !user) return res.status(401).json({ok:false,error:'برای مشاهده رسیدها وارد حساب شوید.'});
     if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده رسیدها آماده نیست.'});
@@ -1448,73 +1448,37 @@ function writeActivations(obj) {
   }
 }
 
-app.post('/api/activate-subscription', (req, res) => {
+app.post('/api/activate-subscription', requireAdminSession, async (req, res) => {
+  const body=req.body || {};
+  const planName=String(body.planName || body.tier || '').trim().slice(0,80);
+  const months=Math.min(36,Math.max(1,parseInt(body.months || body.duration || '1',10)||1));
+  const receiptId=String(body.receiptId || '');
+  if (!planName || !receiptId) return res.status(400).json({ok:false,error:'planName and receiptId required'});
+  if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  const client=await pgPool.connect();
   try {
-    const body = req.body || {};
-    const username = String(body.username || '').trim();
-    const planName = String(body.planName || body.tier || '').trim();
-    const months = Math.max(1, parseInt(body.months || body.duration || '1', 10) || 1);
-    const receiptId = body.receiptId || null;
-    if (!username || !planName) {
-      return res.status(400).json({ error: 'username and planName required' });
-    }
-    const expires = Date.now() + months * 30 * 24 * 60 * 60 * 1000;
-    const act = {
-      username,
-      tier: planName,
-      plan: planName,
-      planExpires: expires,
-      months,
-      receiptId,
-      activatedAt: Date.now()
-    };
-    // 1) activations map
-    const acts = readActivations();
-    acts[username] = act;
-    // also by lowercase
-    acts[username.toLowerCase()] = act;
-    writeActivations(acts);
-
-    // 2) update users file
-    let users = readUsersFile();
-    let idx = users.findIndex(u => u && u.username === username);
-    if (idx < 0) idx = users.findIndex(u => u && String(u.username).toLowerCase() === username.toLowerCase());
-    if (idx >= 0) {
-      users[idx].tier = planName;
-      users[idx].plan = planName;
-      users[idx].planExpires = expires;
-    } else {
-      users.push({
-        username,
-        tier: planName,
-        plan: planName,
-        planExpires: expires,
-        createdAt: Date.now()
-      });
-    }
-    writeUsersFile(users);
-
-    // 3) mark receipt approved if id given
-    if (receiptId) {
-      try {
-        let list = readReceiptsFile();
-        const ri = list.findIndex(r => r && r.id === receiptId);
-        if (ri >= 0) {
-          list[ri].status = 'approved';
-          list[ri].updatedAt = Date.now();
-          list[ri].activatedPlan = planName;
-          list[ri].activatedExpires = expires;
-          writeReceiptsFile(list);
-        }
-      } catch (e) {}
-    }
-
-    console.log('[activate] user=', username, 'plan=', planName, 'expires=', new Date(expires).toISOString());
-    res.json({ ok: true, activation: act });
-  } catch (e) {
-    console.error('[activate]', e);
-    res.status(500).json({ error: e.message });
-  }
+    await client.query('BEGIN');
+    const receipt=await client.query('SELECT id,user_id,status,payload FROM kavosh_receipts WHERE id=$1 FOR UPDATE',[receiptId]);
+    if (!receipt.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'رسید پیدا نشد.'}); }
+    if (receipt.rows[0].status==='approved') { await client.query('ROLLBACK'); return res.status(409).json({ok:false,error:'این رسید قبلاً تأیید شده است.'}); }
+    const userId=receipt.rows[0].user_id;
+    const expires=Date.now()+months*30*24*60*60*1000;
+    const user=await client.query(
+      "UPDATE kavosh_users SET tier=$2, profile=profile || $3::jsonb, updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id,username,tier",
+      [userId,planName,JSON.stringify({plan:planName,planExpires:expires})]
+    );
+    if (!user.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'حساب مالک رسید فعال نیست.'}); }
+    const payload={...(receipt.rows[0].payload || {}),activatedPlan:planName,activatedExpires:expires};
+    await client.query("UPDATE kavosh_receipts SET status='approved',payload=$2::jsonb,updated_at=NOW() WHERE id=$1",[receiptId,JSON.stringify(payload)]);
+    await client.query('INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,$2,$3,$4,$5::jsonb)',[null,'subscription.activated','receipt',receiptId,JSON.stringify({userId,planName,months})]);
+    await client.query('COMMIT');
+    const activation={username:user.rows[0].username,tier:planName,plan:planName,planExpires:expires,months,receiptId,activatedAt:Date.now()};
+    res.json({ok:true,activation});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Subscription activation failed:',error.message);
+    res.status(500).json({ok:false,error:'فعال‌سازی اشتراک انجام نشد.'});
+  } finally { client.release(); }
 });
 
 app.get('/api/user-plan', (req, res) => {
