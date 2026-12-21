@@ -113,6 +113,99 @@ function generateOtp() {
   return String(require('crypto').randomInt(100000, 1000000));
 }
 
+// PostgreSQL-backed OTP challenges. The in-memory map is retained only for local
+// development when DATABASE_URL is intentionally absent.
+function otpDestinationHash(destination) {
+  return require('crypto').createHash('sha256').update(String(destination)).digest('hex');
+}
+function otpCodeHash(destinationHash, code) {
+  const secret = process.env.KAVOSH_OTP_SECRET || process.env.KAVOSH_SESSION_SECRET || '';
+  if (secret.length < 32) throw new Error('OTP signing secret is not configured');
+  return require('crypto').createHmac('sha256', secret).update(destinationHash + ':' + String(code)).digest('hex');
+}
+async function reserveDatabaseOtp(destination, code) {
+  if (!pgPool || !dbReady) throw new Error('OTP database is not ready');
+  const destinationHash = otpDestinationHash(destination);
+  const client = await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [destinationHash]);
+    const recent = await client.query(
+      "SELECT 1 FROM kavosh_otp_challenges WHERE destination_hash = $1 AND created_at > NOW() - INTERVAL '60 seconds' LIMIT 1",
+      [destinationHash]
+    );
+    if (recent.rows.length) {
+      await client.query('ROLLBACK');
+      return { limited: true };
+    }
+    await client.query(
+      'UPDATE kavosh_otp_challenges SET consumed_at = NOW() WHERE destination_hash = $1 AND consumed_at IS NULL',
+      [destinationHash]
+    );
+    const id = require('crypto').randomUUID();
+    await client.query(
+      'INSERT INTO kavosh_otp_challenges (id, destination_hash, code_hash, attempts, expires_at) VALUES ($1,$2,$3,0,NOW() + INTERVAL \'3 minutes\')',
+      [id, destinationHash, otpCodeHash(destinationHash, code)]
+    );
+    await client.query('COMMIT');
+    return { limited: false, id, destinationHash };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+async function cancelDatabaseOtp(id) {
+  if (!pgPool || !id) return;
+  await pgPool.query('UPDATE kavosh_otp_challenges SET consumed_at = NOW() WHERE id = $1 AND consumed_at IS NULL', [id]);
+}
+async function verifyDatabaseOtp(destination, code) {
+  if (!pgPool || !dbReady) throw new Error('OTP database is not ready');
+  const destinationHash = otpDestinationHash(destination);
+  const client = await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      'SELECT id, code_hash, attempts, expires_at FROM kavosh_otp_challenges WHERE destination_hash = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE',
+      [destinationHash]
+    );
+    if (!result.rows.length) {
+      await client.query('COMMIT');
+      return { ok: false, reason: 'missing' };
+    }
+    const row = result.rows[0];
+    if (new Date(row.expires_at).getTime() <= Date.now()) {
+      await client.query('UPDATE kavosh_otp_challenges SET consumed_at = NOW() WHERE id = $1', [row.id]);
+      await client.query('COMMIT');
+      return { ok: false, reason: 'expired' };
+    }
+    if (Number(row.attempts) >= 5) {
+      await client.query('UPDATE kavosh_otp_challenges SET consumed_at = NOW() WHERE id = $1', [row.id]);
+      await client.query('COMMIT');
+      return { ok: false, reason: 'locked' };
+    }
+    const expected = otpCodeHash(destinationHash, code);
+    if (!safeEqualText(row.code_hash, expected)) {
+      const attempts = Number(row.attempts) + 1;
+      await client.query(
+        'UPDATE kavosh_otp_challenges SET attempts = $2, consumed_at = CASE WHEN $2 >= 5 THEN NOW() ELSE consumed_at END WHERE id = $1',
+        [row.id, attempts]
+      );
+      await client.query('COMMIT');
+      return { ok: false, reason: attempts >= 5 ? 'locked' : 'incorrect', attemptsRemaining: Math.max(0, 5 - attempts) };
+    }
+    await client.query('UPDATE kavosh_otp_challenges SET consumed_at = NOW() WHERE id = $1', [row.id]);
+    await client.query('COMMIT');
+    return { ok: true };
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
