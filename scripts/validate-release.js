@@ -98,6 +98,17 @@ check('video visibility defaults to private and is owner-scoped', () => {
   if (!content.includes("visibility='public' OR owner_id=$2")) throw new Error('video content must remain owner-scoped when private');
   if (!external.includes("'ready','private'")) throw new Error('external video records must default to private');
 });
+check('chat image payloads are bounded and signature-checked before quota', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.post('/api/groq'");
+  const end = source.indexOf("// ==================== درگاه SEP", start);
+  const route = source.slice(start, end);
+  const quota = route.indexOf('consumeUserQuota');
+  for (const token of ['imageInputs.length>4','8*1024*1024','16*1024*1024','image/jpeg','image/png','image/webp','image/gif','validSignature','bytes.toString(\'base64\')!==data']) {
+    if (!route.includes(token)) throw new Error('chat image validation missing: ' + token);
+  }
+  if (!(route.indexOf('validSignature') < quota) || !(route.indexOf('totalImageBytes>16*1024*1024') < quota)) throw new Error('image validation must run before quota consumption');
+});
 check('audio uploads validate size, canonical base64 and container signatures before quota', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf("app.post('/api/audio/transcribe'");
