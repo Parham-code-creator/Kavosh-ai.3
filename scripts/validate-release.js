@@ -53,6 +53,8 @@ check('database migration runner is serialized, atomic, and covers the latest se
   const end = source.indexOf('async function initializePostgres()', start);
   const runner = source.slice(start, end);
   if (!runner.includes("client.query('BEGIN')") || !runner.includes("client.query('COMMIT')") || !runner.includes("client.query('ROLLBACK')")) throw new Error('migration runner must apply and record migrations in one transaction');
+  if (!runner.includes('new Set(migrationNumbers).size !== migrationNumbers.length')) throw new Error('runtime migration runner must reject duplicate migration numbers');
+  if (!runner.includes('migrationNumbers.some((number, index) => number !== index + 1)')) throw new Error('runtime migration runner must reject missing migration versions');
   if (!runner.includes('pg_advisory_xact_lock(734921006)')) throw new Error('migration runner must serialize concurrent startup migrations');
   if (!runner.includes("INSERT INTO kavosh_schema_migrations (version) VALUES ($1)")) throw new Error('migration runner must record each migration only after its SQL succeeds');
   if (!runner.includes("await client.query('ROLLBACK').catch")) throw new Error('migration runner must roll back failed migration batches');
