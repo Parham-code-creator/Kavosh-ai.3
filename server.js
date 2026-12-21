@@ -1481,33 +1481,18 @@ app.post('/api/activate-subscription', requireAdminSession, async (req, res) => 
   } finally { client.release(); }
 });
 
-app.get('/api/user-plan', (req, res) => {
+app.get('/api/user-plan', async (req,res) => {
   try {
-    const username = String(req.query.username || '').trim();
-    if (!username) return res.status(400).json({ error: 'username required' });
-    const acts = readActivations();
-    let act = acts[username] || acts[username.toLowerCase()] || null;
-    // fallback users file
-    if (!act) {
-      const users = readUsersFile();
-      const u = users.find(x => x && (x.username === username || String(x.username).toLowerCase() === username.toLowerCase()));
-      if (u && (u.tier || u.planExpires)) {
-        act = {
-          username: u.username,
-          tier: u.tier || u.plan || 'رایگان',
-          plan: u.plan || u.tier || 'رایگان',
-          planExpires: u.planExpires || 0
-        };
-      }
-    }
-    if (!act) return res.json({ ok: true, plan: null });
-    // expired?
-    if (act.planExpires && Date.now() > Number(act.planExpires)) {
-      return res.json({ ok: true, plan: { ...act, expired: true, active: false } });
-    }
-    res.json({ ok: true, plan: { ...act, expired: false, active: true } });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
+    const user=await resolveUserSession(req);
+    if (!user) return res.status(401).json({ok:false,error:'برای مشاهده اشتراک وارد حساب شوید.'});
+    const profile=user.profile || {};
+    const expires=Number(profile.planExpires || 0);
+    const planName=profile.plan || user.tier || 'رایگان';
+    const expired=!!(expires && Date.now()>expires);
+    res.json({ok:true,plan:{username:user.username,tier:expired?'رایگان':user.tier,plan:expired?'رایگان':planName,planExpires:expires,expired,active:!expired}});
+  } catch(error) {
+    console.error('User plan lookup failed:',error.message);
+    res.status(503).json({ok:false,error:'دریافت وضعیت اشتراک ممکن نیست.'});
   }
 });
 
