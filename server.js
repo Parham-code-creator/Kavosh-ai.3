@@ -307,31 +307,48 @@ app.post('/api/auth/password/login', async (req, res) => {
 });
 
 // Password recovery and legacy-account linking require a recently verified OTP/Eitaa session.
-const passwordResetAttempts = new Map();
 function requireRecentIdentityVerification(req, res, next) {
   const verifiedAt = req.auth && req.auth.verifiedAt ? new Date(req.auth.verifiedAt).getTime() : 0;
   const method = req.auth && req.auth.authMethod;
-  if (!['otp','eitaa'].includes(method) || !verifiedAt || Date.now() - verifiedAt > 10 * 60 * 1000) {
+  if (!['otp','eitaa'].includes(method) || !verifiedAt || verifiedAt > Date.now() || Date.now() - verifiedAt > 10 * 60 * 1000) {
     return res.status(403).json({ok:false,error:'برای این عملیات ابتدا با کد یک‌بارمصرف یا ایتا احراز هویت کنید.'});
   }
   next();
 }
 app.post('/api/auth/password/set', requireUserSession, requireRecentIdentityVerification, async (req,res) => {
+  let client;
   try {
+    if (!(await consumeAuthLimit('password_set', req.auth.userId, 3, 60 * 60 * 1000)))
+      return res.status(429).json({ok:false,error:'تعداد دفعات تنظیم رمز بیش از حد مجاز است.'});
     const password=String((req.body||{}).password||'');
     if(password.length<8 || password.length>72 || !/[A-Za-z]/.test(password) || !/\d/.test(password) || !/[@#$%!&*]/.test(password))
       return res.status(400).json({ok:false,error:'رمز باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.'});
     const hash=await hashLocalPassword(password);
-    await pgPool.query('UPDATE kavosh_users SET password_hash=$2,updated_at=NOW() WHERE id=$1 AND status=\'active\'',[req.auth.userId,hash]);
-    await pgPool.query("UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",[req.auth.userId,req.auth.user.session_id || '']);
+    client=await pgPool.connect();
+    await client.query('BEGIN');
+    const updated=await client.query("UPDATE kavosh_users SET password_hash=$2,updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id",[req.auth.userId,hash]);
+    if (!updated.rows.length) {
+      await client.query('ROLLBACK');
+      return res.status(401).json({ok:false,error:'حساب کاربری فعال پیدا نشد.'});
+    }
+    await client.query("UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",[req.auth.userId,req.auth.user.session_id]);
+    await client.query('COMMIT');
     res.json({ok:true,message:'رمز عبور با موفقیت تنظیم شد. نشست فعلی فعال باقی ماند.'});
   } catch(error) {
+    if(client) await client.query('ROLLBACK').catch(()=>{});
     console.error('Password reset failed:',error.message);
     res.status(503).json({ok:false,error:'تنظیم رمز عبور انجام نشد.'});
-  }
+  } finally { if(client) client.release(); }
 });
 app.post('/api/legacy-account/link', requireUserSession, requireRecentIdentityVerification, async (req,res) => {
   if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  try {
+    if (!(await consumeAuthLimit('legacy_self_link', req.auth.userId, 5, 60 * 60 * 1000)))
+      return res.status(429).json({ok:false,error:'تعداد دفعات اتصال حساب قدیمی بیش از حد مجاز است.'});
+  } catch(error) {
+    console.error('Legacy self-link rate limit unavailable:',error.message);
+    return res.status(503).json({ok:false,error:'بررسی محدودیت امنیتی موقتاً ممکن نیست.'});
+  }
   const client=await pgPool.connect();
   try {
     await client.query('BEGIN');
