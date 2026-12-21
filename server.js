@@ -51,6 +51,7 @@ function readAdminSession(req) {
     return payload;
   } catch (_) { return null; }
 }
+const adminLoginAttempts = new Map();
 function requireAdminSession(req, res, next) {
   const session = readAdminSession(req);
   if (!session) return res.status(401).json({ ok: false, error: 'برای این عملیات باید مدیر وارد شده باشد.' });
@@ -64,11 +65,18 @@ app.post('/api/admin/login', (req, res) => {
   if (!configuredUser || configuredPassword.length < 16 || secret.length < 32) {
     return res.status(503).json({ ok: false, error: 'ورود مدیر هنوز در تنظیمات امن سرور پیکربندی نشده است.' });
   }
+  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+  const attempt = adminLoginAttempts.get(ip) || { count: 0, resetAt: Date.now() + 15 * 60 * 1000 };
+  if (attempt.resetAt <= Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 15 * 60 * 1000; }
+  if (attempt.count >= 10) return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های ورود زیاد است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.' });
   const username = String((req.body && req.body.username) || '');
   const password = String((req.body && req.body.password) || '');
   if (!safeEqualText(username, configuredUser) || !safeEqualText(password, configuredPassword)) {
+    attempt.count += 1;
+    adminLoginAttempts.set(ip, attempt);
     return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور مدیر نادرست است.' });
   }
+  adminLoginAttempts.delete(ip);
   const role = process.env.KAVOSH_ADMIN_ROLE === 'admin' ? 'admin' : 'owner';
   const payload = { sub: configuredUser, role, exp: Date.now() + 8 * 60 * 60 * 1000 };
   const token = signAdminPayload(payload);
