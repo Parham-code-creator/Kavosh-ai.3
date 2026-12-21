@@ -703,8 +703,40 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.post('/api/groq', async (req, res) => {
+
+async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
+  if (!pgPool || !dbReady) throw new Error('database_unavailable');
+  const client=await pgPool.connect();
   try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(userId)+':usage:'+metric]);
+    if(idempotencyKey){
+      const prior=await client.query('SELECT id FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND idempotency_key=$3',[userId,metric,idempotencyKey]);
+      if(prior.rows.length){await client.query('COMMIT');return {ok:true,duplicate:true};}
+    }
+    const ent=await client.query(`SELECT p.quotas FROM kavosh_user_entitlements e
+      JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
+      WHERE e.user_id=$1 AND e.status='active' AND e.starts_at<=NOW()
+      AND (e.expires_at IS NULL OR e.expires_at>NOW())
+      ORDER BY e.starts_at DESC LIMIT 1`,[userId]);
+    const free=await client.query("SELECT quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
+    const quotas=(ent.rows[0]||free.rows[0]||{}).quotas||{};
+    const limit=Number(quotas[metric]||0);
+    const usedQ=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[userId,metric]);
+    const used=Number(usedQ.rows[0].used);
+    if(used+quantity>limit){await client.query('ROLLBACK');return {ok:false,limit,used,remaining:Math.max(0,limit-used)};}
+    await client.query('INSERT INTO kavosh_usage_events(user_id,metric,quantity,idempotency_key) VALUES($1,$2,$3,$4)',[userId,metric,quantity,idempotencyKey||null]);
+    await client.query('COMMIT');
+    return {ok:true,limit,used:used+quantity,remaining:Math.max(0,limit-used-quantity)};
+  }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}
+  finally{client.release();}
+}
+
+app.post('/api/groq', requireUserSession, async (req, res) => {
+  try {
+    const requestId=String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120);
+    const metered=await consumeUserQuota(req.auth.userId,'chat',1,requestId);
+    if(!metered.ok)return res.status(429).json({error:{message:'سهمیه گفتگوی ماهانه تمام شده است.'},usage:metered});
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
@@ -908,8 +940,10 @@ app.get('/api/payment/sep/status', requireUserSession, (req, res) => {
   return sepPaymentsUnavailable(res);
 });
 
-app.post('/api/image', async (req, res) => {
+app.post('/api/image', requireUserSession, async (req, res) => {
   try {
+    const metered=await consumeUserQuota(req.auth.userId,'image',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120));
+    if(!metered.ok)return res.status(429).json({error:'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
@@ -2199,6 +2233,7 @@ app.post('/api/web-search', async (req, res) => {
 
 
 app.post('/api/files/create', requireUserSession, async (req, res) => {
+  try { const q=await consumeUserQuota(req.auth.userId,'file',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120)); if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q}); } catch(e){ return res.status(503).json({ok:false,error:'بررسی سهمیه فایل ممکن نیست.'}); }
   try {
     const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g, '_').slice(0, 80);
     const content = String((req.body && req.body.content) || '');
@@ -2848,6 +2883,7 @@ app.post('/api/ktba/repair', (req, res) => {
 
 
 app.post('/api/files/upload', requireUserSession, async (req, res) => {
+  try { const q=await consumeUserQuota(req.auth.userId,'file',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120)); if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q}); } catch(e){ return res.status(503).json({ok:false,error:'بررسی سهمیه فایل ممکن نیست.'}); }
   try {
     const name = String((req.body && req.body.name) || 'upload.txt').replace(/[\\/\\\\]/g, '_').slice(0, 120);
     const content = String((req.body && req.body.content) || '');
