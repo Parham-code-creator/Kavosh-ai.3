@@ -1345,7 +1345,7 @@ async function findVerifiedIdentityMatch(client, payload, targetUserId) {
   const clauses=[], values=[];
   if(ids.eitaa){values.push(ids.eitaa);clauses.push('eitaa_id=$'+values.length);}
   if(ids.email){values.push(ids.email);clauses.push('LOWER(email)=$'+values.length);}
-  if(ids.phone){values.push(ids.phone);clauses.push("regexp_replace(COALESCE(phone,''),'\\\\D','','g')=$"+values.length);}
+  if(ids.phone){values.push(ids.phone);clauses.push("regexp_replace(COALESCE(phone,''),'[^0-9]','','g')=$"+values.length);}
   if(!clauses.length) return {ok:false,reason:'no_verified_identity'};
   const matches=await client.query(
     "SELECT id,eitaa_id,email,phone FROM kavosh_users WHERE status='active' AND ("+clauses.join(' OR ')+")",
