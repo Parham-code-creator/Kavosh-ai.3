@@ -1325,6 +1325,125 @@ app.get('/api/admin/legacy-import/summary', requireAdminSession, async (req,res)
   }
 });
 
+
+function normalizeLegacyIdentity(value, type) {
+  const raw=String(value || '').trim();
+  if (!raw) return '';
+  if (type==='email') return raw.toLowerCase();
+  if (type==='phone') return raw.replace(/\\D/g,'');
+  return raw;
+}
+function legacyIdentityValues(payload) {
+  const p=payload && typeof payload==='object' ? payload : {};
+  const eitaa=normalizeLegacyIdentity(p.eitaaId || p.eitaa_id || p.telegramId,'eitaa');
+  const email=normalizeLegacyIdentity(p.email,'email');
+  const phone=normalizeLegacyIdentity(p.phone || p.mobile,'phone');
+  return {eitaa,email,phone};
+}
+async function findVerifiedIdentityMatch(client, payload, targetUserId) {
+  const ids=legacyIdentityValues(payload);
+  const clauses=[], values=[];
+  if(ids.eitaa){values.push(ids.eitaa);clauses.push('eitaa_id=$'+values.length);}
+  if(ids.email){values.push(ids.email);clauses.push('LOWER(email)=$'+values.length);}
+  if(ids.phone){values.push(ids.phone);clauses.push("regexp_replace(COALESCE(phone,''),'\\\\D','','g')=$"+values.length);}
+  if(!clauses.length) return {ok:false,reason:'no_verified_identity'};
+  const matches=await client.query(
+    "SELECT id,eitaa_id,email,phone FROM kavosh_users WHERE status='active' AND ("+clauses.join(' OR ')+")",
+    values
+  );
+  const unique=[...new Set(matches.rows.map(r=>r.id))];
+  if(unique.length!==1) return {ok:false,reason:unique.length?'ambiguous_identity':'identity_not_found'};
+  if(targetUserId && unique[0]!==targetUserId) return {ok:false,reason:'target_identity_mismatch'};
+  return {ok:true,userId:unique[0],identifiers:ids};
+}
+
+app.post('/api/admin/legacy-import/link-user', requireAdminSession, async (req,res) => {
+  const legacyRowId=String((req.body||{}).legacyRowId||'');
+  const targetUserId=String((req.body||{}).targetUserId||'');
+  if(!legacyRowId || !targetUserId) return res.status(400).json({ok:false,error:'legacyRowId و targetUserId الزامی هستند.'});
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const staged=await client.query(
+      "SELECT id,kind,payload,status,linked_user_id FROM kavosh_legacy_import_rows WHERE id=$1 FOR UPDATE",[legacyRowId]
+    );
+    if(!staged.rows.length || staged.rows[0].kind!=='user') {await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'رکورد کاربر قدیمی پیدا نشد.'});}
+    if(staged.rows[0].status==='linked') {
+      const same=staged.rows[0].linked_user_id===targetUserId;
+      await client.query('ROLLBACK');
+      return same?res.json({ok:true,alreadyLinked:true,userId:targetUserId}):res.status(409).json({ok:false,error:'این رکورد قبلاً به حساب دیگری متصل شده است.'});
+    }
+    const match=await findVerifiedIdentityMatch(client,staged.rows[0].payload,targetUserId);
+    if(!match.ok) {await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'تطبیق هویت یکتا و معتبر پیدا نشد.',reason:match.reason});}
+    await client.query(
+      "UPDATE kavosh_legacy_import_rows SET status='linked',linked_user_id=$2,reviewed_at=NOW() WHERE id=$1",
+      [legacyRowId,match.userId]
+    );
+    await client.query(
+      "INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES(NULL,'legacy_user.linked','legacy_user',$1,$2::jsonb)",
+      [legacyRowId,JSON.stringify({targetUserId:match.userId,method:'exact_verified_identifier'})]
+    );
+    await client.query('COMMIT');
+    res.json({ok:true,linked:true,userId:match.userId,method:'exact_verified_identifier'});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Legacy user linking failed:',error.message);
+    res.status(500).json({ok:false,error:'اتصال حساب قدیمی انجام نشد.'});
+  } finally {client.release();}
+});
+
+app.post('/api/admin/legacy-import/import-receipt', requireAdminSession, async (req,res) => {
+  const legacyRowId=String((req.body||{}).legacyRowId||'');
+  const legacyUserRef=String((req.body||{}).legacyUserRef||'').trim();
+  if(!legacyRowId || !legacyUserRef) return res.status(400).json({ok:false,error:'legacyRowId و legacyUserRef الزامی هستند.'});
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const staged=await client.query(
+      "SELECT id,kind,source_key,payload,status FROM kavosh_legacy_import_rows WHERE id=$1 FOR UPDATE",[legacyRowId]
+    );
+    if(!staged.rows.length || staged.rows[0].kind!=='receipt') {await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'رسید قدیمی پیدا نشد.'});}
+    const users=await client.query(
+      "SELECT id,linked_user_id,payload FROM kavosh_legacy_import_rows WHERE kind='user' AND status='linked' AND (source_key=$1 OR payload->>'username'=$1 OR payload->>'email'=$1 OR payload->>'phone'=$1 OR payload->>'eitaaId'=$1)",
+      [legacyUserRef]
+    );
+    const ownerIds=[...new Set(users.rows.map(x=>x.linked_user_id).filter(Boolean))];
+    if(ownerIds.length!==1) {await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'مالک یکتای تأییدشده برای این رسید پیدا نشد.',reason:ownerIds.length?'ambiguous_owner':'owner_not_linked'});}
+    const ownerId=ownerIds[0];
+    const payload=sanitizeLegacyValue(staged.rows[0].payload,0);
+    const originalId=String(payload.id || staged.rows[0].source_key || legacyRowId).slice(0,120);
+    const receiptId=originalId || legacyRowId;
+    const existing=await client.query('SELECT user_id FROM kavosh_receipts WHERE id=$1 FOR UPDATE',[receiptId]);
+    if(existing.rows.length && existing.rows[0].user_id!==ownerId) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ok:false,error:'شناسهٔ رسید با رکورد متعلق به حساب دیگری تداخل دارد.'});
+    }
+    if(!existing.rows.length) {
+      delete payload.ownerId;delete payload.userId;delete payload.username;delete payload.approvedBy;
+      payload.legacyImport=true;
+      payload.legacyStatus=String(staged.rows[0].payload.status || 'unknown').slice(0,40);
+      await client.query(
+        "INSERT INTO kavosh_receipts(id,user_id,status,payload) VALUES($1,$2,'pending',$3::jsonb)",
+        [receiptId,ownerId,JSON.stringify(payload)]
+      );
+    }
+    await client.query(
+      "UPDATE kavosh_legacy_import_rows SET status='linked',linked_user_id=$2,reviewed_at=NOW() WHERE id=$1",
+      [legacyRowId,ownerId]
+    );
+    await client.query(
+      "INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES(NULL,'legacy_receipt.imported','receipt',$1,$2::jsonb)",
+      [receiptId,JSON.stringify({ownerId,legacyRowId,status:'pending'})]
+    );
+    await client.query('COMMIT');
+    res.json({ok:true,receiptId,ownerId,status:'pending',alreadyPresent:existing.rows.length>0});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Legacy receipt import failed:',error.message);
+    res.status(500).json({ok:false,error:'انتقال رسید قدیمی انجام نشد.'});
+  } finally {client.release();}
+});
+
 app.get('/api/users-sync', requireAdminSession, (req, res) => {
   // Administrative directory access only; never expose password-bearing legacy records.
   const safeUsers = readUsersFile().map(u => ({
