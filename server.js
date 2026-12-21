@@ -81,7 +81,7 @@ app.post('/api/admin/login', (req, res) => {
   const payload = { sub: configuredUser, role, exp: Date.now() + 8 * 60 * 60 * 1000 };
   const token = signAdminPayload(payload);
   res.setHeader('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
-  return res.json({ ok: true, user: { username: configuredUser, displayName: configuredUser, uid: 'SERVER-ADMIN', tier: role === 'owner' ? 'Owner' : 'Admin', plan: role === 'owner' ? 'Owner' : 'Admin', isAdmin: true, isOwner: role === 'owner' } });
+  return res.json({ ok: true, user: { username: configuredUser, displayName: configuredUser, uid: 'SERVER-ADMIN', role, tier: role === 'owner' ? 'Owner' : 'Admin', plan: role === 'owner' ? 'Owner' : 'Admin', isAdmin: true, isOwner: role === 'owner' } });
 });
 app.post('/api/admin/logout', (req, res) => {
   res.setHeader('Set-Cookie', ADMIN_COOKIE + '=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
