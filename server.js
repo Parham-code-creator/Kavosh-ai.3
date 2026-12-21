@@ -2293,22 +2293,22 @@ app.post('/api/web-search', async (req, res) => {
 
 
 app.post('/api/files/create', requireUserSession, async (req, res) => {
-  try { const q=await consumeUserQuota(req.auth.userId,'file',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120)); if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q}); } catch(e){ return res.status(503).json({ok:false,error:'بررسی سهمیه فایل ممکن نیست.'}); }
+  const body=req.body||{};
+  const name=String(body.name||('file-'+Date.now()+'.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g,'_').slice(0,80);
+  const content=typeof body.content==='string'?body.content:'';
+  const size=Buffer.byteLength(content,'utf8');
+  if(size>2*1024*1024)return res.status(413).json({ok:false,error:'file too large (2 MB max)'});
   try {
-    const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g, '_').slice(0, 80);
-    const content = String((req.body && req.body.content) || '');
-    if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'file too large (2 MB max)' });
-    const id = 'file_' + require('crypto').randomUUID();
+    const q=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q});
+    const id='file_'+require('crypto').randomUUID();
     await pgPool.query(
       'INSERT INTO kavosh_user_files (id,user_id,name,mime_type,content_text,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
-      [id, req.auth.userId, name, 'text/plain; charset=utf-8', content, Buffer.byteLength(content, 'utf8')]
+      [id,req.auth.userId,name,'text/plain; charset=utf-8',content,size]
     );
-    const b64 = Buffer.from(content, 'utf8').toString('base64');
-    res.json({ ok: true, id, name, size: Buffer.byteLength(content, 'utf8'), dataUrl: 'data:text/plain;charset=utf-8;base64,' + b64 });
-  } catch (e) {
-    console.error('File create failed:', e.message);
-    res.status(503).json({ ok: false, error: 'ذخیره فایل ممکن نیست.' });
-  }
+    const b64=Buffer.from(content,'utf8').toString('base64');
+    res.json({ok:true,id,name,size,dataUrl:'data:text/plain;charset=utf-8;base64,'+b64});
+  }catch(e){console.error('File create failed:',e.message);res.status(503).json({ok:false,error:'ذخیره فایل ممکن نیست.'});}
 });
 
 
@@ -2896,14 +2896,25 @@ app.post('/api/videos/upload', requireUserSession, async (req,res) => {
     const mime=String(body.mimeType||'video/mp4').toLowerCase().split(';')[0];
     const allowed=['video/mp4','video/webm','video/quicktime'];
     let encoded=String(body.data||body.base64||'');
-    if(encoded.startsWith('data:')){const m=encoded.match(/^data:([^;]+);base64,(.+)$/s);if(!m)return res.status(400).json({ok:false,error:'فرمت ویدیو معتبر نیست.'});if(m[1].toLowerCase()!==mime)return res.status(400).json({ok:false,error:'نوع فایل با داده هم‌خوانی ندارد.'});encoded=m[2];}
-    if(!allowed.includes(mime)||!/^[A-Za-z0-9+/]+=*$/.test(encoded)||encoded.length<16)return res.status(400).json({ok:false,error:'فقط MP4، WebM و MOV پشتیبانی می‌شود.'});
+    if(encoded.startsWith('data:')){
+      const m=encoded.match(/^data:([^;]+);base64,(.+)$/s);
+      if(!m)return res.status(400).json({ok:false,error:'فرمت ویدیو معتبر نیست.'});
+      if(m[1].toLowerCase()!==mime)return res.status(400).json({ok:false,error:'نوع فایل با داده هم‌خوانی ندارد.'});
+      encoded=m[2];
+    }
+    if(!allowed.includes(mime)||encoded.length<16||encoded.length>Math.ceil(18*1024*1024/3)*4+4||
+       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded))
+      return res.status(400).json({ok:false,error:'فقط MP4، WebM و MOV با دادهٔ Base64 معتبر پشتیبانی می‌شود.'});
     const binary=Buffer.from(encoded,'base64');
     if(binary.length>18*1024*1024)return res.status(413).json({ok:false,error:'حداکثر حجم ویدیو ۱۸ مگابایت است.'});
     if(binary.length<128)return res.status(400).json({ok:false,error:'فایل ویدیو خالی یا نامعتبر است.'});
-    const signatureOk=mime==='video/webm'
-      ? binary.subarray(0,4).equals(Buffer.from('1a45dfa3','hex'))
-      : binary.subarray(4,8).toString('ascii')==='ftyp';
+    const isWebm=binary.subarray(0,4).equals(Buffer.from('1a45dfa3','hex'));
+    const brand=binary.length>=12&&binary.subarray(4,8).toString('ascii')==='ftyp'
+      ? binary.subarray(8,12).toString('ascii') : '';
+    const isQuicktime=/^(qt  |isom|iso[2-9]|mp4[1-9]|avc1|M4V )$/.test(brand);
+    const signatureOk=mime==='video/webm'?isWebm:
+      mime==='video/quicktime'?brand==='qt  ':
+      mime==='video/mp4'&&brand!==''&&!isQuicktime;
     if(!signatureOk)return res.status(400).json({ok:false,error:'امضای فایل با فرمت ویدیوی انتخاب‌شده مطابقت ندارد.'});
     const meter=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
     if(!meter.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:meter});
@@ -3000,23 +3011,24 @@ app.post('/api/ktba/repair', (req, res) => {
 
 
 app.post('/api/files/upload', requireUserSession, async (req, res) => {
-  try { const q=await consumeUserQuota(req.auth.userId,'file',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120)); if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q}); } catch(e){ return res.status(503).json({ok:false,error:'بررسی سهمیه فایل ممکن نیست.'}); }
+  const body=req.body||{};
+  const name=String(body.name||'upload.txt').replace(/[\\/\\\\]/g,'_').slice(0,120);
+  const content=typeof body.content==='string'?body.content:'';
+  const size=Buffer.byteLength(content,'utf8');
+  if(size>2*1024*1024)return res.status(413).json({ok:false,error:'file too large (2 MB max)'});
+  const mimeType=String(body.mimeType||'text/plain').split(';')[0].trim().toLowerCase();
+  if(!['text/plain','text/markdown','text/csv','application/json'].includes(mimeType))
+    return res.status(415).json({ok:false,error:'فقط فایل‌های متنی پشتیبانی می‌شوند.'});
   try {
-    const name = String((req.body && req.body.name) || 'upload.txt').replace(/[\\/\\\\]/g, '_').slice(0, 120);
-    const content = String((req.body && req.body.content) || '');
-    const size = Buffer.byteLength(content, 'utf8');
-    if (size > 2 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'file too large (2 MB max)' });
-    const id = uid('file');
-    const mimeType = String((req.body && req.body.mimeType) || 'text/plain').slice(0, 120);
+    const q=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q});
+    const id=uid('file');
     await pgPool.query(
       'INSERT INTO kavosh_user_files (id,user_id,name,mime_type,content_text,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
-      [id, req.auth.userId, name, mimeType, content, size]
+      [id,req.auth.userId,name,mimeType,content,size]
     );
-    res.json({ ok: true, item: { id, name, size, ts: Date.now() } });
-  } catch (e) {
-    console.error('File upload failed:', e.message);
-    res.status(503).json({ ok: false, error: 'ذخیره فایل ممکن نیست.' });
-  }
+    res.json({ok:true,item:{id,name,size,ts:Date.now()}});
+  }catch(e){console.error('File upload failed:',e.message);res.status(503).json({ok:false,error:'ذخیره فایل ممکن نیست.'});}
 });
 
 app.get('/api/files', requireUserSession, async (req, res) => {
