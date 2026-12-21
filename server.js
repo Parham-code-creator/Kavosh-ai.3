@@ -204,21 +204,26 @@ async function upsertEitaaUser(user) {
   return result.rows[0];
 }
 
-const passwordLoginAttempts = new Map();
-const passwordRegisterAttempts = new Map();
 const scryptAsync = require('util').promisify(require('crypto').scrypt);
 
-function consumeAuthLimit(store, key, max, windowMs) {
-  const now = Date.now();
-  let item = store.get(key);
-  if (!item || item.resetAt <= now) item = { count: 0, resetAt: now + windowMs };
-  if (item.count >= max) { store.set(key, item); return false; }
-  item.count += 1;
-  store.set(key, item);
-  if (store.size > 10000) {
-    for (const [k,v] of store) if (v.resetAt <= now) store.delete(k);
+async function consumeAuthLimit(bucket, key, max, windowMs) {
+  if (!pgPool || !dbReady) throw new Error('Database-backed authentication limits are unavailable');
+  const secret = String(process.env.KAVOSH_SESSION_SECRET || '');
+  if (secret.length < 32) throw new Error('KAVOSH_SESSION_SECRET is unavailable for authentication limits');
+  const keyHash = require('crypto').createHmac('sha256', secret).update(String(key)).digest('hex');
+  const result = await pgPool.query(
+    `INSERT INTO kavosh_auth_rate_limits (bucket,key_hash,attempts,reset_at)
+     VALUES ($1,$2,1,NOW()+($3::bigint * INTERVAL '1 millisecond'))
+     ON CONFLICT (bucket,key_hash) DO UPDATE SET
+       attempts = CASE WHEN kavosh_auth_rate_limits.reset_at <= NOW() THEN 1 ELSE kavosh_auth_rate_limits.attempts + 1 END,
+       reset_at = CASE WHEN kavosh_auth_rate_limits.reset_at <= NOW() THEN NOW()+($3::bigint * INTERVAL '1 millisecond') ELSE kavosh_auth_rate_limits.reset_at END
+     RETURNING attempts <= $4::integer AS allowed`,
+    [bucket,keyHash,windowMs,max]
+  );
+  if (Math.random() < 0.01) {
+    pgPool.query("DELETE FROM kavosh_auth_rate_limits WHERE reset_at < NOW() - INTERVAL '1 day'").catch(() => {});
   }
-  return true;
+  return !!(result.rows[0] && result.rows[0].allowed);
 }
 async function hashLocalPassword(password) {
   const crypto = require('crypto');
@@ -245,7 +250,7 @@ app.post('/api/auth/password/register', async (req, res) => {
   try {
     if (!pgPool || !dbReady) return res.status(503).json({ ok:false, error:'ثبت‌نام امن فعلاً در دسترس نیست.' });
     const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
-    if (!consumeAuthLimit(passwordRegisterAttempts, ip, 5, 60 * 60 * 1000)) return res.status(429).json({ok:false,error:'تعداد ثبت‌نام از این اتصال بیش از حد مجاز است.'});
+    if (!(await consumeAuthLimit('password_register', ip, 5, 60 * 60 * 1000))) return res.status(429).json({ok:false,error:'تعداد ثبت‌نام از این اتصال بیش از حد مجاز است.'});
     const username = String((req.body && req.body.username) || '').trim().toLowerCase();
     const phone = String((req.body && req.body.phone) || '').replace(/\D/g, '');
     const password = String((req.body && req.body.password) || '');
@@ -265,7 +270,6 @@ app.post('/api/auth/password/register', async (req, res) => {
     const user = inserted.rows[0];
     const session = await createUserSession(user);
     setUserSessionCookie(res, session.token, session.expiresIn);
-    passwordRegisterAttempts.delete(ip);
     res.status(201).json({ok:true,authenticated:true,user:publicPasswordUser(user)});
   } catch (error) {
     if (error && error.code === '23505') return res.status(409).json({ok:false,error:'این نام کاربری یا شماره تلفن قبلاً ثبت شده است.'});
@@ -278,7 +282,7 @@ app.post('/api/auth/password/login', async (req, res) => {
   try {
     if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'ورود امن فعلاً در دسترس نیست.'});
     const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
-    if (!consumeAuthLimit(passwordLoginAttempts, ip, 10, 15 * 60 * 1000)) return res.status(429).json({ok:false,error:'تلاش‌های ورود بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.'});
+    if (!(await consumeAuthLimit('password_login', ip, 10, 15 * 60 * 1000))) return res.status(429).json({ok:false,error:'تلاش‌های ورود بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.'});
     const username = String((req.body && req.body.username) || '').trim().toLowerCase();
     const password = String((req.body && req.body.password) || '');
     const uid = String((req.body && req.body.uid) || '').trim().toUpperCase();
@@ -295,7 +299,6 @@ app.post('/api/auth/password/login', async (req, res) => {
     if (!valid) return res.status(401).json({ok:false,error:'نام کاربری، رمز یا شناسه حساب نادرست است.'});
     const session = await createUserSession(user);
     setUserSessionCookie(res, session.token, session.expiresIn);
-    passwordLoginAttempts.delete(ip);
     res.json({ok:true,authenticated:true,user:publicPasswordUser(user)});
   } catch (error) {
     console.error('Password login failed:', error.message);
