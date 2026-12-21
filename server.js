@@ -2064,7 +2064,8 @@ function liveKitReady() {
   return !!(LiveKitSDK && process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET);
 }
 function getLiveKitRoomService() {
-  return new LiveKitSDK.RoomServiceClient(process.env.LIVEKIT_URL, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
+  const host = String(process.env.LIVEKIT_URL || '').replace(/^wss:/i, 'https:').replace(/^ws:/i, 'http:');
+  return new LiveKitSDK.RoomServiceClient(host, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
 }
 app.get('/api/classes/online/status', (req, res) => {
   res.json({ configured: liveKitReady(), provider: 'LiveKit' });
@@ -2080,7 +2081,7 @@ app.post('/api/classes/online/create', async (req, res) => {
     const identity = 'host-' + require('crypto').randomBytes(6).toString('hex');
     const at = new LiveKitSDK.AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name: String(req.body.name || 'میزبان').slice(0, 80), ttl: '2h' });
     at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: true });
-    res.json({ ok: true, room: roomName, ownerKey, token: await at.toJwt(), serverUrl: url, identity, inviteUrl: req.protocol + '://' + req.get('host') + '/?class=' + encodeURIComponent(roomName) });
+    res.json({ ok: true, room: roomName, ownerKey, token: await at.toJwt(), serverUrl: url, identity, inviteUrl: 'https://' + req.get('host') + '/?class=' + encodeURIComponent(roomName) });
   } catch (e) {
     console.error('Online class create failed:', e);
     res.status(500).json({ error: 'ساخت کلاس انجام نشد.' });
