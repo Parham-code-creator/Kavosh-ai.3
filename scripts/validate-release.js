@@ -254,6 +254,17 @@ check('shared admin login throttling and unified quota metering', () => {
   if (!usage.includes('Number.isSafeInteger(quantity)')) throw new Error('usage quantity must be an exact safe integer');
   if (!meter.includes('pg_advisory_xact_lock') || !meter.includes('duplicate:true') || !meter.includes('remaining:Math.max(0,limit-used)') || !meter.includes('duplicate:false')) throw new Error('shared quota meter must serialize usage and return current usage on duplicate requests');
 });
+check('image job polling requires an authenticated session and validates Horde job identifiers', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.get('/api/image/job/:id'");
+  const end = source.indexOf("\n});", start) + 4;
+  const route = source.slice(start, end);
+  if (!source.slice(start - 80, start).includes('requireUserSession')) throw new Error('image job polling must require a user session');
+  if (!route.includes("/^horde_[A-Za-z0-9_-]{8,128}$/")) throw new Error('image job IDs must use the bounded Horde identifier format');
+  if (!route.includes('if (!stRes.ok)') || !route.includes('if (!st2.ok)')) throw new Error('Horde polling must handle upstream HTTP failures');
+  if (!route.includes('encodeURIComponent(hordeId)')) throw new Error('Horde job IDs must be URL encoded');
+});
+
 const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
