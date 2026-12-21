@@ -60,6 +60,23 @@ check('password recovery and legacy linking hardening', () => {
   if (!source.includes('verifiedAt > Date.now()')) throw new Error('future-dated identity verification timestamps must be rejected');
   if (source.includes('const passwordResetAttempts = new Map()')) throw new Error('unused process-local password reset map must be removed');
 });
+check('shared admin login throttling and unified quota metering', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const adminStart = source.indexOf("app.post('/api/admin/login'");
+  const adminEnd = source.indexOf("app.post('/api/admin/logout'", adminStart);
+  const admin = source.slice(adminStart, adminEnd);
+  const usageStart = source.indexOf("app.post('/api/usage/consume'");
+  const usageEnd = source.indexOf("\n});", usageStart) + 4;
+  const usage = source.slice(usageStart, usageEnd);
+  const meterStart = source.indexOf('async function consumeUserQuota');
+  const meterEnd = source.indexOf("app.post('/api/groq'", meterStart);
+  const meter = source.slice(meterStart, meterEnd);
+  if (!admin.includes("consumeAuthLimit('admin_login', ip, 10, 15 * 60 * 1000)")) throw new Error('admin login must use shared database-backed rate limits');
+  if (source.includes('const adminLoginAttempts = new Map()')) throw new Error('admin login must not use process-local rate limits');
+  if (!usage.includes('consumeUserQuota(req.auth.userId,metric,quantity,idempotencyKey)')) throw new Error('public usage endpoint must use the shared quota ledger');
+  if (!usage.includes('Number.isSafeInteger(quantity)')) throw new Error('usage quantity must be an exact safe integer');
+  if (!meter.includes('pg_advisory_xact_lock') || !meter.includes('ON CONFLICT')) throw new Error('shared quota meter must serialize usage and enforce idempotency');
+});
 const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
