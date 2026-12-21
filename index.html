@@ -6623,16 +6623,67 @@ async function v2BourseTrade(side){
     out.textContent=d.ok?('انجام شد. نقد: '+d.cash):(d.error||'خطا');
   }catch(e){ out.textContent='خطا'; }
 }
+var v2LiveRoom=null;
 async function v2RoomJoin(){
-  var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
-  var out=document.getElementById('v2-room-out');
+  var room=(document.getElementById('v2-room-name')||{}).value||'lobby',out=document.getElementById('v2-room-out');
   try{
-    var d=await (await fetch('/api/room/join',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room,user:v2User()})})).json();
-    var board=await (await fetch('/api/room/board?room='+encodeURIComponent(room))).json();
-    if(document.getElementById('v2-room-board')) document.getElementById('v2-room-board').value=board.board||'';
-    out.textContent='کاربران: '+(d.users||[]).join('، ');
-  }catch(e){ out.textContent='خطا'; }
+    var r=await fetch('/api/room/join',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room})});
+    var d=await r.json();if(!r.ok)throw new Error(d.error||'ورود به اتاق ناموفق بود');
+    var board=await (await fetch('/api/room/board?room='+encodeURIComponent(room),{credentials:'same-origin'})).json();
+    if(document.getElementById('v2-room-board'))document.getElementById('v2-room-board').value=board.board||'';
+    out.innerHTML='<div>اعضای آنلاین: '+(d.users||[]).map(function(x){return String(x).replace(/</g,'&lt;')}).join('، ')+'</div><div class="flex flex-wrap gap-2 mt-2"><button type="button" onclick="v2StartLiveCall()" class="px-3 py-2 rounded bg-emerald-600">شروع تماس زنده</button><button type="button" onclick="v2StopLiveCall()" class="px-3 py-2 rounded bg-rose-700">قطع تماس</button><button type="button" onclick="v2LeaveRoom()" class="px-3 py-2 rounded bg-slate-600">خروج از اتاق</button><button type="button" onclick="v2UploadVideo()" class="px-3 py-2 rounded bg-indigo-600">آپلود ویدیو</button></div><div id="v2-live-status" class="mt-2 text-sm"></div><div id="v2-live-media" class="grid grid-cols-2 gap-2 mt-2"></div>';
+    if(window.v2RoomHeartbeat)clearInterval(window.v2RoomHeartbeat);
+    window.v2RoomHeartbeat=setInterval(function(){fetch('/api/room/heartbeat',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room})}).catch(function(){});},45000);
+    window.v2CurrentRoom=room;
+  }catch(e){out.textContent=e.message||'خطا در ورود به اتاق';}
 }
+async function v2StartLiveCall(){
+  var status=document.getElementById('v2-live-status'),media=document.getElementById('v2-live-media');
+  try{
+    if(!window.v2CurrentRoom)throw new Error('ابتدا وارد اتاق شوید');
+    if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('دسترسی دوربین و میکروفون در این مرورگر/اتصال امن در دسترس نیست');
+    status.textContent='در حال اتصال به تماس زنده…';
+    var response=await fetch('/api/room/token',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:window.v2CurrentRoom})});
+    var auth=await response.json();if(!response.ok)throw new Error(auth.error||'دریافت توکن تماس ناموفق بود');
+    var LK=await import('https://cdn.jsdelivr.net/npm/livekit-client/+esm');
+    var room=new LK.Room({adaptiveStream:true,dynacast:true});
+    await room.connect(auth.url,auth.token);
+    await room.localParticipant.enableCameraAndMicrophone();
+    v2LiveRoom=room;
+    function attach(track,el){var node=track.attach();node.autoplay=true;node.playsInline=true;node.className='w-full rounded-lg';el.appendChild(node);}
+    room.localParticipant.trackPublications.forEach(function(pub){if(pub.track){var box=document.createElement('div');media.appendChild(box);attach(pub.track,box);}});
+    room.on(LK.RoomEvent.TrackSubscribed,function(track,publication,participant){var box=document.createElement('div');box.dataset.sid=publication.trackSid;media.appendChild(box);attach(track,box);});
+    room.on(LK.RoomEvent.TrackUnsubscribed,function(track,publication){track.detach().forEach(function(el){el.remove();});});
+    room.on(LK.RoomEvent.Disconnected,function(){status.textContent='تماس قطع شد';});
+    status.textContent='به تماس زنده متصل شدید';
+  }catch(e){status.textContent=e.message||'اتصال برقرار نشد';}
+}
+async function v2StopLiveCall(){
+  if(v2LiveRoom){try{await v2LiveRoom.disconnect();}catch(e){}v2LiveRoom=null;}
+  var media=document.getElementById('v2-live-media'),status=document.getElementById('v2-live-status');
+  if(media)media.innerHTML='';if(status)status.textContent='تماس پایان یافت';
+}
+async function v2LeaveRoom(){
+  await v2StopLiveCall();
+  if(window.v2RoomHeartbeat)clearInterval(window.v2RoomHeartbeat);
+  var room=window.v2CurrentRoom;if(room)await fetch('/api/room/leave',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({room:room})});
+  window.v2CurrentRoom=null;var out=document.getElementById('v2-room-out');if(out)out.textContent='از اتاق خارج شدید';
+}
+async function v2UploadVideo(){
+  var input=document.createElement('input');input.type='file';input.accept='video/mp4,video/webm,video/quicktime';input.onchange=async function(){
+    var file=input.files&&input.files[0];if(!file)return;
+    if(file.size>18*1024*1024){alert('حداکثر حجم ویدیو ۱۸ مگابایت است');return;}
+    var status=document.getElementById('v2-live-status');if(status)status.textContent='در حال بارگذاری ویدیو…';
+    try{
+      var data=await new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(String(reader.result).split(',')[1]||'');};reader.onerror=reject;reader.readAsDataURL(file);});
+      var r=await fetch('/api/videos/upload',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:file.name,mimeType:file.type,data:data})});
+      var result=await r.json();if(!r.ok)throw new Error(result.error||'آپلود ناموفق بود');
+      if(status)status.textContent='ویدیو با موفقیت ذخیره شد';
+      if(typeof v2Videos==='function')v2Videos();
+    }catch(e){if(status)status.textContent=e.message||'خطا در آپلود';}
+  };input.click();
+}
+
 async function v2RoomSaveBoard(){
   var room=(document.getElementById('v2-room-name')||{}).value||'lobby';
   var board=(document.getElementById('v2-room-board')||{}).value||'';
