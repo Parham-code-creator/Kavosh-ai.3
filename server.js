@@ -3119,14 +3119,14 @@ async function runDatabaseMigrations() {
     )`);
     const migrationDir = path.join(__dirname, 'migrations');
     if (!fs.existsSync(migrationDir)) throw new Error('Required migrations directory is missing');
-    const files = fs.readdirSync(migrationDir).filter(name => /^\\d{3}_[a-z0-9_]+\\.sql$/i.test(name)).sort();
+    const files = fs.readdirSync(migrationDir).filter(name => /^\d{3}_[a-z0-9_]+\.sql$/i.test(name)).sort();
     if (!files.length) throw new Error('No database migrations were found');
     for (const file of files) {
-      const version = file.replace(/\\.sql$/i, '');
+      const version = file.replace(/\.sql$/i, '');
       const applied = await client.query('SELECT 1 FROM kavosh_schema_migrations WHERE version = $1', [version]);
       if (applied.rows.length) continue;
       let migrationSql = fs.readFileSync(path.join(migrationDir, file), 'utf8');
-      migrationSql = migrationSql.replace(/^\\s*BEGIN;\\s*/i, '').replace(/\\s*COMMIT;\\s*$/i, '');
+      migrationSql = migrationSql.replace(/^\s*BEGIN;\s*/i, '').replace(/\s*COMMIT;\s*$/i, '');
       await client.query(migrationSql);
       await client.query('INSERT INTO kavosh_schema_migrations (version) VALUES ($1)', [version]);
       console.log('Applied database migration:', version);
