@@ -150,3 +150,11 @@ Usage support includes `POST /api/usage/consume`, which accepts only the caller'
 Shop purchases now create pending PostgreSQL orders under the authenticated account and snapshot the server-side item price. Users can list only their own orders. Admin-only catalog upsert routes manage plans and shop items; admin order review can approve/reject/cancel pending orders and decrements finite stock transactionally. An approved shop order is an internal fulfilment state, not evidence of an online payment. SEP checkout remains disabled until provider-side payment-intent verification is implemented.
 
 Validation performed: Node syntax compilation for `server.js`, all seven inline scripts in `index.html`, and static checks for migration tables, catalog-based pricing, owner-scoped usage, authenticated shop orders and admin economy routes passed. No live PostgreSQL migration, payment-provider, or browser end-to-end test has been run. The branch and PR remain unmerged and are not deployed.
+
+
+## Phase 2 follow-through: authenticated AI execution and quota enforcement
+The expensive AI endpoints `POST /api/groq` and `POST /api/image` now require a verified account session and consume the caller's monthly chat/image quota before contacting providers. File create/upload routes also consume the authenticated account's file quota. Quota consumption is serialized per account and metric in PostgreSQL, preventing concurrent requests from racing past the configured limit. A request ID can be supplied for idempotent metering.
+
+Added migration `010_audio_quota.sql` and authenticated `POST /api/audio/transcribe`: accepts a bounded base64 audio payload with an allowlist of audio MIME types, caps payload size at 8 MB, calls Gemini transcription and meters the dedicated monthly audio quota. AI chat input now validates message roles, caps the history to 60 messages, limits each string message to 30,000 characters and accepts no more than four top-level images.
+
+Limitations: transcription depends on `GEMINI_API_KEY`; no browser recording UI or text-to-speech endpoint has been added in this step. Usage is charged when the provider request is initiated, so provider-side failures can still consume an allowance. Live provider and PostgreSQL tests remain pending.
