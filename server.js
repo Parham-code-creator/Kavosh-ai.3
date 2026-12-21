@@ -1814,14 +1814,14 @@ app.post('/api/activate-subscription', requireAdminSession, async (req, res) => 
     const receipt=await client.query('SELECT id,user_id,status,payload FROM kavosh_receipts WHERE id=$1 FOR UPDATE',[receiptId]);
     if (!receipt.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'رسید پیدا نشد.'}); }
     if (receipt.rows[0].status==='approved') { await client.query('ROLLBACK'); return res.status(409).json({ok:false,error:'این رسید قبلاً تأیید شده است.'}); }
-    const plan=await client.query('SELECT plan_id,name FROM kavosh_plan_catalog WHERE plan_id=$1 AND active=TRUE',[planId]);
+    const plan=await client.query('SELECT plan_id,name FROM kavosh_plan_catalog WHERE (plan_id=$1 OR name=$1) AND active=TRUE',[planId]);
     if(!plan.rows.length){await client.query('ROLLBACK');return res.status(400).json({ok:false,error:'طرح اشتراک فعال و معتبری انتخاب نشده است.'});}
     const userId=receipt.rows[0].user_id;
     const expires=new Date(Date.now()+months*30*24*60*60*1000);
     const user=await client.query("UPDATE kavosh_users SET tier=$2, profile=profile || $3::jsonb, updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id,username,tier",[userId,plan.rows[0].name,JSON.stringify({plan:plan.rows[0].name,planExpires:expires.getTime()})]);
     if (!user.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'حساب مالک رسید فعال نیست.'}); }
     await client.query("UPDATE kavosh_user_entitlements SET status='revoked' WHERE user_id=$1 AND status='active'",[userId]);
-    await client.query("INSERT INTO kavosh_user_entitlements(id,user_id,plan_id,status,starts_at,expires_at,source,source_ref) VALUES($1,$2,$3,'active',NOW(),$4,'receipt',$5)",[require('crypto').randomUUID(),userId,planId,expires,receiptId]);
+    await client.query("INSERT INTO kavosh_user_entitlements(id,user_id,plan_id,status,starts_at,expires_at,source,source_ref) VALUES($1,$2,$3,'active',NOW(),$4,'receipt',$5)",[require('crypto').randomUUID(),userId,plan.rows[0].plan_id,expires,receiptId]);
     const payload={...(receipt.rows[0].payload || {}),activatedPlan:plan.rows[0].name,activatedExpires:expires.getTime()};
     await client.query("UPDATE kavosh_receipts SET status='approved',payload=$2::jsonb,updated_at=NOW() WHERE id=$1",[receiptId,JSON.stringify(payload)]);
     await client.query('INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,$2,$3,$4,$5::jsonb)',[null,'subscription.activated','receipt',receiptId,JSON.stringify({userId,planId,months})]);
