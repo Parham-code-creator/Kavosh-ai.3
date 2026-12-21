@@ -22,3 +22,15 @@ This branch is intentionally isolated from the production/default branch.
 - Run end-to-end tests for email/SMS OTP, Eitaa login, admin settings, payments, and existing UI flows.
 
 Do not deploy this branch to the production Render service until the frontend/session integration and end-to-end checks are complete.
+
+## Server-side administrator login
+- Removed the two hardcoded administrator passwords from the browser code.
+- Added `POST /api/admin/login` and an eight-hour signed HttpOnly/Secure/SameSite=Lax cookie.
+- Protected `/api/admin/*`, `POST /api/settings`, `POST /api/purchases/update`, and `/api/owner/requests/today`.
+- The admin login fails closed until these Render environment variables are configured:
+  - `KAVOSH_ADMIN_USERNAME` (set to `parham` if keeping the current login name)
+  - `KAVOSH_ADMIN_PASSWORD` (unique random password, at least 16 characters)
+  - `KAVOSH_SESSION_SECRET` (unique random secret, at least 32 characters)
+  - `KAVOSH_ADMIN_ROLE` (optional: `owner` or `admin`; defaults to `owner`)
+
+Do not put these secrets in GitHub or send them in chat. Add them only in the Render service's Environment settings. The current cookie is a signed stateless session; the database sessions table is a foundation for a later revocable, persistent session implementation.
