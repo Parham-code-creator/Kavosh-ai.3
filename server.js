@@ -786,7 +786,7 @@ async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
     const used=Number(usedQ.rows[0].used);
     if(duplicate){
       await client.query('COMMIT');
-      return {ok:true,duplicate:true,limit,used,remaining:Math.max(0,limit-used)};
+      return {ok:false,duplicate:true,limit,used,remaining:Math.max(0,limit-used)};
     }
     if(used+quantity>limit){await client.query('ROLLBACK');return {ok:false,limit,used,remaining:Math.max(0,limit-used)};}
     await client.query('INSERT INTO kavosh_usage_events(user_id,metric,quantity,idempotency_key) VALUES($1,$2,$3,$4)',[userId,metric,quantity,idempotencyKey||null]);
@@ -799,7 +799,7 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
   try {
     const requestId=String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120);
     const metered=await consumeUserQuota(req.auth.userId,'chat',1,requestId);
-    if(!metered.ok)return res.status(429).json({error:{message:'سهمیه گفتگوی ماهانه تمام شده است.'},usage:metered});
+    if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:{message:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه گفتگوی ماهانه تمام شده است.'},usage:metered});
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
@@ -1043,7 +1043,7 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
     const key=process.env.GEMINI_API_KEY;
     if(!key)return res.status(503).json({ok:false,error:'سرویس تبدیل صوت آماده نیست.'});
     const meter=await consumeUserQuota(req.auth.userId,'audio',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
-    if(!meter.ok)return res.status(429).json({ok:false,error:'سهمیه تبدیل صوت ماهانه تمام شده است.',usage:meter});
+    if(!meter.ok)return res.status(meter.duplicate?409:429).json({ok:false,error:meter.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه تبدیل صوت ماهانه تمام شده است.',usage:meter});
     const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(key),{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({contents:[{role:'user',parts:[
@@ -1063,7 +1063,7 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
 app.post('/api/image', requireUserSession, async (req, res) => {
   try {
     const metered=await consumeUserQuota(req.auth.userId,'image',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120));
-    if(!metered.ok)return res.status(429).json({error:'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
+    if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
@@ -2040,7 +2040,7 @@ app.post('/api/usage/consume', requireUserSession, async (req,res) => {
     return res.status(400).json({ok:false,error:'شاخص یا مقدار مصرف معتبر نیست.'});
   try {
     const metered=await consumeUserQuota(req.auth.userId,metric,quantity,idempotencyKey);
-    if(!metered.ok) return res.status(429).json({ok:false,error:'سهمیه این قابلیت برای دوره جاری کافی نیست.',metric,...metered});
+    if(!metered.ok) return res.status(metered.duplicate?409:429).json({ok:false,error:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه این قابلیت برای دوره جاری کافی نیست.',metric,...metered});
     return res.json({ok:true,metric,duplicate:!!metered.duplicate,used:metered.used,limit:metered.limit,remaining:metered.remaining});
   } catch(error) {
     console.error('Usage consume failed:',error.message);
@@ -2351,7 +2351,7 @@ app.post('/api/files/create', requireUserSession, async (req, res) => {
   if(size>2*1024*1024)return res.status(413).json({ok:false,error:'file too large (2 MB max)'});
   try {
     const q=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
-    if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q});
+    if(!q.ok)return res.status(q.duplicate?409:429).json({ok:false,error:q.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه فایل ماهانه تمام شده است.',usage:q});
     const id='file_'+require('crypto').randomUUID();
     await pgPool.query(
       'INSERT INTO kavosh_user_files (id,user_id,name,mime_type,content_text,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
@@ -2969,7 +2969,7 @@ app.post('/api/videos/upload', requireUserSession, async (req,res) => {
       mime==='video/mp4'&&brand!==''&&!isQuicktime;
     if(!signatureOk)return res.status(400).json({ok:false,error:'امضای فایل با فرمت ویدیوی انتخاب‌شده مطابقت ندارد.'});
     const meter=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
-    if(!meter.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:meter});
+    if(!meter.ok)return res.status(meter.duplicate?409:429).json({ok:false,error:meter.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه فایل ماهانه تمام شده است.',usage:meter});
     const id='vid_'+require('crypto').randomUUID();
     await pgPool.query("INSERT INTO kavosh_videos(id,owner_id,title,url,status,visibility,video_data,mime_type,size_bytes) VALUES($1,$2,$3,'','ready',$7,$4,$5,$6)",[id,req.auth.userId,title,binary,mime,binary.length,visibility]);
     res.status(201).json({ok:true,item:{id,title,status:'ready',visibility,mimeType:mime,size:binary.length,contentUrl:'/api/video/content/'+encodeURIComponent(id)}});
