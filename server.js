@@ -767,7 +767,7 @@ function normalizeUsageRequestId(value) {
   if(value===undefined||value===null||value==='') return require('crypto').randomUUID();
   if(typeof value!=='string') return null;
   const normalized=value.trim();
-  if(!normalized||normalized.length>120) return null;
+  if(!normalized||normalized.length>1000000) return null;
   return normalized;
 }
 
