@@ -1893,7 +1893,7 @@ app.post('/api/web-search', async (req, res) => {
 
 app.post('/api/files/create', requireUserSession, async (req, res) => {
   try {
-    const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\\w\\u0600-\\u06FF.\\-]+/g, '_').slice(0, 80);
+    const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g, '_').slice(0, 80);
     const content = String((req.body && req.body.content) || '');
     if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'file too large (2 MB max)' });
     const id = 'file_' + require('crypto').randomUUID();
