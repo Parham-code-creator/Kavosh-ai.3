@@ -1358,6 +1358,7 @@ async function findVerifiedIdentityMatch(client, payload, targetUserId) {
 }
 
 app.post('/api/admin/legacy-import/link-user', requireAdminSession, async (req,res) => {
+  if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
   const legacyRowId=String((req.body||{}).legacyRowId||'');
   const targetUserId=String((req.body||{}).targetUserId||'');
   if(!legacyRowId || !targetUserId) return res.status(400).json({ok:false,error:'legacyRowId و targetUserId الزامی هستند.'});
@@ -1393,6 +1394,7 @@ app.post('/api/admin/legacy-import/link-user', requireAdminSession, async (req,r
 });
 
 app.post('/api/admin/legacy-import/import-receipt', requireAdminSession, async (req,res) => {
+  if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
   const legacyRowId=String((req.body||{}).legacyRowId||'');
   const legacyUserRef=String((req.body||{}).legacyUserRef||'').trim();
   if(!legacyRowId || !legacyUserRef) return res.status(400).json({ok:false,error:'legacyRowId و legacyUserRef الزامی هستند.'});
@@ -1442,6 +1444,37 @@ app.post('/api/admin/legacy-import/import-receipt', requireAdminSession, async (
     console.error('Legacy receipt import failed:',error.message);
     res.status(500).json({ok:false,error:'انتقال رسید قدیمی انجام نشد.'});
   } finally {client.release();}
+});
+
+
+app.get('/api/admin/legacy-import/rows', requireAdminSession, async (req,res) => {
+  try {
+    if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+    const kind=String(req.query.kind || 'user');
+    if(!['user','receipt','activation','purchase'].includes(kind)) return res.status(400).json({ok:false,error:'نوع رکورد نامعتبر است.'});
+    const limit=Math.min(100,Math.max(1,parseInt(req.query.limit || '50',10)||50));
+    const offset=Math.max(0,parseInt(req.query.offset || '0',10)||0);
+    const result=await pgPool.query(
+      'SELECT id,kind,source_key,payload,status,linked_user_id,imported_at,reviewed_at FROM kavosh_legacy_import_rows WHERE kind=$1 ORDER BY imported_at,id LIMIT $2 OFFSET $3',
+      [kind,limit,offset]
+    );
+    res.json({ok:true,rows:result.rows,limit,offset});
+  } catch(error) {
+    console.error('Legacy staging rows failed:',error.message);
+    res.status(500).json({ok:false,error:'فهرست اطلاعات قرنطینه‌شده دریافت نشد.'});
+  }
+});
+app.get('/api/admin/legacy-import/accounts', requireAdminSession, async (req,res) => {
+  try {
+    if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+    const result=await pgPool.query(
+      "SELECT id,username,email,phone,eitaa_id,display_name FROM kavosh_users WHERE status='active' ORDER BY created_at DESC LIMIT 500"
+    );
+    res.json({ok:true,accounts:result.rows});
+  } catch(error) {
+    console.error('Legacy account candidates failed:',error.message);
+    res.status(500).json({ok:false,error:'فهرست حساب‌های فعال دریافت نشد.'});
+  }
 });
 
 app.get('/api/users-sync', requireAdminSession, (req, res) => {
