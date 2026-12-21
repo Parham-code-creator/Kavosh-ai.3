@@ -158,3 +158,13 @@ The expensive AI endpoints `POST /api/groq` and `POST /api/image` now require a 
 Added migration `010_audio_quota.sql` and authenticated `POST /api/audio/transcribe`: accepts a bounded base64 audio payload with an allowlist of audio MIME types, caps payload size at 8 MB, calls Gemini transcription and meters the dedicated monthly audio quota. AI chat input now validates message roles, caps the history to 60 messages, limits each string message to 30,000 characters and accepts no more than four top-level images.
 
 Limitations: transcription depends on `GEMINI_API_KEY`; no browser recording UI or text-to-speech endpoint has been added in this step. Usage is charged when the provider request is initiated, so provider-side failures can still consume an allowance. Live provider and PostgreSQL tests remain pending.
+
+
+## Phase 3 follow-through: video storage, live rooms and social messaging
+- Added migration `011_video_storage.sql` with PostgreSQL binary storage columns for bounded video uploads. Authenticated `POST /api/videos/upload` accepts base64 MP4/WebM/MOV payloads up to 18 MB, checks container signatures, consumes the account file quota, and stores the bytes in PostgreSQL. `GET /api/video/content/:id` streams only public videos or the owner's private videos with MIME and nosniff headers.
+- Replaced the placeholder unauthenticated RTC metadata endpoint with authenticated LiveKit token issuance. Room join membership is required and tokens are short-lived (10 minutes), with publish/subscribe grants. Configure `LIVEKIT_URL`, `LIVEKIT_API_KEY`, and `LIVEKIT_API_SECRET` in Render to enable calls.
+- Added room membership checks to board and room-chat access, plus an explicit room-leave endpoint.
+- Removed duplicate legacy in-memory video routes that shadowed the durable account-scoped APIs.
+- Added migration `012_social_read_receipts.sql`, direct-message inbox with latest-message/unread counts, and a mark-read endpoint.
+
+Limitations: binary videos are stored in PostgreSQL, suitable only for small clips; use object storage/CDN for larger media at scale. LiveKit tokens are issued server-side, but the client UI still needs to connect to the LiveKit SDK and request microphone/camera permissions. No real-time chat transport (WebSocket) is added; persisted room chat is still HTTP polling/client-driven. Live DB migrations and end-to-end media/RTC tests are pending.
