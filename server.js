@@ -34,11 +34,12 @@ app.use((req, res, next) => {
 });
 
 // ذخیره موقت کدهای OTP در حافظه سرور (کلید = ایمیل)
-const otpStore = new Map(); // email -> { code, expires }
+const otpStore = new Map(); // destination -> { code, expires, attempts }
+const otpRateLimit = new Map(); // destination -> last successful send timestamp
 const imageJobs = new Map(); // jobId -> { status, url, error, hordeId, createdAt }
 
 function generateOtp() {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(require('crypto').randomInt(100000, 1000000));
 }
 
 function normalizeEmail(email) {
@@ -165,8 +166,12 @@ app.post('/api/send-otp', async (req, res) => {
     }
 
     const key = asPhone || asEmail;
+    const now = Date.now();
+    const lastSentAt = otpRateLimit.get(key) || 0;
+    if (now - lastSentAt < 60 * 1000) {
+      return res.status(429).json({ ok: false, error: 'برای درخواست کد جدید کمی صبر کنید.' });
+    }
     const code = generateOtp();
-    otpStore.set(key, { code, expires: Date.now() + 3 * 60 * 1000 });
     const expose = process.env.OTP_EXPOSE_CODE === 'true';
 
     let sentOk = false;
@@ -195,8 +200,14 @@ app.post('/api/send-otp', async (req, res) => {
       }
     }
 
-    // هرگز کد را در پاسخ JSON برنگردان
-    if (expose) console.log(`[OTP DEV LOG ONLY] ${key} => ${code}`);
+    if (!sentOk) {
+      otpStore.delete(key);
+      return res.status(503).json({ ok: false, error: 'ارسال کد تأیید انجام نشد. تنظیمات سرویس ارسال را بررسی کنید.' });
+    }
+    otpStore.set(key, { code, expires: Date.now() + 3 * 60 * 1000, attempts: 0 });
+    otpRateLimit.set(key, now);
+    // هرگز کد را در پاسخ JSON یا لاگ production برنگردان.
+    if (expose && process.env.NODE_ENV !== 'production') console.log(`[OTP DEV LOG ONLY] ${key} => ${code}`);
 
     return res.json({
       ok: true,
@@ -230,8 +241,14 @@ app.post('/api/verify-otp', async (req, res) => {
       otpStore.delete(key);
       return res.status(400).json({ error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
     }
+    if (row.attempts >= 5) {
+      otpStore.delete(key);
+      return res.status(429).json({ error: 'تعداد تلاش‌های مجاز تمام شد. دوباره کد درخواست کنید.' });
+    }
     if (row.code !== code) {
-      return res.status(400).json({ error: 'کد تأیید نادرست است' });
+      row.attempts = (row.attempts || 0) + 1;
+      if (row.attempts >= 5) otpStore.delete(key);
+      return res.status(400).json({ error: 'کد تأیید نادرست است', attemptsRemaining: Math.max(0, 5 - row.attempts) });
     }
 
     otpStore.delete(key);
@@ -1360,14 +1377,13 @@ app.post('/api/eitaa-auth', (req, res) => {
     }
     const result = validateEitaaInitData(String(initData), botToken);
     const u = result.user || {};
-    if (!u.id) {
-      return res.status(401).json({ ok: false, error: result.error || 'user id missing' });
+    if (!result.ok || !u.id) {
+      return res.status(401).json({ ok: false, error: result.error || 'Eitaa authentication could not be verified' });
     }
-    // حتی اگر hash کامل تأیید نشد، برای ورود یکپارچه کاربر پذیرفته می‌شود
     return res.json({
       ok: true,
-      verified: !!result.ok,
-      warning: result.ok ? null : (result.error || null),
+      verified: true,
+      warning: null,
       user: buildEitaaUserPayload(u, result.deviceId)
     });
   } catch (e) {
