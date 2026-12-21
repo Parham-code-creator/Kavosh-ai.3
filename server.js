@@ -2120,7 +2120,7 @@ async function runDatabaseMigrations() {
       }
       let migrationSql = fs.readFileSync(migrationPath, 'utf8');
       // The runner owns the transaction so the migration remains atomic with its version record.
-      migrationSql = migrationSql.replace(/^\\s*BEGIN;\\s*/i, '').replace(/\\s*COMMIT;\\s*$/i, '');
+      migrationSql = migrationSql.replace(/^\s*BEGIN;\s*/i, '').replace(/\s*COMMIT;\s*$/i, '');
       await client.query(migrationSql);
       await client.query('INSERT INTO kavosh_schema_migrations (version) VALUES ($1)', [version]);
       console.log('Applied database migration:', version);
