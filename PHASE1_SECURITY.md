@@ -39,3 +39,9 @@ Do not put these secrets in GitHub or send them in chat. Add them only in the Re
 
 ## Follow-up hardening — client-side privilege escalation
 The legacy `isMasterAdminPhone` check and its browser-side role mutation were removed. This closes a privilege-escalation path where possession/spoofing of a matching phone value could mark a local profile as administrator. This does not replace server-side authorization: normal-user sessions and ownership checks for user/receipt synchronization, memory, knowledge, and purchases remain outstanding.
+
+
+## Database migration runner
+The server now applies `migrations/001_security_foundation.sql` during PostgreSQL startup before marking persistence ready. Applied versions are tracked in `kavosh_schema_migrations`. A PostgreSQL advisory transaction lock serializes migration startup across multiple Render instances, and the schema plus migration record are committed atomically. If the required migration file is missing or SQL application fails while `DATABASE_URL` is configured, startup fails rather than reporting persistence as ready.
+
+This step creates the normalized schema foundation; it does not yet migrate existing JSON-file users/receipts into those tables, issue ordinary-user sessions, or switch the frontend identity flow. Those remain the next implementation tasks. Syntax checks pass, but a live Render/PostgreSQL migration test has not yet been run from this branch.
