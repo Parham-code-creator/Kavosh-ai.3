@@ -729,9 +729,10 @@ async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
   try {
     await client.query('BEGIN');
     await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(userId)+':usage:'+metric]);
+    let duplicate=false;
     if(idempotencyKey){
       const prior=await client.query('SELECT id FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND idempotency_key=$3',[userId,metric,idempotencyKey]);
-      if(prior.rows.length){await client.query('COMMIT');return {ok:true,duplicate:true};}
+      duplicate=prior.rows.length>0;
     }
     const ent=await client.query(`SELECT p.quotas FROM kavosh_user_entitlements e
       JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
@@ -743,14 +744,17 @@ async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
     const limit=Number(quotas[metric]||0);
     const usedQ=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[userId,metric]);
     const used=Number(usedQ.rows[0].used);
+    if(duplicate){
+      await client.query('COMMIT');
+      return {ok:true,duplicate:true,limit,used,remaining:Math.max(0,limit-used)};
+    }
     if(used+quantity>limit){await client.query('ROLLBACK');return {ok:false,limit,used,remaining:Math.max(0,limit-used)};}
     await client.query('INSERT INTO kavosh_usage_events(user_id,metric,quantity,idempotency_key) VALUES($1,$2,$3,$4)',[userId,metric,quantity,idempotencyKey||null]);
     await client.query('COMMIT');
-    return {ok:true,limit,used:used+quantity,remaining:Math.max(0,limit-used-quantity)};
+    return {ok:true,duplicate:false,limit,used:used+quantity,remaining:Math.max(0,limit-used-quantity)};
   }catch(e){await client.query('ROLLBACK').catch(()=>{});throw e;}
   finally{client.release();}
 }
-
 app.post('/api/groq', requireUserSession, async (req, res) => {
   try {
     const requestId=String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120);
