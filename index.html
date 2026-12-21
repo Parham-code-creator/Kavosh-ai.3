@@ -5563,6 +5563,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 currentLang === 'en' ? "Logout confirmation" : "تأیید خروج",
                 currentLang === 'en' ? "Are you sure you want to logout?" : "آیا از خروج از حساب کاربری خود مطمئن هستید؟",
                 () => {
+                    if (currentUser && currentUser.isAdmin) {
+                        fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
+                    }
                     // فقط از حساب خارج شو؛ تاریخچه در localStorage همان کاربر می‌ماند
                     // تا بعد از ورود دوباره دیده شود. با رفرش (بدون خروج) چیزی پاک نمی‌شود.
                     currentUser = null;
