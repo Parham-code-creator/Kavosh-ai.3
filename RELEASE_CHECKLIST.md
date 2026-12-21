@@ -3,8 +3,8 @@
 This checklist separates offline repository checks from tests that require deployed services.
 
 ## Before deployment
-- [ ] Run `npm ci` using the committed lockfile (if present).
-- [ ] Run `npm test`; fix every syntax or migration-integrity failure.
+- [ ] Confirm GitHub Actions passes on Node.js 18, 20 and 22; this repository currently has no committed package-lock.json, so CI installs from package.json with `npm install`.
+- [ ] Run `npm test`; fix every syntax or migration-integrity failure. The CI matrix runs this command on all three supported Node.js versions.
 - [ ] Confirm the migration directory contains a contiguous sequence beginning at `001`.
 - [ ] Back up PostgreSQL before applying new migrations.
 - [ ] Configure the required environment variables in the hosting dashboard; never commit their values.
