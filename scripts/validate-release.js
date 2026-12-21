@@ -148,7 +148,7 @@ check('admin logout fails closed when database revocation is unavailable', () =>
 });
 check('admin session cookie parsing and claim validation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
-  const start = source.indexOf('function readAdminSession(req)');
+  const start = source.indexOf('async function readAdminSession(req)');
   const end = source.indexOf('function requireAdminSession', start);
   const reader = source.slice(start, end);
   if (!reader.includes('try {') || reader.indexOf('decodeURIComponent') < reader.indexOf('try {')) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
@@ -194,7 +194,7 @@ check('shared admin login throttling and unified quota metering', () => {
   const meterStart = source.indexOf('async function consumeUserQuota');
   const meterEnd = source.indexOf("app.post('/api/groq'", meterStart);
   const meter = source.slice(meterStart, meterEnd);
-  if (!admin.includes("consumeAuthLimit('admin_login', ip, 10, 15 * 60 * 1000)")) throw new Error('admin login must use shared database-backed rate limits');
+  if (!admin.includes("consumeAuthLimit('admin_login',ip,10,15*60*1000)")) throw new Error('admin login must use shared database-backed rate limits');
   if (source.includes('const adminLoginAttempts = new Map()')) throw new Error('admin login must not use process-local rate limits');
   if (!usage.includes('consumeUserQuota(req.auth.userId,metric,quantity,idempotencyKey)')) throw new Error('public usage endpoint must use the shared quota ledger');
   if (!usage.includes('Number.isSafeInteger(quantity)')) throw new Error('usage quantity must be an exact safe integer');
