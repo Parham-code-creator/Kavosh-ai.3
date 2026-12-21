@@ -2001,7 +2001,8 @@ async function persistAppState() {
   const snapshot = {
     v2db,
     memory: Array.from(memoryStore.entries()),
-    knowledge: knowledgeStore
+    knowledge: knowledgeStore,
+    onlineClasses: Array.from(onlineClasses.entries())
   };
   await pgPool.query(
     `INSERT INTO kavosh_app_state (state_key, state_value, updated_at)
@@ -2035,6 +2036,14 @@ async function initializePostgres() {
     }
     if (Array.isArray(saved.knowledge)) {
       knowledgeStore.splice(0, knowledgeStore.length, ...saved.knowledge);
+    }
+    if (Array.isArray(saved.onlineClasses)) {
+      onlineClasses.clear();
+      for (const entry of saved.onlineClasses) {
+        if (Array.isArray(entry) && entry.length === 2 && entry[1] && typeof entry[1] === 'object') {
+          onlineClasses.set(entry[0], entry[1]);
+        }
+      }
     }
   }
   dbReady = true;
@@ -2077,6 +2086,7 @@ app.post('/api/classes/online/create', async (req, res) => {
     const ownerKey = require('crypto').randomBytes(32).toString('hex');
     await getLiveKitRoomService().createRoom({ name: roomName, emptyTimeout: 600, departureTimeout: 30, maxParticipants: 50 });
     onlineClasses.set(roomName, { ownerKey, createdAt: Date.now(), ended: false });
+    await persistAppState().catch(err => console.error('Online class persistence failed:', err.message));
     const url = process.env.LIVEKIT_URL;
     const identity = 'host-' + require('crypto').randomBytes(6).toString('hex');
     const at = new LiveKitSDK.AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name: String(req.body.name || 'میزبان').slice(0, 80), ttl: '2h' });
@@ -2104,6 +2114,69 @@ app.post('/api/classes/online/join', async (req, res) => {
     res.status(500).json({ error: 'ورود به کلاس انجام نشد.' });
   }
 });
+
+function authorizeOnlineHost(roomName, ownerKey) {
+  const record = onlineClasses.get(roomName);
+  return !!(record && !record.ended && ownerKey && record.ownerKey === ownerKey);
+}
+app.post('/api/classes/online/participants', async (req, res) => {
+  try {
+    const roomName = String(req.body.room || '').trim();
+    const ownerKey = String(req.body.ownerKey || '');
+    if (!authorizeOnlineHost(roomName, ownerKey)) return res.status(403).json({ error: 'فقط میزبان کلاس به فهرست شرکت‌کنندگان دسترسی دارد.' });
+    const participants = await getLiveKitRoomService().listParticipants(roomName);
+    res.json({ ok: true, participants: participants.map(p => ({
+      identity: p.identity, name: p.name || p.identity,
+      permissions: {
+        canPublish: !p.permission || p.permission.canPublish !== false,
+        canSubscribe: !p.permission || p.permission.canSubscribe !== false,
+        canPublishData: !p.permission || p.permission.canPublishData !== false
+      }
+    })) });
+  } catch (e) {
+    console.error('Online class participants failed:', e);
+    res.status(500).json({ error: 'دریافت فهرست شرکت‌کنندگان انجام نشد.' });
+  }
+});
+app.post('/api/classes/online/permissions', async (req, res) => {
+  try {
+    const roomName = String(req.body.room || '').trim();
+    const ownerKey = String(req.body.ownerKey || '');
+    const identity = String(req.body.identity || '').trim();
+    if (!authorizeOnlineHost(roomName, ownerKey)) return res.status(403).json({ error: 'فقط میزبان می‌تواند دسترسی‌ها را تغییر دهد.' });
+    if (!identity || identity.length > 128 || identity.startsWith('host-')) return res.status(400).json({ error: 'شرکت‌کننده معتبر نیست.' });
+    const permissions = req.body.permissions || {};
+    const allowed = {
+      canPublish: permissions.canPublish !== false,
+      canSubscribe: permissions.canSubscribe !== false,
+      canPublishData: permissions.canPublishData !== false
+    };
+    const participants = await getLiveKitRoomService().listParticipants(roomName);
+    if (!participants.some(p => p.identity === identity)) return res.status(404).json({ error: 'شرکت‌کننده در کلاس حضور ندارد.' });
+    await getLiveKitRoomService().updateParticipant(roomName, identity, undefined, allowed);
+    res.json({ ok: true, identity, permissions: allowed });
+  } catch (e) {
+    console.error('Online class permission update failed:', e);
+    res.status(500).json({ error: 'تغییر دسترسی شرکت‌کننده انجام نشد.' });
+  }
+});
+app.post('/api/classes/online/remove-participant', async (req, res) => {
+  try {
+    const roomName = String(req.body.room || '').trim();
+    const ownerKey = String(req.body.ownerKey || '');
+    const identity = String(req.body.identity || '').trim();
+    if (!authorizeOnlineHost(roomName, ownerKey)) return res.status(403).json({ error: 'فقط میزبان می‌تواند شرکت‌کننده را خارج کند.' });
+    if (!identity || identity.length > 128 || identity.startsWith('host-')) return res.status(400).json({ error: 'شرکت‌کننده معتبر نیست.' });
+    const participants = await getLiveKitRoomService().listParticipants(roomName);
+    if (!participants.some(p => p.identity === identity)) return res.status(404).json({ error: 'شرکت‌کننده در کلاس حضور ندارد.' });
+    await getLiveKitRoomService().removeParticipant(roomName, identity);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Online class participant removal failed:', e);
+    res.status(500).json({ error: 'خروج شرکت‌کننده انجام نشد.' });
+  }
+});
+
 app.post('/api/classes/online/end', async (req, res) => {
   try {
     const roomName = String(req.body.room || '').trim();
@@ -2113,6 +2186,7 @@ app.post('/api/classes/online/end', async (req, res) => {
     await getLiveKitRoomService().deleteRoom(roomName);
     record.ended = true;
     onlineClasses.delete(roomName);
+    await persistAppState().catch(err => console.error('Online class persistence failed:', err.message));
     res.json({ ok: true });
   } catch (e) {
     console.error('Online class end failed:', e);
