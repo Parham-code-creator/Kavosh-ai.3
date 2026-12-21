@@ -51,37 +51,36 @@ function readAdminSession(req) {
     return payload;
   } catch (_) { return null; }
 }
-const adminLoginAttempts = new Map();
 function requireAdminSession(req, res, next) {
   const session = readAdminSession(req);
   if (!session) return res.status(401).json({ ok: false, error: 'برای این عملیات باید مدیر وارد شده باشد.' });
   req.adminSession = session;
   next();
 }
-app.post('/api/admin/login', (req, res) => {
+app.post('/api/admin/login', async (req, res) => {
   const configuredUser = process.env.KAVOSH_ADMIN_USERNAME || '';
   const configuredPassword = process.env.KAVOSH_ADMIN_PASSWORD || '';
   const secret = process.env.KAVOSH_SESSION_SECRET || '';
   if (!configuredUser || configuredPassword.length < 16 || secret.length < 32) {
     return res.status(503).json({ ok: false, error: 'ورود مدیر هنوز در تنظیمات امن سرور پیکربندی نشده است.' });
   }
-  const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
-  const attempt = adminLoginAttempts.get(ip) || { count: 0, resetAt: Date.now() + 15 * 60 * 1000 };
-  if (attempt.resetAt <= Date.now()) { attempt.count = 0; attempt.resetAt = Date.now() + 15 * 60 * 1000; }
-  if (attempt.count >= 10) return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های ورود زیاد است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.' });
-  const username = String((req.body && req.body.username) || '');
-  const password = String((req.body && req.body.password) || '');
-  if (!safeEqualText(username, configuredUser) || !safeEqualText(password, configuredPassword)) {
-    attempt.count += 1;
-    adminLoginAttempts.set(ip, attempt);
-    return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور مدیر نادرست است.' });
+  try {
+    const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+    if (!(await consumeAuthLimit('admin_login', ip, 10, 15 * 60 * 1000)))
+      return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های ورود زیاد است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.' });
+    const username = String((req.body && req.body.username) || '');
+    const password = String((req.body && req.body.password) || '');
+    if (!safeEqualText(username, configuredUser) || !safeEqualText(password, configuredPassword))
+      return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور مدیر نادرست است.' });
+    const role = process.env.KAVOSH_ADMIN_ROLE === 'admin' ? 'admin' : 'owner';
+    const payload = { sub: configuredUser, role, exp: Date.now() + 8 * 60 * 60 * 1000 };
+    const token = signAdminPayload(payload);
+    res.setHeader('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
+    return res.json({ ok: true, user: { username: configuredUser, displayName: configuredUser, uid: 'SERVER-ADMIN', role, tier: role === 'owner' ? 'Owner' : 'Admin', plan: role === 'owner' ? 'Owner' : 'Admin', isAdmin: true, isOwner: role === 'owner' } });
+  } catch (error) {
+    console.error('Admin login security check failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'بررسی امنیتی ورود مدیر موقتاً در دسترس نیست.' });
   }
-  adminLoginAttempts.delete(ip);
-  const role = process.env.KAVOSH_ADMIN_ROLE === 'admin' ? 'admin' : 'owner';
-  const payload = { sub: configuredUser, role, exp: Date.now() + 8 * 60 * 60 * 1000 };
-  const token = signAdminPayload(payload);
-  res.setHeader('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
-  return res.json({ ok: true, user: { username: configuredUser, displayName: configuredUser, uid: 'SERVER-ADMIN', role, tier: role === 'owner' ? 'Owner' : 'Admin', plan: role === 'owner' ? 'Owner' : 'Admin', isAdmin: true, isOwner: role === 'owner' } });
 });
 app.post('/api/admin/logout', (req, res) => {
   res.setHeader('Set-Cookie', ADMIN_COOKIE + '=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
@@ -1972,30 +1971,21 @@ app.get('/api/usage', requireUserSession, async (req,res) => {
 
 // Authenticated self-metering endpoint. It can only consume the caller's own quota.
 app.post('/api/usage/consume', requireUserSession, async (req,res) => {
-  const metric=String((req.body||{}).metric||'');
-  const quantity=Math.floor(Number((req.body||{}).quantity||1));
-  const idempotencyKey=String((req.body||{}).idempotencyKey||'').slice(0,120);
-  if(!['chat','image','file','audio'].includes(metric)||!Number.isInteger(quantity)||quantity<1||quantity>10)
+  const body=req.body||{};
+  const metric=String(body.metric||'');
+  const rawQuantity=body.quantity === undefined ? 1 : Number(body.quantity);
+  const quantity=rawQuantity;
+  const idempotencyKey=String(body.idempotencyKey||require('crypto').randomUUID()).trim().slice(0,120);
+  if(!['chat','image','file','audio'].includes(metric)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10)
     return res.status(400).json({ok:false,error:'شاخص یا مقدار مصرف معتبر نیست.'});
-  const client=await pgPool.connect();
-  try{
-    await client.query('BEGIN');
-    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[req.auth.userId+':usage:'+metric]);
-    const entitlement=await client.query(
-      `SELECT p.quotas FROM kavosh_user_entitlements e JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
-       WHERE e.user_id=$1 AND e.status='active' AND e.starts_at<=NOW() AND (e.expires_at IS NULL OR e.expires_at>NOW())
-       ORDER BY e.starts_at DESC LIMIT 1`,[req.auth.userId]);
-    const free=await client.query("SELECT quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
-    const quotas=(entitlement.rows[0]||free.rows[0]||{}).quotas||{};
-    const limit=Number(quotas[metric]||0);
-    const usage=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[req.auth.userId,metric]);
-    if(Number(usage.rows[0].used)+quantity>limit){await client.query('ROLLBACK');return res.status(429).json({ok:false,error:'سهمیه این قابلیت برای دوره جاری کافی نیست.',metric,limit,used:Number(usage.rows[0].used)});}
-    await client.query("INSERT INTO kavosh_usage_events(user_id,metric,quantity,idempotency_key) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,metric,idempotency_key) DO NOTHING",[req.auth.userId,metric,quantity,idempotencyKey||null]);
-    const total=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[req.auth.userId,metric]);
-    await client.query('COMMIT');
-    res.json({ok:true,metric,used:Number(total.rows[0].used),limit,remaining:Math.max(0,limit-Number(total.rows[0].used))});
-  }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Usage consume failed:',error.message);res.status(503).json({ok:false,error:'ثبت مصرف انجام نشد.'});}
-  finally{client.release();}
+  try {
+    const metered=await consumeUserQuota(req.auth.userId,metric,quantity,idempotencyKey);
+    if(!metered.ok) return res.status(429).json({ok:false,error:'سهمیه این قابلیت برای دوره جاری کافی نیست.',metric,...metered});
+    return res.json({ok:true,metric,duplicate:!!metered.duplicate,used:metered.used,limit:metered.limit,remaining:metered.remaining});
+  } catch(error) {
+    console.error('Usage consume failed:',error.message);
+    return res.status(503).json({ok:false,error:'ثبت مصرف انجام نشد.'});
+  }
 });
 
 
