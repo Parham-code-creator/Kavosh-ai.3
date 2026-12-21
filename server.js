@@ -798,8 +798,6 @@ async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
 app.post('/api/groq', requireUserSession, async (req, res) => {
   try {
     const requestId=String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120);
-    const metered=await consumeUserQuota(req.auth.userId,'chat',1,requestId);
-    if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:{message:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه گفتگوی ماهانه تمام شده است.'},usage:metered});
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
@@ -812,6 +810,8 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
       if(typeof message.content==='string'&&message.content.length>30000)return res.status(413).json({error:{message:'متن پیام بیش از حد طولانی است.'}});
     }
     if(Array.isArray(req.body.images)&&req.body.images.length>4)return res.status(413).json({error:{message:'حداکثر ۴ تصویر در هر درخواست مجاز است.'}});
+    const metered=await consumeUserQuota(req.auth.userId,'chat',1,requestId);
+    if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:{message:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه گفتگوی ماهانه تمام شده است.'},usage:metered});
     const contents = [];
     let systemText = '';
     const bodyImages = Array.isArray(req.body.images) ? req.body.images : [];
@@ -1062,8 +1062,6 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
 
 app.post('/api/image', requireUserSession, async (req, res) => {
   try {
-    const metered=await consumeUserQuota(req.auth.userId,'image',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120));
-    if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
@@ -1129,6 +1127,8 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey) {
       return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
     }
+    const metered=await consumeUserQuota(req.auth.userId,'image',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120));
+    if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
 
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
