@@ -47,6 +47,19 @@ if (fs.existsSync(migrationDir)) {
 } else {
   console.log('SKIP migrations: migrations/ directory not present in this checkout');
 }
+check('password recovery and legacy linking hardening', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const reset = source.slice(source.indexOf("app.post('/api/auth/password/set'"), source.indexOf("app.post('/api/legacy-account/link'"));
+  const linkStart = source.indexOf("app.post('/api/legacy-account/link'");
+  const linkEnd = source.indexOf("app.post('/api/admin/legacy-import/link-user'", linkStart);
+  const link = source.slice(linkStart, linkEnd);
+  if (!reset.includes("consumeAuthLimit('password_set', req.auth.userId, 3")) throw new Error('password reset must use shared per-user rate limiting');
+  if (!reset.includes("client.query('BEGIN')") || !reset.includes("client.query('COMMIT')") || !reset.includes("client.query('ROLLBACK')")) throw new Error('password update and session revocation must be transactional');
+  if (!reset.includes('RETURNING id') || !reset.includes('req.auth.user.session_id')) throw new Error('password reset must confirm active owner and preserve only current session');
+  if (!link.includes("consumeAuthLimit('legacy_self_link', req.auth.userId, 5")) throw new Error('legacy self-link must use shared per-user rate limiting');
+  if (!source.includes('verifiedAt > Date.now()')) throw new Error('future-dated identity verification timestamps must be rejected');
+  if (source.includes('const passwordResetAttempts = new Map()')) throw new Error('unused process-local password reset map must be removed');
+});
 const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
