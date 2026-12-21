@@ -1316,54 +1316,67 @@ function writeReceiptsFile(list) {
   }
 }
 
-app.get('/api/receipts-sync', (req, res) => {
+app.get('/api/receipts-sync', async (req, res) => {
   try {
-    res.json({ receipts: readReceiptsFile() });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
+    const admin = await resolveAdminSession(req);
+    const user = admin ? null : await resolveUserSession(req);
+    if (!admin && !user) return res.status(401).json({ok:false,error:'برای مشاهده رسیدها وارد حساب شوید.'});
+    if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده رسیدها آماده نیست.'});
+    const result = admin
+      ? await pgPool.query('SELECT id,user_id,status,payload,created_at,updated_at FROM kavosh_receipts ORDER BY created_at DESC LIMIT 500')
+      : await pgPool.query('SELECT id,user_id,status,payload,created_at,updated_at FROM kavosh_receipts WHERE user_id=$1 ORDER BY created_at DESC LIMIT 200',[user.id]);
+    const receipts = result.rows.map(row => ({...(row.payload || {}),id:row.id,status:row.status,ownerId:admin?row.user_id:undefined,createdAt:row.created_at,updatedAt:row.updated_at}));
+    res.json({ok:true,receipts});
+  } catch(error) {
+    console.error('Receipt listing failed:',error.message);
+    res.status(503).json({ok:false,error:'دریافت رسیدها انجام نشد.'});
   }
 });
 
-app.post('/api/receipts-sync', (req, res) => {
+app.post('/api/receipts-sync', requireUserSession, async (req, res) => {
   try {
-    const body = req.body || {};
-    // جایگزینی کامل لیست یا یک رسید
-    if (Array.isArray(body.receipts)) {
-      // ادغام بر اساس id
-      let list = readReceiptsFile();
-      const map = new Map(list.map(r => [r.id, r]));
-      body.receipts.forEach(r => {
-        if (r && r.id) map.set(r.id, { ...(map.get(r.id) || {}), ...r });
-      });
-      list = Array.from(map.values()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 500);
-      writeReceiptsFile(list);
-      return res.json({ ok: true, count: list.length });
-    }
-    const rec = body.receipt;
-    if (!rec || !rec.id) return res.status(400).json({ error: 'receipt required' });
-    let list = readReceiptsFile();
-    const idx = list.findIndex(r => r.id === rec.id);
-    // تصویر خیلی بزرگ را نگه ندار اگر بیش از حد است
-    const copy = { ...rec };
-    if (copy.image && String(copy.image).length > 900000) {
-      copy.imageTooLarge = true;
-      // نگه داشتن نسخه کوتاه‌شده برای پیش‌نمایش؟ خیر — فقط فلگ
-      // اگر از قبل image داشت نگه دار
-      if (idx >= 0 && list[idx].image) copy.image = list[idx].image;
-      else delete copy.image;
-    }
-    if (idx >= 0) list[idx] = { ...list[idx], ...copy };
-    else list.unshift(copy);
-    list = list.slice(0, 500);
-    writeReceiptsFile(list);
-    console.log('[receipts] saved', copy.id, 'pending=', list.filter(r => r.status === 'pending').length);
-    res.json({ ok: true, id: copy.id, pending: list.filter(r => r.status === 'pending').length });
-  } catch (e) {
-    console.error('[receipts] error', e);
-    res.status(500).json({ error: e.message });
+    if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده رسیدها آماده نیست.'});
+    const body=req.body || {};
+    const incoming=Array.isArray(body.receipts)?body.receipts:(body.receipt?[body.receipt]:[]);
+    if (!incoming.length || incoming.length>100) return res.status(400).json({ok:false,error:'فهرست رسید نامعتبر است.'});
+    const client=await pgPool.connect();
+    let saved=0;
+    try {
+      await client.query('BEGIN');
+      for (const raw of incoming) {
+        if (!raw || !raw.id) continue;
+        const id=String(raw.id).slice(0,120);
+        const existing=await client.query('SELECT status,payload FROM kavosh_receipts WHERE id=$1 AND user_id=$2 FOR UPDATE',[id,req.auth.userId]);
+        const safePayload={...raw};
+        delete safePayload.ownerId; delete safePayload.userId; delete safePayload.username;
+        delete safePayload.isAdmin; delete safePayload.role; delete safePayload.approvedBy;
+        if (safePayload.image && String(safePayload.image).length>900000) {
+          safePayload.imageTooLarge=true;
+          if (existing.rows[0] && existing.rows[0].payload.image) safePayload.image=existing.rows[0].payload.image;
+          else delete safePayload.image;
+        }
+        if (existing.rows.length) {
+          const status=existing.rows[0].status;
+          await client.query('UPDATE kavosh_receipts SET payload=payload || $3::jsonb, updated_at=NOW() WHERE id=$1 AND user_id=$2',[id,req.auth.userId,JSON.stringify(safePayload)]);
+          // Receipt owner cannot change its approval state.
+          if (status!=='pending') await client.query('UPDATE kavosh_receipts SET status=$3 WHERE id=$1 AND user_id=$2',[id,req.auth.userId,status]);
+        } else {
+          const initialPayload={...safePayload,status:'pending'};
+          await client.query('INSERT INTO kavosh_receipts(id,user_id,status,payload) VALUES($1,$2,\'pending\',$3::jsonb)',[id,req.auth.userId,JSON.stringify(initialPayload)]);
+        }
+        saved++;
+      }
+      await client.query('COMMIT');
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+    res.json({ok:true,count:saved});
+  } catch(error) {
+    console.error('Receipt save failed:',error.message);
+    res.status(503).json({ok:false,error:'ذخیره رسید انجام نشد.'});
   }
 });
-
 
 app.get('/api/users-sync', requireAdminSession, (req, res) => {
   // Administrative directory access only; never expose password-bearing legacy records.
