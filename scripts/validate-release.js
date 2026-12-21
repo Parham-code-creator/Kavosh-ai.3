@@ -12,15 +12,15 @@ check('server.js syntax', () => new vm.Script(fs.readFileSync(serverPath, 'utf8'
 check('index.html exists', () => { if (!fs.existsSync(htmlPath)) throw new Error('index.html missing'); });
 if (fs.existsSync(htmlPath)) {
   const html = fs.readFileSync(htmlPath, 'utf8');
-  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(m => m[1]).filter(s => s.trim());
+  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).filter(s => s.trim());
   check('inline browser scripts (' + scripts.length + ')', () => { if (!scripts.length) throw new Error('no inline scripts found'); scripts.forEach((s, i) => new vm.Script(s, { filename: 'index.html:inline-' + (i + 1) })); });
 }
 const migrationDir = path.join(root, 'migrations');
 if (fs.existsSync(migrationDir)) {
-  const files = fs.readdirSync(migrationDir).filter(f => /^\\d+.*\\.sql$/i.test(f)).sort();
+  const files = fs.readdirSync(migrationDir).filter(f => /^\d+.*\.sql$/i.test(f)).sort();
   check('migration numbering and non-empty SQL (' + files.length + ')', () => {
     if (!files.length) throw new Error('no numbered SQL migrations found');
-    const nums = files.map(f => Number((f.match(/^\\d+/) || [])[0]));
+    const nums = files.map(f => Number((f.match(/^\d+/) || [])[0]));
     if (new Set(nums).size !== nums.length) throw new Error('duplicate migration number');
     if (files.some(f => !fs.readFileSync(path.join(migrationDir, f), 'utf8').trim())) throw new Error('empty migration file');
   });
@@ -30,5 +30,5 @@ if (fs.existsSync(migrationDir)) {
 const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
-if (failures.length) { console.error('\\n' + failures.join('\\n')); process.exitCode = 1; }
-else console.log('\\nOffline checks passed. Live DB/provider/browser tests are not performed by this script.');
+if (failures.length) { console.error('\n' + failures.join('\n')); process.exitCode = 1; }
+else console.log('\nOffline checks passed. Live DB/provider/browser tests are not performed by this script.');
