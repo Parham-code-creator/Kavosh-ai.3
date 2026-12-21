@@ -3323,6 +3323,9 @@ async function runDatabaseMigrations() {
     if (!fs.existsSync(migrationDir)) throw new Error('Required migrations directory is missing');
     const files = fs.readdirSync(migrationDir).filter(name => /^\d{3}_[a-z0-9_]+\.sql$/i.test(name)).sort();
     if (!files.length) throw new Error('No database migrations were found');
+    const migrationNumbers = files.map(file => Number(file.slice(0, 3)));
+    if (new Set(migrationNumbers).size !== migrationNumbers.length) throw new Error('Duplicate database migration number detected');
+    if (migrationNumbers.some((number, index) => number !== index + 1)) throw new Error('Database migration sequence must be contiguous from 001');
     for (const file of files) {
       const version = file.replace(/\.sql$/i, '');
       const applied = await client.query('SELECT 1 FROM kavosh_schema_migrations WHERE version = $1', [version]);
