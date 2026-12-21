@@ -1596,32 +1596,37 @@ app.get('/api/user-plan', async (req,res) => {
 });
 
 
-app.get('/api/user-chats', (req, res) => {
+
+app.get('/api/user-chats', requireUserSession, async (req, res) => {
   try {
-    const username = String(req.query.username || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
-    if (!username) return res.status(400).json({ error: 'username required' });
-    const file = path.join(CHATS_DIR, username + '.json');
-    if (!fs.existsSync(file)) return res.json({ chats: [] });
-    const chats = JSON.parse(fs.readFileSync(file, 'utf8'));
-    res.json({ chats: Array.isArray(chats) ? chats : [] });
+    const result = await pgPool.query(
+      'SELECT chats, updated_at FROM kavosh_user_chats WHERE user_id=$1',
+      [req.auth.userId]
+    );
+    res.json({ chats: result.rows[0] ? result.rows[0].chats : [], updatedAt: result.rows[0] ? result.rows[0].updated_at : null });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('User chat read failed:', e.message);
+    res.status(503).json({ ok: false, error: 'دریافت تاریخچه گفتگو ممکن نیست.' });
   }
 });
 
-app.post('/api/user-chats', (req, res) => {
+app.post('/api/user-chats', requireUserSession, async (req, res) => {
   try {
-    const username = String((req.body && req.body.username) || '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]/g, '');
-    const chats = (req.body && req.body.chats) || [];
-    if (!username) return res.status(400).json({ error: 'username required' });
-    if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
-    const file = path.join(CHATS_DIR, username + '.json');
-    fs.writeFileSync(file, JSON.stringify(chats, null, 2), 'utf8');
-    res.json({ ok: true });
+    const chats = req.body && req.body.chats;
+    if (!Array.isArray(chats)) return res.status(400).json({ ok: false, error: 'chats must be an array' });
+    if (Buffer.byteLength(JSON.stringify(chats), 'utf8') > 5 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'chat history too large' });
+    await pgPool.query(
+      `INSERT INTO kavosh_user_chats (user_id,chats) VALUES ($1,$2::jsonb)
+       ON CONFLICT (user_id) DO UPDATE SET chats=EXCLUDED.chats, updated_at=NOW()`,
+      [req.auth.userId, JSON.stringify(chats.slice(-500))]
+    );
+    res.json({ ok: true, count: Math.min(chats.length, 500) });
   } catch (e) {
-    res.status(500).json({ error: e.message });
+    console.error('User chat save failed:', e.message);
+    res.status(503).json({ ok: false, error: 'ذخیره تاریخچه گفتگو ممکن نیست.' });
   }
 });
+
 
 
 const crypto = require('crypto');
@@ -1752,61 +1757,84 @@ app.get('/api/chat/models', (req, res) => {
   });
 });
 
-app.get('/api/memory', (req, res) => {
-  const key = String(req.query.user || req.query.uid || 'guest').slice(0, 64);
-  const list = memoryStore.get(key) || [];
-  res.json({ ok: true, items: list.slice(-50) });
+
+app.get('/api/memory', requireUserSession, async (req, res) => {
+  try {
+    const result = await pgPool.query(
+      'SELECT role,content,created_at FROM kavosh_user_memory WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 50',
+      [req.auth.userId]
+    );
+    res.json({ ok: true, items: result.rows.reverse().map(row => ({ role: row.role, content: row.content, ts: new Date(row.created_at).getTime() })) });
+  } catch (e) {
+    console.error('Memory read failed:', e.message);
+    res.status(503).json({ ok: false, error: 'دریافت حافظه ممکن نیست.' });
+  }
 });
 
-app.post('/api/memory', (req, res) => {
+app.post('/api/memory', requireUserSession, async (req, res) => {
   try {
-    const key = String((req.body && (req.body.user || req.body.uid)) || 'guest').slice(0, 64);
     const role = String((req.body && req.body.role) || 'user').slice(0, 20);
     const content = String((req.body && req.body.content) || '').slice(0, 4000);
     if (!content.trim()) return res.status(400).json({ ok: false, error: 'content required' });
-    const list = memoryStore.get(key) || [];
-    list.push({ role, content, ts: Date.now() });
-    while (list.length > 100) list.shift();
-    memoryStore.set(key, list);
-    res.json({ ok: true, count: list.length });
+    if (!['user','assistant','system'].includes(role)) return res.status(400).json({ ok: false, error: 'invalid role' });
+    await pgPool.query('INSERT INTO kavosh_user_memory (user_id,role,content) VALUES ($1,$2,$3)', [req.auth.userId, role, content]);
+    await pgPool.query(
+      'DELETE FROM kavosh_user_memory WHERE user_id=$1 AND id NOT IN (SELECT id FROM kavosh_user_memory WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100)',
+      [req.auth.userId]
+    );
+    const count = await pgPool.query('SELECT COUNT(*)::int AS count FROM kavosh_user_memory WHERE user_id=$1', [req.auth.userId]);
+    res.json({ ok: true, count: count.rows[0].count });
   } catch (e) {
-    res.status(500).json({ ok: false, error: e.message });
+    console.error('Memory save failed:', e.message);
+    res.status(503).json({ ok: false, error: 'ذخیره حافظه ممکن نیست.' });
   }
 });
 
-app.delete('/api/memory', (req, res) => {
-  const key = String((req.body && (req.body.user || req.body.uid)) || req.query.user || 'guest').slice(0, 64);
-  memoryStore.delete(key);
-  res.json({ ok: true });
+app.delete('/api/memory', requireUserSession, async (req, res) => {
+  try {
+    await pgPool.query('DELETE FROM kavosh_user_memory WHERE user_id=$1', [req.auth.userId]);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Memory clear failed:', e.message);
+    res.status(503).json({ ok: false, error: 'پاک‌کردن حافظه ممکن نیست.' });
+  }
 });
 
-app.post('/api/knowledge/ingest', (req, res) => {
+app.post('/api/knowledge/ingest', requireUserSession, async (req, res) => {
   try {
     const title = String((req.body && req.body.title) || 'بدون عنوان').slice(0, 200);
-    const text = String((req.body && req.body.text) || '').slice(0, 20000);
-    const userKey = String((req.body && (req.body.user || req.body.uid)) || 'guest').slice(0, 64);
-    if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
-    const item = { id: 'k_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7), title, text, userKey, ts: Date.now() };
-    knowledgeStore.push(item);
-    while (knowledgeStore.length > 500) knowledgeStore.shift();
-    res.json({ ok: true, id: item.id });
+    const content = String((req.body && req.body.text) || '').slice(0, 20000);
+    if (!content.trim()) return res.status(400).json({ ok: false, error: 'text required' });
+    const id = 'k_' + require('crypto').randomUUID();
+    await pgPool.query(
+      'INSERT INTO kavosh_knowledge_documents (id,user_id,title,content,metadata) VALUES ($1,$2,$3,$4,$5::jsonb)',
+      [id, req.auth.userId, title, content, JSON.stringify({ source: 'user-ingest' })]
+    );
+    res.json({ ok: true, id });
   } catch (e) {
-    res.status(500).json({ ok: false, error: e.message });
+    console.error('Knowledge ingest failed:', e.message);
+    res.status(503).json({ ok: false, error: 'ذخیره سند دانش ممکن نیست.' });
   }
 });
 
-app.get('/api/knowledge/search', (req, res) => {
-  const q = String(req.query.q || '').trim().toLowerCase();
-  const userKey = String(req.query.user || req.query.uid || '').slice(0, 64);
-  if (!q) return res.json({ ok: true, items: [] });
-  const hits = knowledgeStore.filter(function (it) {
-    if (userKey && it.userKey !== userKey && it.userKey !== 'guest') return false;
-    return (it.title + ' ' + it.text).toLowerCase().indexOf(q) !== -1;
-  }).slice(0, 20).map(function (it) {
-    return { id: it.id, title: it.title, snippet: it.text.slice(0, 280), ts: it.ts };
-  });
-  res.json({ ok: true, items: hits });
+app.get('/api/knowledge/search', requireUserSession, async (req, res) => {
+  try {
+    const q = String(req.query.q || '').trim().slice(0, 200);
+    if (!q) return res.json({ ok: true, items: [] });
+    const result = await pgPool.query(
+      `SELECT id,title,LEFT(content,280) AS snippet,created_at
+       FROM kavosh_knowledge_documents
+       WHERE user_id=$1 AND (title ILIKE $2 OR content ILIKE $2)
+       ORDER BY created_at DESC LIMIT 20`,
+      [req.auth.userId, '%' + q.replace(/[\\%_]/g, '\\$&') + '%']
+    );
+    res.json({ ok: true, items: result.rows.map(row => ({ id: row.id, title: row.title, snippet: row.snippet, ts: new Date(row.created_at).getTime() })) });
+  } catch (e) {
+    console.error('Knowledge search failed:', e.message);
+    res.status(503).json({ ok: false, error: 'جستجو در دانش ذخیره‌شده ممکن نیست.' });
+  }
 });
+
 
 app.get('/api/news', async (req, res) => {
   try {
@@ -1862,21 +1890,25 @@ app.post('/api/web-search', async (req, res) => {
   }
 });
 
-app.post('/api/files/create', (req, res) => {
+
+app.post('/api/files/create', requireUserSession, async (req, res) => {
   try {
-    const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g, '_').slice(0, 80);
+    const name = String((req.body && req.body.name) || ('file-' + Date.now() + '.txt')).replace(/[^\\w\\u0600-\\u06FF.\\-]+/g, '_').slice(0, 80);
     const content = String((req.body && req.body.content) || '');
+    if (Buffer.byteLength(content, 'utf8') > 2 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'file too large (2 MB max)' });
+    const id = 'file_' + require('crypto').randomUUID();
+    await pgPool.query(
+      'INSERT INTO kavosh_user_files (id,user_id,name,mime_type,content_text,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
+      [id, req.auth.userId, name, 'text/plain; charset=utf-8', content, Buffer.byteLength(content, 'utf8')]
+    );
     const b64 = Buffer.from(content, 'utf8').toString('base64');
-    res.json({
-      ok: true,
-      name,
-      size: Buffer.byteLength(content, 'utf8'),
-      dataUrl: 'data:text/plain;charset=utf-8;base64,' + b64
-    });
+    res.json({ ok: true, id, name, size: Buffer.byteLength(content, 'utf8'), dataUrl: 'data:text/plain;charset=utf-8;base64,' + b64 });
   } catch (e) {
-    res.status(500).json({ ok: false, error: e.message });
+    console.error('File create failed:', e.message);
+    res.status(503).json({ ok: false, error: 'ذخیره فایل ممکن نیست.' });
   }
 });
+
 
 
 // ===== همه ماژول‌های هم‌سطح کاوش۲ (پیاده‌سازی اصل — حافظه سرور) =====
@@ -2361,13 +2393,65 @@ app.post('/api/ktba/repair', (req, res) => {
   res.json({ ok: true, ...v2db.ktba });
 });
 
-app.post('/api/files/upload', (req, res) => {
-  const name = String((req.body && req.body.name) || 'upload.txt').slice(0, 80);
-  const content = String((req.body && req.body.content) || '');
-  const item = { id: uid('file'), name, size: Buffer.byteLength(content, 'utf8'), ts: Date.now() };
-  v2db.files.push(item);
-  res.json({ ok: true, item });
+
+app.post('/api/files/upload', requireUserSession, async (req, res) => {
+  try {
+    const name = String((req.body && req.body.name) || 'upload.txt').replace(/[\\/\\\\]/g, '_').slice(0, 120);
+    const content = String((req.body && req.body.content) || '');
+    const size = Buffer.byteLength(content, 'utf8');
+    if (size > 2 * 1024 * 1024) return res.status(413).json({ ok: false, error: 'file too large (2 MB max)' });
+    const id = uid('file');
+    const mimeType = String((req.body && req.body.mimeType) || 'text/plain').slice(0, 120);
+    await pgPool.query(
+      'INSERT INTO kavosh_user_files (id,user_id,name,mime_type,content_text,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
+      [id, req.auth.userId, name, mimeType, content, size]
+    );
+    res.json({ ok: true, item: { id, name, size, ts: Date.now() } });
+  } catch (e) {
+    console.error('File upload failed:', e.message);
+    res.status(503).json({ ok: false, error: 'ذخیره فایل ممکن نیست.' });
+  }
 });
+
+app.get('/api/files', requireUserSession, async (req, res) => {
+  try {
+    const result = await pgPool.query(
+      'SELECT id,name,mime_type,size_bytes,created_at FROM kavosh_user_files WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',
+      [req.auth.userId]
+    );
+    res.json({ ok: true, items: result.rows.map(row => ({ id: row.id, name: row.name, mimeType: row.mime_type, size: row.size_bytes, ts: new Date(row.created_at).getTime() })) });
+  } catch (e) {
+    console.error('File list failed:', e.message);
+    res.status(503).json({ ok: false, error: 'فهرست فایل‌ها در دسترس نیست.' });
+  }
+});
+
+app.get('/api/files/:id', requireUserSession, async (req, res) => {
+  try {
+    const result = await pgPool.query(
+      'SELECT id,name,mime_type,content_text,size_bytes FROM kavosh_user_files WHERE id=$1 AND user_id=$2',
+      [req.params.id, req.auth.userId]
+    );
+    if (!result.rows.length) return res.status(404).json({ ok: false, error: 'فایل پیدا نشد.' });
+    const file = result.rows[0];
+    res.json({ ok: true, item: { id: file.id, name: file.name, mimeType: file.mime_type, content: file.content_text, size: file.size_bytes } });
+  } catch (e) {
+    console.error('File read failed:', e.message);
+    res.status(503).json({ ok: false, error: 'دریافت فایل ممکن نیست.' });
+  }
+});
+
+app.delete('/api/files/:id', requireUserSession, async (req, res) => {
+  try {
+    const result = await pgPool.query('DELETE FROM kavosh_user_files WHERE id=$1 AND user_id=$2', [req.params.id, req.auth.userId]);
+    if (!result.rowCount) return res.status(404).json({ ok: false, error: 'فایل پیدا نشد.' });
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('File delete failed:', e.message);
+    res.status(503).json({ ok: false, error: 'حذف فایل ممکن نیست.' });
+  }
+});
+
 
 app.get('/api/owner/requests/today', requireAdminSession, (req, res) => {
   const start = new Date();
