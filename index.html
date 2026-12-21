@@ -6731,10 +6731,30 @@ async function v2TeacherChat(){
 }
 async function v2Videos(){
   var out=document.getElementById('v2-more-out');
-  await fetch('/api/videos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:'ویدیو نمونه',url:''})});
-  var d=await (await fetch('/api/videos')).json();
-  out.innerHTML=(d.items||[]).map(function(v){return '<div>'+String(v.title).replace(/</g,'&lt;')+'</div>';}).join('')||'خالی';
+  try{
+    var r=await fetch('/api/videos',{credentials:'same-origin'}),d=await r.json();if(!r.ok)throw new Error(d.error||'ورود لازم است');
+    out.innerHTML='<div class="flex flex-wrap gap-2 mb-3"><button class="px-3 py-2 rounded bg-indigo-600" onclick="v2UploadVideo()">آپلود ویدیو</button><button class="px-3 py-2 rounded bg-sky-700" onclick="v2TranscribeAudio()">تبدیل فایل صوتی به متن</button></div>'+(d.items||[]).map(function(v){
+      var title=String(v.title||'ویدیو').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      return '<div class="p-3 rounded bg-slate-800/80 mb-3"><b>'+title+'</b><div class="text-xs opacity-70">'+String(v.status||'')+'</div>'+(v.status==='ready'?'<video controls playsinline preload="metadata" class="w-full mt-2 rounded" src="/api/video/content/'+encodeURIComponent(v.id)+'"></video>':'')+'</div>';
+    }).join('')||'<p>هنوز ویدیویی ثبت نشده است.</p>';
+  }catch(e){out.textContent=e.message||'برای مشاهده ویدیوها وارد حساب شوید';}
 }
+async function v2TranscribeAudio(){
+  var input=document.createElement('input');input.type='file';input.accept='audio/*';
+  input.onchange=async function(){
+    var file=input.files&&input.files[0];if(!file)return;
+    if(file.size>8*1024*1024){alert('حداکثر حجم فایل صوتی ۸ مگابایت است');return;}
+    var out=document.getElementById('v2-more-out');out.textContent='در حال تبدیل صوت به متن…';
+    try{
+      var data=await new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(String(reader.result));};reader.onerror=reject;reader.readAsDataURL(file);});
+      var r=await fetch('/api/audio/transcribe',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({data:data,mimeType:file.type||'audio/webm'})});
+      var result=await r.json();if(!r.ok)throw new Error(result.error||'تبدیل صوت ناموفق بود');
+      out.innerHTML='<div class="p-3 rounded bg-slate-800/80"><b>متن استخراج‌شده</b><p class="whitespace-pre-wrap mt-2"></p><button class="px-3 py-2 rounded bg-sky-700 mt-2" onclick="navigator.clipboard.writeText(document.querySelector(\'#v2-audio-transcript\').textContent)">کپی متن</button></div>';
+      var p=out.querySelector('p');p.id='v2-audio-transcript';p.textContent=result.transcript||'';
+    }catch(e){out.textContent=e.message||'خطا در تبدیل صوت';}
+  };input.click();
+}
+
 async function v2Ktba(){
   var out=document.getElementById('v2-more-out');
   var d=await (await fetch('/api/ktba/status')).json();
