@@ -23,7 +23,7 @@ if (fs.existsSync(migrationDir)) {
     const runnerPattern = /^\d{3}_[a-z0-9_]+\.sql$/i;
     if (files.some(f => !runnerPattern.test(f))) throw new Error('migration runner filename pattern rejected a migration');
     const serverSource = fs.readFileSync(serverPath, 'utf8');
-    if (!serverSource.includes(String.raw\`filter(name => /^\d{3}_[a-z0-9_]+\.sql$/i.test(name)\`)) throw new Error('server migration runner regex is not the expected digit-based pattern');
+    if (!serverSource.includes('filter(name => /^\\d{3}_[a-z0-9_]+\\.sql$/i.test(name)')) throw new Error('server migration runner regex is not the expected digit-based pattern');
     const nums = files.map(f => Number((f.match(/^\d+/) || [])[0]));
     if (new Set(nums).size !== nums.length) throw new Error('duplicate migration number');
     if (nums.some((n, i) => n !== i + 1)) throw new Error('migration sequence must be contiguous from 001');
