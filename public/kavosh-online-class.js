@@ -1,6 +1,7 @@
 (function () {
 'use strict';
-let roomName = '', ownerKey = null, lkRoom = null, localTracks = [], isHost = false, inviteUrl = '';
+let roomName = '', ownerKey = null, lkRoom = null, localTracks = [], isHost = false, inviteUrl = '', handRaised = false;
+const raisedHands = new Map();
 const $ = id => document.getElementById(id);
 const esc = s => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function ensureUI() {
@@ -32,7 +33,7 @@ function ensureUI() {
   #kavosh-online-overlay .koc-livehead{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:20px 0}
   #kavosh-online-overlay .koc-roomlabel{color:#c7d2fe;font-size:13px;overflow-wrap:anywhere}#kavosh-online-overlay .koc-controls{display:flex;gap:9px;flex-wrap:wrap;margin-bottom:17px}
   #kavosh-online-overlay .koc-control{background:#1b2942;color:#e5edff;padding:11px 15px;border-radius:13px;font-size:13px;font-weight:800}
-  #kavosh-online-overlay .koc-control.active{background:#312e81;border-color:#818cf8;color:#ddd6fe}#kavosh-online-overlay .koc-control.danger{background:#7f1d1d;color:#fee2e2}
+  #kavosh-online-overlay .koc-control.active{background:#312e81;border-color:#818cf8;color:#ddd6fe}#kavosh-online-overlay .koc-control.hand-raised{background:#92400e;border-color:#fbbf24;color:#fef3c7}#kavosh-online-overlay .koc-hands{display:none;margin:0 0 16px;padding:14px 16px;border:1px solid #fbbf2455;background:#f59e0b12;border-radius:15px;color:#fde68a;font-size:13px;line-height:1.9}#kavosh-online-overlay .koc-hands.show{display:block}#kavosh-online-overlay .koc-hands strong{display:block;margin-bottom:5px;color:#fef3c7}#kavosh-online-overlay .koc-control.danger{background:#7f1d1d;color:#fee2e2}
   #kavosh-online-overlay .koc-videos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:14px}
   #kavosh-online-overlay .koc-tile{min-height:190px;background:linear-gradient(145deg,#18243a,#0d1424);border:1px solid #ffffff18;border-radius:19px;padding:10px;overflow:hidden}
   #kavosh-online-overlay .koc-tile video{width:100%;height:100%;max-height:430px;min-height:170px;object-fit:cover;background:#050914;border-radius:12px}
@@ -51,14 +52,14 @@ function ensureUI() {
    </section>
    <div id="koc-status" class="koc-status" role="status" aria-live="polite"></div>
    <section id="koc-live" style="display:none"><div class="koc-livehead"><div><div style="font-weight:900;font-size:20px">اتاق کلاس</div><div id="koc-roomlabel" class="koc-roomlabel"></div></div><span class="koc-pill">● پخش زنده</span></div>
-    <div class="koc-controls"><button id="koc-mic" class="koc-control">🎙 میکروفون</button><button id="koc-cam" class="koc-control">▣ دوربین</button><button id="koc-share" class="koc-control">▧ اشتراک صفحه</button><button id="koc-copy" class="koc-control">⧉ کپی دعوت</button><button id="koc-end" class="koc-control danger" style="display:none">پایان کلاس</button><button id="koc-leave" class="koc-control">خروج</button></div>
-    <div id="koc-videos" class="koc-videos"></div>
+    <div class="koc-controls"><button id="koc-mic" class="koc-control">🎙 میکروفون</button><button id="koc-cam" class="koc-control">▣ دوربین</button><button id="koc-share" class="koc-control">▧ اشتراک صفحه</button><button id="koc-hand" class="koc-control" aria-pressed="false">✋ بالا بردن دست</button><button id="koc-copy" class="koc-control">⧉ کپی دعوت</button><button id="koc-end" class="koc-control danger" style="display:none">پایان کلاس</button><button id="koc-leave" class="koc-control">خروج</button></div>
+    <div id="koc-hands" class="koc-hands" role="status" aria-live="polite"></div><div id="koc-videos" class="koc-videos"></div>
    </section>
    <div class="koc-footer">Kavosh AI · کلاس آنلاین</div>
   </div>`;
   document.body.appendChild(root);
   $('koc-close').onclick=close; $('koc-create').onclick=createClass; $('koc-join').onclick=joinClass;
-  $('koc-mic').onclick=toggleMic; $('koc-cam').onclick=toggleCam; $('koc-share').onclick=shareScreen;
+  $('koc-mic').onclick=toggleMic; $('koc-cam').onclick=toggleCam; $('koc-share').onclick=shareScreen; $('koc-hand').onclick=toggleRaiseHand;
   $('koc-copy').onclick=copyInvite; $('koc-end').onclick=endClass; $('koc-leave').onclick=leave;
 }
 function status(message,kind='') { const el=$('koc-status'); if(!el)return; el.textContent=message||'';el.className='koc-status'+(message?' show ':'')+(kind?' '+kind:''); }
@@ -84,9 +85,11 @@ async function connect(data,host){
   const mod=await loadLiveKit();lkRoom=new mod.Room({adaptiveStream:true,dynacast:true});
   lkRoom.on(mod.RoomEvent.TrackSubscribed,(track,publication,participant)=>attachTrack(track,participant.identity,participant.name));
   lkRoom.on(mod.RoomEvent.TrackUnsubscribed,(track)=>detachTrack(track));
-  lkRoom.on(mod.RoomEvent.ParticipantDisconnected,p=>removeTile(p.identity));
+  lkRoom.on(mod.RoomEvent.ParticipantDisconnected,p=>{removeTile(p.identity);raisedHands.delete(p.identity);renderRaisedHands();});
+  lkRoom.on(mod.RoomEvent.DataReceived,(payload,participant)=>handleRoomData(payload,participant));
   await lkRoom.connect(data.serverUrl,data.token,{autoSubscribe:true});
-  status('اتصال برقرار شد. برای استفاده از میکروفون و دوربین دکمه‌های پایین را فعال کن.','good');
+  status('اتصال برقرار شد. برای استفاده از میکروفون، دوربین یا اعلام درخواست صحبت از دکمه‌های پایین استفاده کن.','good');
+  handRaised=false;updateHandButton();
   try{await toggleMic(true);}catch(e){status('به کلاس متصل شدی، اما دسترسی میکروفون داده نشد: '+e.message,'bad');}
   try{await toggleCam(true);}catch(e){status('به کلاس متصل شدی؛ اجازه دوربین داده نشد. می‌توانی بعداً دوباره تلاش کنی.','bad');}
  }catch(e){if(lkRoom){try{await lkRoom.disconnect()}catch(_){}lkRoom=null;}$('koc-live').style.display='none';$('koc-entry').style.display='';status('اتصال به کلاس ناموفق بود: '+e.message,'bad');console.error('Kavosh LiveKit connection:',e);}
@@ -95,6 +98,42 @@ function tileFor(id,name){const safe=String(id).replace(/[^a-zA-Z0-9_-]/g,'_');l
 function attachTrack(track,id,name){const tile=tileFor(id,name);const el=track.attach();if(track.kind==='audio')el.autoplay=true;tile.appendChild(el);}
 function detachTrack(track){try{track.detach().forEach(el=>el.remove());}catch(_){}}
 function removeTile(id){const safe=String(id).replace(/[^a-zA-Z0-9_-]/g,'_');const el=$('koc-tile-'+safe);if(el)el.remove();}
+
+async function sendRoomSignal(message){
+ if(!lkRoom)throw new Error('ابتدا باید به کلاس متصل شوی.');
+ const bytes=new TextEncoder().encode(JSON.stringify({type:'koc-hand',...message}));
+ await lkRoom.localParticipant.publishData(bytes,{reliable:true});
+}
+async function toggleRaiseHand(){
+ if(!lkRoom)return;
+ const nextState=!handRaised;
+ try{
+  await sendRoomSignal({raised:nextState,name:lkRoom.localParticipant.name||'شرکت‌کننده'});
+  handRaised=nextState;updateHandButton();
+  status(handRaised?'دستت بالا رفت؛ میزبان درخواستت را می‌بیند.':'درخواست صحبت لغو شد.','good');
+ }catch(e){status('ارسال وضعیت بالا بردن دست ناموفق بود: '+e.message,'bad');}
+}
+function updateHandButton(){
+ const btn=$('koc-hand');if(!btn)return;
+ btn.classList.toggle('hand-raised',handRaised);
+ btn.setAttribute('aria-pressed',String(handRaised));
+ btn.textContent=handRaised?'✋ لغو درخواست صحبت':'✋ بالا بردن دست';
+}
+function handleRoomData(payload,participant){
+ let data;try{data=JSON.parse(new TextDecoder().decode(payload));}catch(_){return;}
+ if(!data||data.type!=='koc-hand'||!participant)return;
+ if(data.raised)raisedHands.set(participant.identity,{name:data.name||participant.name||participant.identity});
+ else raisedHands.delete(participant.identity);
+ renderRaisedHands();
+}
+function renderRaisedHands(){
+ const box=$('koc-hands');if(!box)return;
+ if(!raisedHands.size){box.classList.remove('show');box.textContent='';return;}
+ const names=Array.from(raisedHands.values()).map(x=>x.name);
+ box.classList.add('show');
+ box.textContent='✋ درخواست صحبت ('+names.length+'): '+names.join('، ');
+}
+
 async function createClass(){const btn=$('koc-create');btn.disabled=true;try{status('در حال ساخت کلاس…');const d=await api('create',{name:$('koc-host-name').value.trim()});inviteUrl=d.inviteUrl;$('koc-room').value=d.room;await connect(d,true);}catch(e){status(e.message,'bad');}finally{btn.disabled=false;}}
 async function joinClass(){const btn=$('koc-join');btn.disabled=true;try{const code=roomFromInput($('koc-room').value);if(!code)throw new Error('کد یا لینک کلاس را وارد کن.');const d=await api('join',{room:code,name:$('koc-guest-name').value.trim()});d.room=code;inviteUrl=location.origin+'/?class='+encodeURIComponent(code);await connect(d,false);}catch(e){status(e.message,'bad');}finally{btn.disabled=false;}}
 async function toggleMic(force){if(!lkRoom)return;const enabled=force===true?true:!lkRoom.localParticipant.isMicrophoneEnabled;await lkRoom.localParticipant.setMicrophoneEnabled(enabled);$('koc-mic').classList.toggle('active',enabled);$('koc-mic').textContent=enabled?'🎙 خاموش‌کردن میکروفون':'🎙 روشن‌کردن میکروفون';}
@@ -102,6 +141,6 @@ async function toggleCam(force){if(!lkRoom)return;const enabled=force===true?tru
 async function shareScreen(){if(!lkRoom)return;try{await lkRoom.localParticipant.setScreenShareEnabled(true);status('اشتراک‌گذاری صفحه فعال شد.','good');}catch(e){status('اشتراک صفحه در این مرورگر/دستگاه پشتیبانی نشد یا اجازه داده نشد: '+e.message,'bad');}}
 async function copyInvite(){const u=inviteUrl||location.href;try{await navigator.clipboard.writeText(u);status('لینک دعوت کپی شد.','good');}catch(_){status('لینک دعوت: '+u,'good');}}
 async function endClass(){if(!isHost||!roomName)return;try{await api('end',{room:roomName,ownerKey:ownerKey||sessionStorage.getItem('koc-owner-'+roomName)});status('کلاس با موفقیت پایان یافت.','good');await leave();}catch(e){status(e.message,'bad');}}
-async function leave(){if(lkRoom){try{await lkRoom.disconnect();}catch(_){}lkRoom=null;}localTracks.forEach(t=>{try{t.stop()}catch(_){}});localTracks=[];$('koc-videos').innerHTML='';$('koc-live').style.display='none';$('koc-entry').style.display='';roomName='';ownerKey=null;isHost=false;}
+async function leave(){if(lkRoom){try{await lkRoom.disconnect();}catch(_){}lkRoom=null;}localTracks.forEach(t=>{try{t.stop()}catch(_){}});localTracks=[];$('koc-videos').innerHTML='';raisedHands.clear();renderRaisedHands();handRaised=false;updateHandButton();$('koc-live').style.display='none';$('koc-entry').style.display='';roomName='';ownerKey=null;isHost=false;}
 window.openKavoshOnlineClass=open;
 })();
