@@ -123,6 +123,98 @@ function otpCodeHash(destinationHash, code) {
   if (secret.length < 32) throw new Error('OTP signing secret is not configured');
   return require('crypto').createHmac('sha256', secret).update(destinationHash + ':' + String(code)).digest('hex');
 }
+function readCookieValue(req, name) {
+  const part = String(req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(name + '='));
+  if (!part) return '';
+  try { return decodeURIComponent(part.slice(name.length + 1)); } catch (_) { return ''; }
+}
+function hashUserSessionToken(token) {
+  return require('crypto').createHash('sha256').update(String(token)).digest('hex');
+}
+async function createUserSession(user) {
+  if (!pgPool || !dbReady) throw new Error('User session database is not ready');
+  const crypto = require('crypto');
+  const token = crypto.randomBytes(32).toString('base64url');
+  const tokenHash = hashUserSessionToken(token);
+  const sessionId = crypto.randomUUID();
+  await pgPool.query(
+    'INSERT INTO kavosh_auth_sessions (id,user_id,token_hash,expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL \'30 days\')',
+    [sessionId, user.id, tokenHash]
+  );
+  return { token, expiresIn: 30 * 24 * 60 * 60 };
+}
+function setUserSessionCookie(res, token, maxAge) {
+  res.setHeader('Set-Cookie', 'kavosh_user_session=' + encodeURIComponent(token) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=' + maxAge);
+}
+async function resolveUserSession(req) {
+  if (!pgPool || !dbReady) return null;
+  const token = readCookieValue(req, 'kavosh_user_session');
+  if (!token || token.length < 40) return null;
+  const result = await pgPool.query(
+    "SELECT s.id AS session_id, u.id, u.username, u.eitaa_id, u.email, u.phone, u.display_name, u.role, u.tier, u.status, u.profile FROM kavosh_auth_sessions s JOIN kavosh_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.status='active' LIMIT 1",
+    [hashUserSessionToken(token)]
+  );
+  if (!result.rows.length) return null;
+  pgPool.query('UPDATE kavosh_auth_sessions SET last_seen_at=NOW() WHERE id=$1', [result.rows[0].session_id]).catch(() => {});
+  return result.rows[0];
+}
+async function requireUserSession(req, res, next) {
+  try {
+    const user = await resolveUserSession(req);
+    if (!user) return res.status(401).json({ ok: false, error: 'برای ادامه وارد حساب کاربری شوید.' });
+    req.auth = { userId: user.id, role: user.role, user };
+    next();
+  } catch (error) {
+    console.error('User session lookup failed:', error.message);
+    res.status(503).json({ ok: false, error: 'بررسی نشست کاربر موقتاً ممکن نیست.' });
+  }
+}
+async function upsertOtpUser(destination) {
+  const isEmail = String(destination).includes('@');
+  const column = isEmail ? 'email' : 'phone';
+  const id = require('crypto').randomUUID();
+  const result = await pgPool.query(
+    `INSERT INTO kavosh_users (id, ${column}, display_name) VALUES ($1,$2,$2)
+     ON CONFLICT (${column}) DO UPDATE SET updated_at=NOW()
+     RETURNING id, username, eitaa_id, email, phone, display_name, role, tier, status, profile`,
+    [id, destination]
+  );
+  if (!result.rows.length || result.rows[0].status !== 'active') throw new Error('User account is unavailable');
+  return result.rows[0];
+}
+async function upsertEitaaUser(user) {
+  const id = require('crypto').randomUUID();
+  const eitaaId = String(user.eitaaId);
+  const email = user.email ? String(user.email).trim().toLowerCase() : null;
+  const phone = user.phone ? String(user.phone).replace(/\\D/g, '') : null;
+  const result = await pgPool.query(
+    `INSERT INTO kavosh_users (id,eitaa_id,email,phone,username,display_name,profile)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
+     ON CONFLICT (eitaa_id) DO UPDATE SET
+       email=COALESCE(EXCLUDED.email,kavosh_users.email),
+       phone=COALESCE(EXCLUDED.phone,kavosh_users.phone),
+       username=COALESCE(kavosh_users.username,EXCLUDED.username),
+       display_name=COALESCE(NULLIF(EXCLUDED.display_name,''),kavosh_users.display_name),
+       updated_at=NOW()
+     RETURNING id,username,eitaa_id,email,phone,display_name,role,tier,status,profile`,
+    [id,eitaaId,email,phone,user.username || null,user.displayName || '',JSON.stringify({fromEitaa:true})]
+  );
+  if (!result.rows.length || result.rows[0].status !== 'active') throw new Error('Eitaa account is unavailable');
+  return result.rows[0];
+}
+app.get('/api/auth/me', requireUserSession, (req,res) => {
+  const u=req.auth.user;
+  res.json({ok:true,authenticated:true,user:{uid:u.id,username:u.username || u.email || u.phone || ('user_'+u.id.slice(0,8)),eitaaId:u.eitaa_id, email:u.email,phone:u.phone,displayName:u.display_name,tier:u.tier,role:u.role,profile:u.profile}});
+});
+app.post('/api/auth/logout', async (req,res) => {
+  try {
+    const token=readCookieValue(req,'kavosh_user_session');
+    if(token && pgPool && dbReady) await pgPool.query('UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[hashUserSessionToken(token)]);
+    res.setHeader('Set-Cookie','kavosh_user_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+    res.json({ok:true});
+  } catch(error) { res.status(503).json({ok:false,error:'خروج از حساب انجام نشد.'}); }
+});
+
 async function reserveDatabaseOtp(destination, code) {
   if (!pgPool || !dbReady) throw new Error('OTP database is not ready');
   const destinationHash = otpDestinationHash(destination);
@@ -395,7 +487,12 @@ app.post('/api/verify-otp', async (req, res) => {
     if (pgPool) {
       if (!dbReady) return res.status(503).json({ ok: false, error: 'پایگاه دادهٔ ورود آماده نیست؛ دوباره تلاش کنید.' });
       const result = await verifyDatabaseOtp(key, code);
-      if (result.ok) return res.json({ ok: true, verified: true });
+      if (result.ok) {
+        const user = await upsertOtpUser(key);
+        const session = await createUserSession(user);
+        setUserSessionCookie(res, session.token, session.expiresIn);
+        return res.json({ ok: true, verified: true, authenticated: true, user: { uid: user.id, username: user.username || user.email || user.phone || ('user_' + user.id.slice(0,8)), email: user.email, phone: user.phone, displayName: user.display_name, tier: user.tier, role: user.role } });
+      }
       if (result.reason === 'locked') return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های مجاز تمام شد. دوباره کد درخواست کنید.', attemptsRemaining: 0 });
       if (result.reason === 'incorrect') return res.status(400).json({ ok: false, error: 'کد تأیید نادرست است', attemptsRemaining: result.attemptsRemaining });
       if (result.reason === 'expired') return res.status(400).json({ ok: false, error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
@@ -1536,7 +1633,7 @@ function buildEitaaUserPayload(u, deviceId) {
   };
 }
 
-app.post('/api/eitaa-auth', (req, res) => {
+app.post('/api/eitaa-auth', async (req, res) => {
   try {
     const initData = req.body && (req.body.initData || req.body.init_data);
     const botToken = process.env.EITAA_BOT_TOKEN || process.env.EITAA_TOKEN || '';
@@ -1548,12 +1645,12 @@ app.post('/api/eitaa-auth', (req, res) => {
     if (!result.ok || !u.id) {
       return res.status(401).json({ ok: false, error: result.error || 'Eitaa authentication could not be verified' });
     }
-    return res.json({
-      ok: true,
-      verified: true,
-      warning: null,
-      user: buildEitaaUserPayload(u, result.deviceId)
-    });
+    const userPayload = buildEitaaUserPayload(u, result.deviceId);
+    if (!pgPool || !dbReady) return res.status(503).json({ ok:false, error:'پایگاه دادهٔ نشست آماده نیست.' });
+    const dbUser = await upsertEitaaUser(userPayload);
+    const session = await createUserSession(dbUser);
+    setUserSessionCookie(res, session.token, session.expiresIn);
+    return res.json({ ok:true, verified:true, warning:null, authenticated:true, user:userPayload });
   } catch (e) {
     console.error('eitaa-auth', e);
     res.status(500).json({ ok: false, error: e.message });
