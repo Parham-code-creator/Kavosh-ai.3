@@ -38,16 +38,21 @@ function signAdminPayload(payload) {
 }
 function readAdminSession(req) {
   const raw = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(ADMIN_COOKIE + '='));
-  if (!raw || !process.env.KAVOSH_SESSION_SECRET || process.env.KAVOSH_SESSION_SECRET.length < 32) return null;
-  const token = decodeURIComponent(raw.slice(ADMIN_COOKIE.length + 1));
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const crypto = require('crypto');
-  const expected = crypto.createHmac('sha256', process.env.KAVOSH_SESSION_SECRET).update(parts[0]).digest('base64url');
-  if (!safeEqualText(parts[1], expected)) return null;
+  const secret = String(process.env.KAVOSH_SESSION_SECRET || '');
+  if (!raw || secret.length < 32) return null;
   try {
+    const token = decodeURIComponent(raw.slice(ADMIN_COOKIE.length + 1));
+    if (!token || token.length > 2048) return null;
+    const parts = token.split('.');
+    if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
+    const crypto = require('crypto');
+    const expected = crypto.createHmac('sha256', secret).update(parts[0]).digest('base64url');
+    if (!safeEqualText(parts[1], expected)) return null;
     const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    if (!payload.exp || payload.exp < Date.now() || !['admin','owner'].includes(payload.role)) return null;
+    const configuredUser = String(process.env.KAVOSH_ADMIN_USERNAME || '');
+    const configuredRole = process.env.KAVOSH_ADMIN_ROLE === 'admin' ? 'admin' : 'owner';
+    if (!payload || payload.sub !== configuredUser || !Number.isSafeInteger(payload.exp) ||
+        payload.exp <= Date.now() || payload.role !== configuredRole) return null;
     return payload;
   } catch (_) { return null; }
 }
