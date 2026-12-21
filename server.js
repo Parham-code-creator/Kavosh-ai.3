@@ -1955,7 +1955,7 @@ app.post('/api/usage/consume', requireUserSession, async (req,res) => {
   const metric=String((req.body||{}).metric||'');
   const quantity=Math.floor(Number((req.body||{}).quantity||1));
   const idempotencyKey=String((req.body||{}).idempotencyKey||'').slice(0,120);
-  if(!['chat','image','file'].includes(metric)||!Number.isInteger(quantity)||quantity<1||quantity>10)
+  if(!['chat','image','file','audio'].includes(metric)||!Number.isInteger(quantity)||quantity<1||quantity>10)
     return res.status(400).json({ok:false,error:'شاخص یا مقدار مصرف معتبر نیست.'});
   const client=await pgPool.connect();
   try{
