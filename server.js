@@ -2739,6 +2739,29 @@ app.post('/api/messages', requireUserSession, async (req,res) => {
     res.json({ok:true,item:{...q.rows[0],user:req.auth.user.username}});
   } catch(e){res.status(503).json({ok:false,error:'ذخیره پیام ممکن نشد.'});}
 });
+app.get('/api/messages/inbox',requireUserSession,async(req,res)=>{
+  try{
+    const q=await pgPool.query(`WITH conversations AS (
+      SELECT CASE WHEN sender_id=$1 THEN recipient_id ELSE sender_id END AS other_id,
+        MAX(created_at) AS latest_at
+      FROM kavosh_social_messages
+      WHERE recipient_id IS NOT NULL AND (sender_id=$1 OR recipient_id=$1)
+      GROUP BY CASE WHEN sender_id=$1 THEN recipient_id ELSE sender_id END
+    )
+    SELECT u.id,u.username,u.display_name AS "displayName",m.id AS "messageId",m.body AS "lastMessage",m.created_at AS "lastAt",
+      (SELECT COUNT(*)::int FROM kavosh_social_messages unread WHERE unread.sender_id=u.id AND unread.recipient_id=$1 AND unread.read_at IS NULL) AS unread
+    FROM conversations c JOIN kavosh_users u ON u.id=c.other_id
+    JOIN LATERAL (SELECT id,body,created_at FROM kavosh_social_messages WHERE recipient_id IS NOT NULL AND ((sender_id=$1 AND recipient_id=u.id) OR (sender_id=u.id AND recipient_id=$1)) ORDER BY created_at DESC LIMIT 1) m ON TRUE
+    ORDER BY c.latest_at DESC LIMIT 100`,[req.auth.userId]);
+    res.json({ok:true,items:q.rows});
+  }catch(e){res.status(503).json({ok:false,error:'صندوق پیام‌ها در دسترس نیست.'});}
+});
+app.post('/api/messages/direct/:userId/read',requireUserSession,async(req,res)=>{
+  try{
+    const q=await pgPool.query("UPDATE kavosh_social_messages SET read_at=NOW() WHERE sender_id=$1 AND recipient_id=$2 AND read_at IS NULL",[String(req.params.userId),req.auth.userId]);
+    res.json({ok:true,marked:q.rowCount});
+  }catch(e){res.status(503).json({ok:false,error:'ثبت وضعیت خواندن پیام‌ها انجام نشد.'});}
+});
 app.get('/api/messages/direct/:userId', requireUserSession, async (req,res) => {
   try {
     const other=String(req.params.userId);
@@ -2780,6 +2803,13 @@ async function requireRoomMembership(userId,room){
   const q=await pgPool.query("SELECT 1 FROM kavosh_room_members WHERE room_key=$1 AND user_id=$2 AND last_seen_at>NOW()-INTERVAL '2 minutes'",[room,userId]);
   return q.rowCount>0;
 }
+app.post('/api/room/leave',requireUserSession,async(req,res)=>{
+  try{
+    const room=String((req.body||{}).room||'lobby').trim().slice(0,80);
+    const q=await pgPool.query("DELETE FROM kavosh_room_members WHERE room_key=$1 AND user_id=$2",[room,req.auth.userId]);
+    res.json({ok:true,left:q.rowCount>0});
+  }catch(e){res.status(503).json({ok:false,error:'خروج از اتاق انجام نشد.'});}
+});
 app.post('/api/room/join', requireUserSession, async (req,res) => {
   try {
     const room=String((req.body||{}).room||'lobby').trim().slice(0,80);
