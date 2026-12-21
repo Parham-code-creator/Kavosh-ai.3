@@ -106,3 +106,11 @@ The browser chat-history loader now starts with the existing local cache, then c
 The knowledge ingest/search UI no longer sends a username or user parameter and now uses same-origin credentials. It displays the server's authentication error if the browser only has a legacy local-only login.
 
 Important limitation: the current username/password login path in the legacy UI does not itself mint a PostgreSQL session. Cloud chat sync and account-scoped knowledge therefore become available only after a server-verified OTP or Eitaa sign-in has established the HttpOnly user session. Local chat history remains available when server authentication is absent or cloud sync fails. No browser end-to-end test has been run yet.
+
+
+## Secure username/password authentication
+Migration `005_password_auth.sql` adds a nullable `password_hash` column. New registrations use PostgreSQL and server-side scrypt hashes with per-password random salts; plaintext passwords are not stored in PostgreSQL or copied into browser user records. Registration and login issue the same 30-day HttpOnly user session used by OTP/Eitaa. Username/phone uniqueness is enforced by PostgreSQL, and IP-based in-memory limits are applied to registration and login.
+
+The standard username/password UI now calls the server registration/login endpoints instead of trusting the browser's local user list. Existing legacy browser accounts are not automatically imported because their passwords exist only in untrusted client storage and the legacy user staging intentionally strips credentials. Existing users should use verified OTP/Eitaa sign-in or register a new server-backed account; a safe account-link/password-reset flow is still needed before legacy accounts can be consolidated. The legacy UID is issued by the server and checked on password login.
+
+Administrator role presentation no longer comes from matching public usernames or local user-list flags; the admin login response includes a trusted server role. API authorization continues to be enforced server-side.
