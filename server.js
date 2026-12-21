@@ -2511,70 +2511,134 @@ app.post('/api/notifications', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.get('/api/messages', (req, res) => {
-  const room = String(req.query.room || 'global');
-  const items = v2db.messages.filter(m => m.room === room).slice(-100);
-  res.json({ ok: true, items });
+// ===== Account-scoped social layer (PostgreSQL) =====
+app.get('/api/messages', requireUserSession, async (req,res) => {
+  try {
+    const room=String(req.query.room||'global').slice(0,80);
+    const q=await pgPool.query("SELECT m.id,m.room_key AS room,m.body AS text,m.created_at AS ts,u.username,u.display_name AS displayName FROM kavosh_social_messages m JOIN kavosh_users u ON u.id=m.sender_id WHERE m.room_key=$1 AND m.recipient_id IS NULL ORDER BY m.created_at DESC LIMIT 100",[room]);
+    res.json({ok:true,items:q.rows.reverse()});
+  } catch(e){res.status(503).json({ok:false,error:'دریافت پیام‌ها ممکن نشد.'});}
 });
-
-app.post('/api/messages', (req, res) => {
-  const room = String((req.body && req.body.room) || 'global');
-  const user = String((req.body && req.body.user) || 'guest');
-  const text = String((req.body && req.body.text) || '').slice(0, 1000);
-  if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
-  const item = { id: uid('msg'), room, user, text, ts: Date.now() };
-  v2db.messages.push(item);
-  res.json({ ok: true, item });
+app.post('/api/messages', requireUserSession, async (req,res) => {
+  try {
+    const room=String((req.body||{}).room||'global').trim().slice(0,80);
+    const body=String((req.body||{}).text||'').trim().slice(0,1000);
+    if(!body) return res.status(400).json({ok:false,error:'متن پیام الزامی است.'});
+    const q=await pgPool.query("INSERT INTO kavosh_social_messages(sender_id,room_key,body) VALUES($1,$2,$3) RETURNING id,room_key AS room,body AS text,created_at AS ts",[req.auth.userId,room,body]);
+    res.json({ok:true,item:{...q.rows[0],user:req.auth.user.username}});
+  } catch(e){res.status(503).json({ok:false,error:'ذخیره پیام ممکن نشد.'});}
 });
-
-app.post('/api/room/join', (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
-  const user = String((req.body && req.body.user) || 'guest');
-  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
-  v2db.rooms[room].users[user] = Date.now();
-  res.json({ ok: true, room, users: Object.keys(v2db.rooms[room].users) });
+app.get('/api/messages/direct/:userId', requireUserSession, async (req,res) => {
+  try {
+    const other=String(req.params.userId);
+    const q=await pgPool.query("SELECT id,sender_id,recipient_id,body AS text,created_at AS ts FROM kavosh_social_messages WHERE recipient_id IS NOT NULL AND ((sender_id=$1 AND recipient_id=$2) OR (sender_id=$2 AND recipient_id=$1)) ORDER BY created_at DESC LIMIT 100",[req.auth.userId,other]);
+    res.json({ok:true,items:q.rows.reverse()});
+  } catch(e){res.status(503).json({ok:false,error:'دریافت پیام خصوصی ممکن نشد.'});}
 });
-
-app.post('/api/room/heartbeat', (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
-  const user = String((req.body && req.body.user) || 'guest');
-  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
-  v2db.rooms[room].users[user] = Date.now();
-  const now = Date.now();
-  Object.keys(v2db.rooms[room].users).forEach(u => {
-    if (now - v2db.rooms[room].users[u] > 60000) delete v2db.rooms[room].users[u];
-  });
-  res.json({ ok: true, users: Object.keys(v2db.rooms[room].users) });
+app.post('/api/messages/direct/:userId', requireUserSession, async (req,res) => {
+  try {
+    const other=String(req.params.userId), body=String((req.body||{}).text||'').trim().slice(0,2000);
+    if(other===req.auth.userId) return res.status(400).json({ok:false,error:'ارسال پیام به خودتان ممکن نیست.'});
+    if(!body) return res.status(400).json({ok:false,error:'متن پیام الزامی است.'});
+    const target=await pgPool.query("SELECT id FROM kavosh_users WHERE id=$1 AND status='active'",[other]);
+    if(!target.rows.length) return res.status(404).json({ok:false,error:'کاربر مقصد پیدا نشد.'});
+    const q=await pgPool.query("INSERT INTO kavosh_social_messages(sender_id,recipient_id,body) VALUES($1,$2,$3) RETURNING id,body AS text,created_at AS ts",[req.auth.userId,other,body]);
+    res.json({ok:true,item:q.rows[0]});
+  } catch(e){res.status(503).json({ok:false,error:'ارسال پیام خصوصی ممکن نشد.'});}
 });
-
-app.get('/api/room/board', (req, res) => {
-  const room = String(req.query.room || 'lobby');
-  const r = v2db.rooms[room] || { board: '' };
-  res.json({ ok: true, board: r.board || '' });
+app.get('/api/social/following', requireUserSession, async (req,res) => {
+  try {
+    const q=await pgPool.query("SELECT u.id,u.username,u.display_name AS \"displayName\",f.created_at AS \"followedAt\" FROM kavosh_user_follows f JOIN kavosh_users u ON u.id=f.followed_id WHERE f.follower_id=$1 ORDER BY f.created_at DESC LIMIT 500",[req.auth.userId]);
+    res.json({ok:true,items:q.rows});
+  } catch(e){res.status(503).json({ok:false,error:'فهرست دنبال‌شوندگان دریافت نشد.'});}
 });
-
-app.post('/api/room/board', (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
-  const board = String((req.body && req.body.board) || '').slice(0, 20000);
-  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
-  v2db.rooms[room].board = board;
-  res.json({ ok: true });
+app.post('/api/social/follow/:userId', requireUserSession, async (req,res) => {
+  try {
+    const target=String(req.params.userId);
+    if(target===req.auth.userId) return res.status(400).json({ok:false,error:'نمی‌توانید خودتان را دنبال کنید.'});
+    const q=await pgPool.query("INSERT INTO kavosh_user_follows(follower_id,followed_id) SELECT $1,id FROM kavosh_users WHERE id=$2 AND status='active' ON CONFLICT DO NOTHING RETURNING follower_id",[req.auth.userId,target]);
+    if(!q.rowCount) {const exists=await pgPool.query("SELECT 1 FROM kavosh_user_follows WHERE follower_id=$1 AND followed_id=$2",[req.auth.userId,target]);if(!exists.rowCount)return res.status(404).json({ok:false,error:'کاربر مقصد پیدا نشد.'});}
+    res.json({ok:true,following:true});
+  } catch(e){res.status(503).json({ok:false,error:'دنبال‌کردن کاربر انجام نشد.'});}
 });
-
-app.get('/api/room/chat', (req, res) => {
-  const room = String(req.query.room || 'lobby');
-  const r = v2db.rooms[room] || { chat: [] };
-  res.json({ ok: true, items: (r.chat || []).slice(-100) });
+app.delete('/api/social/follow/:userId', requireUserSession, async (req,res) => {
+  try {await pgPool.query("DELETE FROM kavosh_user_follows WHERE follower_id=$1 AND followed_id=$2",[req.auth.userId,String(req.params.userId)]);res.json({ok:true,following:false});}
+  catch(e){res.status(503).json({ok:false,error:'حذف دنبال‌کردن انجام نشد.'});}
 });
-
-app.post('/api/room/chat', (req, res) => {
-  const room = String((req.body && req.body.room) || 'lobby');
-  const user = String((req.body && req.body.user) || 'guest');
-  const text = String((req.body && req.body.text) || '').slice(0, 1000);
-  if (!v2db.rooms[room]) v2db.rooms[room] = { users: {}, board: '', chat: [] };
-  const item = { user, text, ts: Date.now() };
-  v2db.rooms[room].chat.push(item);
-  res.json({ ok: true, item });
+app.post('/api/room/join', requireUserSession, async (req,res) => {
+  try {
+    const room=String((req.body||{}).room||'lobby').trim().slice(0,80);
+    await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by) VALUES($1,$2) ON CONFLICT(room_key) DO NOTHING",[room,req.auth.userId]);
+    await pgPool.query("INSERT INTO kavosh_room_members(room_key,user_id,last_seen_at) VALUES($1,$2,NOW()) ON CONFLICT(room_key,user_id) DO UPDATE SET last_seen_at=NOW()",[room,req.auth.userId]);
+    const q=await pgPool.query("SELECT u.username FROM kavosh_room_members m JOIN kavosh_users u ON u.id=m.user_id WHERE m.room_key=$1 AND m.last_seen_at>NOW()-INTERVAL '60 seconds' ORDER BY u.username LIMIT 100",[room]);
+    res.json({ok:true,room,users:q.rows.map(x=>x.username)});
+  } catch(e){res.status(503).json({ok:false,error:'ورود به اتاق انجام نشد.'});}
+});
+app.post('/api/room/heartbeat', requireUserSession, async (req,res) => {
+  try {
+    const room=String((req.body||{}).room||'lobby').trim().slice(0,80);
+    await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by) VALUES($1,$2) ON CONFLICT(room_key) DO NOTHING",[room,req.auth.userId]);
+    await pgPool.query("INSERT INTO kavosh_room_members(room_key,user_id,last_seen_at) VALUES($1,$2,NOW()) ON CONFLICT(room_key,user_id) DO UPDATE SET last_seen_at=NOW()",[room,req.auth.userId]);
+    const q=await pgPool.query("SELECT u.username FROM kavosh_room_members m JOIN kavosh_users u ON u.id=m.user_id WHERE m.room_key=$1 AND m.last_seen_at>NOW()-INTERVAL '60 seconds' ORDER BY u.username LIMIT 100",[room]);
+    res.json({ok:true,users:q.rows.map(x=>x.username)});
+  } catch(e){res.status(503).json({ok:false,error:'به‌روزرسانی حضور در اتاق انجام نشد.'});}
+});
+app.get('/api/room/board', requireUserSession, async (req,res) => {
+  try {
+    const room=String(req.query.room||'lobby').slice(0,80);
+    const q=await pgPool.query("SELECT board FROM kavosh_rooms WHERE room_key=$1",[room]);
+    res.json({ok:true,board:q.rows[0]?.board||''});
+  } catch(e){res.status(503).json({ok:false,error:'دریافت تخته اتاق انجام نشد.'});}
+});
+app.post('/api/room/board', requireUserSession, async (req,res) => {
+  try {
+    const room=String((req.body||{}).room||'lobby').slice(0,80),board=String((req.body||{}).board||'').slice(0,20000);
+    await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by,board) VALUES($1,$2,$3) ON CONFLICT(room_key) DO UPDATE SET board=EXCLUDED.board,updated_at=NOW()",[room,req.auth.userId,board]);
+    res.json({ok:true});
+  } catch(e){res.status(503).json({ok:false,error:'ذخیره تخته اتاق انجام نشد.'});}
+});
+app.get('/api/room/chat', requireUserSession, async (req,res) => {
+  try {
+    const room=String(req.query.room||'lobby').slice(0,80);
+    const q=await pgPool.query("SELECT m.id,m.body AS text,m.created_at AS ts,u.username AS \"user\" FROM kavosh_room_posts m JOIN kavosh_users u ON u.id=m.user_id WHERE m.room_key=$1 ORDER BY m.created_at DESC LIMIT 100",[room]);
+    res.json({ok:true,items:q.rows.reverse()});
+  } catch(e){res.status(503).json({ok:false,error:'دریافت گفتگوی اتاق انجام نشد.'});}
+});
+app.post('/api/room/chat', requireUserSession, async (req,res) => {
+  try {
+    const room=String((req.body||{}).room||'lobby').slice(0,80),body=String((req.body||{}).text||'').trim().slice(0,1000);
+    if(!body)return res.status(400).json({ok:false,error:'متن پیام الزامی است.'});
+    await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by) VALUES($1,$2) ON CONFLICT(room_key) DO NOTHING",[room,req.auth.userId]);
+    const q=await pgPool.query("INSERT INTO kavosh_room_posts(room_key,user_id,body) VALUES($1,$2,$3) RETURNING id,body AS text,created_at AS ts",[room,req.auth.userId,body]);
+    res.json({ok:true,item:{...q.rows[0],user:req.auth.user.username}});
+  } catch(e){res.status(503).json({ok:false,error:'ارسال پیام اتاق انجام نشد.'});}
+});
+app.get('/api/videos', requireUserSession, async (req,res) => {
+  try {const q=await pgPool.query("SELECT v.id,v.title,v.url,v.status,v.created_at AS ts,u.username AS \"owner\" FROM kavosh_videos v JOIN kavosh_users u ON u.id=v.owner_id WHERE v.visibility='public' OR v.owner_id=$1 ORDER BY v.created_at DESC LIMIT 200",[req.auth.userId]);res.json({ok:true,items:q.rows});}
+  catch(e){res.status(503).json({ok:false,error:'فهرست ویدیوها دریافت نشد.'});}
+});
+app.post('/api/videos', requireUserSession, async (req,res) => {
+  try {
+    const title=String((req.body||{}).title||'ویدیو').trim().slice(0,120),url=String((req.body||{}).url||'').trim().slice(0,1000);
+    if(!/^https:\/\//i.test(url))return res.status(400).json({ok:false,error:'نشانی ویدیو باید HTTPS باشد.'});
+    const q=await pgPool.query("INSERT INTO kavosh_videos(owner_id,title,url,status) VALUES($1,$2,$3,'ready') RETURNING id,title,url,status,created_at AS ts",[req.auth.userId,title,url]);
+    res.json({ok:true,item:q.rows[0]});
+  } catch(e){res.status(503).json({ok:false,error:'ثبت ویدیو انجام نشد.'});}
+});
+app.post('/api/videos/upload', requireUserSession, async (req,res) => {
+  try {
+    const title=String((req.body||{}).title||'آپلود').trim().slice(0,120);
+    const q=await pgPool.query("INSERT INTO kavosh_videos(owner_id,title,url,status) VALUES($1,$2,'','pending-upload') RETURNING id,title,url,status,created_at AS ts",[req.auth.userId,title]);
+    res.json({ok:true,item:q.rows[0],hint:'برای فایل ویدیویی حجیم به اتصال فضای ذخیره‌سازی نیاز است.'});
+  } catch(e){res.status(503).json({ok:false,error:'ثبت ویدیو انجام نشد.'});}
+});
+app.get('/api/video', requireUserSession, async (req,res) => {
+  try {
+    const id=String(req.query.id||'');
+    const q=await pgPool.query("SELECT id,title,url,status,created_at AS ts,owner_id FROM kavosh_videos WHERE id=$1 AND (visibility='public' OR owner_id=$2)",[id,req.auth.userId]);
+    if(!q.rows.length)return res.status(404).json({ok:false,error:'ویدیو پیدا نشد.'});
+    res.json({ok:true,item:q.rows[0]});
+  } catch(e){res.status(503).json({ok:false,error:'دریافت ویدیو انجام نشد.'});}
 });
 
 app.get('/api/room/rtc', (req, res) => {
