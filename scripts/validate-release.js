@@ -109,6 +109,22 @@ check('audio uploads validate size, canonical base64 and container signatures be
   if (!(route.indexOf('signatureOk') < quota) || !(route.indexOf('buffer.length>8*1024*1024') < quota)) throw new Error('audio bytes and signature must be validated before quota consumption');
   if (!route.includes('data.length>Math.ceil(8*1024*1024/3)*4+4')) throw new Error('audio encoded payload must be bounded before decoding');
 });
+check('admin sessions are database-backed and revoked on logout', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const readerStart = source.indexOf('async function readAdminSession(req)');
+  const readerEnd = source.indexOf('async function requireAdminSession', readerStart);
+  const reader = source.slice(readerStart, readerEnd);
+  const loginStart = source.indexOf("app.post('/api/admin/login'");
+  const loginEnd = source.indexOf("app.post('/api/admin/logout'", loginStart);
+  const login = source.slice(loginStart, loginEnd);
+  const logoutStart = source.indexOf("app.post('/api/admin/logout'");
+  const logoutEnd = source.indexOf("app.use('/api/admin'", logoutStart);
+  const logout = source.slice(logoutStart, logoutEnd);
+  if (!reader.includes('FROM kavosh_admin_sessions') || !reader.includes('revoked_at IS NULL') || !reader.includes('expires_at>NOW()')) throw new Error('admin session verification must require an active database session');
+  if (!login.includes('INSERT INTO kavosh_admin_sessions')) throw new Error('admin login must persist a hashed session token');
+  if (!logout.includes('UPDATE kavosh_admin_sessions SET revoked_at=NOW()')) throw new Error('admin logout must revoke the database session');
+  if (!reader.includes("createHash('sha256').update(token).digest('hex')")) throw new Error('admin session tokens must be stored as SHA-256 hashes');
+});
 check('admin session cookie parsing and claim validation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf('function readAdminSession(req)');
