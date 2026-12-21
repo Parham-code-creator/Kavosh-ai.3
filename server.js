@@ -18,8 +18,71 @@ const pgPool = process.env.DATABASE_URL ? new Pool({
 let dbReady = false;
 let persistQueue = Promise.resolve();
 
+app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
+
+// Signed, HttpOnly owner/admin session. Credentials and signing secret live only in Render env.
+const ADMIN_COOKIE = 'kavosh_admin_session';
+function safeEqualText(a, b) {
+  const crypto = require('crypto');
+  const aa = Buffer.from(String(a || ''));
+  const bb = Buffer.from(String(b || ''));
+  return aa.length === bb.length && crypto.timingSafeEqual(aa, bb);
+}
+function signAdminPayload(payload) {
+  const crypto = require('crypto');
+  const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', process.env.KAVOSH_SESSION_SECRET).update(body).digest('base64url');
+  return body + '.' + sig;
+}
+function readAdminSession(req) {
+  const raw = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(ADMIN_COOKIE + '='));
+  if (!raw || !process.env.KAVOSH_SESSION_SECRET || process.env.KAVOSH_SESSION_SECRET.length < 32) return null;
+  const token = decodeURIComponent(raw.slice(ADMIN_COOKIE.length + 1));
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const crypto = require('crypto');
+  const expected = crypto.createHmac('sha256', process.env.KAVOSH_SESSION_SECRET).update(parts[0]).digest('base64url');
+  if (!safeEqualText(parts[1], expected)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
+    if (!payload.exp || payload.exp < Date.now() || !['admin','owner'].includes(payload.role)) return null;
+    return payload;
+  } catch (_) { return null; }
+}
+function requireAdminSession(req, res, next) {
+  const session = readAdminSession(req);
+  if (!session) return res.status(401).json({ ok: false, error: 'برای این عملیات باید مدیر وارد شده باشد.' });
+  req.adminSession = session;
+  next();
+}
+app.post('/api/admin/login', (req, res) => {
+  const configuredUser = process.env.KAVOSH_ADMIN_USERNAME || '';
+  const configuredPassword = process.env.KAVOSH_ADMIN_PASSWORD || '';
+  const secret = process.env.KAVOSH_SESSION_SECRET || '';
+  if (!configuredUser || configuredPassword.length < 16 || secret.length < 32) {
+    return res.status(503).json({ ok: false, error: 'ورود مدیر هنوز در تنظیمات امن سرور پیکربندی نشده است.' });
+  }
+  const username = String((req.body && req.body.username) || '');
+  const password = String((req.body && req.body.password) || '');
+  if (!safeEqualText(username, configuredUser) || !safeEqualText(password, configuredPassword)) {
+    return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور مدیر نادرست است.' });
+  }
+  const role = process.env.KAVOSH_ADMIN_ROLE === 'admin' ? 'admin' : 'owner';
+  const payload = { sub: configuredUser, role, exp: Date.now() + 8 * 60 * 60 * 1000 };
+  const token = signAdminPayload(payload);
+  res.setHeader('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
+  return res.json({ ok: true, user: { username: configuredUser, displayName: configuredUser, uid: 'SERVER-ADMIN', tier: role === 'owner' ? 'Owner' : 'Admin', plan: role === 'owner' ? 'Owner' : 'Admin', isAdmin: true, isOwner: role === 'owner' } });
+});
+app.post('/api/admin/logout', (req, res) => {
+  res.setHeader('Set-Cookie', ADMIN_COOKIE + '=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+  res.json({ ok: true });
+});
+app.use('/api/admin', (req, res, next) => {
+  if (req.path === '/login' || req.path === '/logout') return next();
+  return requireAdminSession(req, res, next);
+});
 // Save successful write requests after their handlers have updated application state.
 app.use((req, res, next) => {
   const originalJson = res.json.bind(res);
@@ -983,7 +1046,7 @@ app.get('/api/settings', (req, res) => {
   res.json(readSettings());
 });
 
-app.post('/api/settings', (req, res) => {
+app.post('/api/settings', requireAdminSession, (req, res) => {
   try {
     const current = readSettings();
     const body = req.body || {};
