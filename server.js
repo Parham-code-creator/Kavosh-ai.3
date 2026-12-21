@@ -1842,28 +1842,95 @@ app.get('/api/plans', (req, res) => {
   res.json({ ok: true, plans: v2db.plans });
 });
 
-app.get('/api/purchases', (req, res) => {
-  const user = String(req.query.user || '');
-  const list = user ? v2db.purchases.filter(p => p.user === user) : v2db.purchases;
-  res.json({ ok: true, items: list });
+// Purchases are owned by the authenticated account and persisted in PostgreSQL.
+// Client-provided usernames, prices, amounts and payment statuses are never authoritative.
+app.get('/api/purchases', requireUserSession, async (req, res) => {
+  try {
+    if (!pgPool || !dbReady) return res.status(503).json({ ok: false, error: 'پایگاه داده آماده نیست.' });
+    const result = await pgPool.query(
+      'SELECT id, plan_id, amount, currency, status, metadata, created_at FROM kavosh_purchases WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100',
+      [req.auth.userId]
+    );
+    const items = result.rows.map(row => ({
+      id: row.id,
+      user: req.auth.userId,
+      planId: row.plan_id,
+      name: row.metadata && row.metadata.planName ? row.metadata.planName : row.plan_id,
+      price: row.metadata && Number.isFinite(Number(row.metadata.priceToman)) ? Number(row.metadata.priceToman) : Number(row.amount) / 10,
+      amount: Number(row.amount),
+      currency: row.currency,
+      status: row.status,
+      ts: new Date(row.created_at).getTime()
+    }));
+    return res.json({ ok: true, items });
+  } catch (error) {
+    console.error('Purchase list failed:', error.message);
+    return res.status(500).json({ ok: false, error: 'دریافت خریدها انجام نشد.' });
+  }
 });
 
-app.post('/api/purchases', (req, res) => {
-  const user = String((req.body && req.body.user) || 'guest');
-  const planId = String((req.body && req.body.planId) || '');
-  const plan = v2db.plans.find(p => p.id === planId) || { id: planId, name: planId, price: 0 };
-  const item = { id: uid('pur'), user, planId: plan.id, name: plan.name, price: plan.price, status: 'pending', ts: Date.now() };
-  v2db.purchases.push(item);
-  res.json({ ok: true, item });
+app.post('/api/purchases', requireUserSession, async (req, res) => {
+  try {
+    if (!pgPool || !dbReady) return res.status(503).json({ ok: false, error: 'پایگاه داده آماده نیست.' });
+    const planId = String((req.body && req.body.planId) || '').trim().slice(0, 80);
+    const plan = v2db.plans.find(p => p.id === planId);
+    if (!plan) return res.status(400).json({ ok: false, error: 'طرح انتخاب‌شده معتبر نیست.' });
+    const priceToman = Math.round(Number(plan.price));
+    if (!Number.isSafeInteger(priceToman) || priceToman < 0 || priceToman > 100000000) {
+      return res.status(400).json({ ok: false, error: 'قیمت طرح معتبر نیست.' });
+    }
+    const purchaseId = require('crypto').randomUUID();
+    const metadata = { planName: String(plan.name || plan.id).slice(0, 100), priceToman, createdBy: 'user-session' };
+    const result = await pgPool.query(
+      'INSERT INTO kavosh_purchases (id,user_id,plan_id,amount,currency,status,metadata) VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) RETURNING id,plan_id,amount,currency,status,created_at',
+      [purchaseId, req.auth.userId, plan.id, priceToman * 10, 'IRR', 'pending', JSON.stringify(metadata)]
+    );
+    const row = result.rows[0];
+    const item = { id: row.id, user: req.auth.userId, planId: row.plan_id, name: metadata.planName, price: priceToman, amount: Number(row.amount), currency: row.currency, status: row.status, ts: new Date(row.created_at).getTime() };
+    return res.status(201).json({ ok: true, item });
+  } catch (error) {
+    console.error('Purchase create failed:', error.message);
+    return res.status(500).json({ ok: false, error: 'ثبت خرید انجام نشد.' });
+  }
 });
 
-app.post('/api/purchases/update', requireAdminSession, (req, res) => {
-  const id = String((req.body && req.body.id) || '');
-  const status = String((req.body && req.body.status) || 'pending');
-  const item = v2db.purchases.find(p => p.id === id);
-  if (!item) return res.status(404).json({ ok: false, error: 'not found' });
-  item.status = status;
-  res.json({ ok: true, item });
+app.post('/api/purchases/update', requireAdminSession, async (req, res) => {
+  try {
+    if (!pgPool || !dbReady) return res.status(503).json({ ok: false, error: 'پایگاه داده آماده نیست.' });
+    const id = String((req.body && req.body.id) || '').trim();
+    const status = String((req.body && req.body.status) || '').trim();
+    // "paid" is reserved for a verified payment-provider callback, never manual/client updates.
+    if (!id || !['failed', 'cancelled', 'refunded'].includes(status)) {
+      return res.status(400).json({ ok: false, error: 'وضعیت درخواستی معتبر نیست؛ پرداخت موفق فقط پس از تأیید درگاه ثبت می‌شود.' });
+    }
+    const client = await pgPool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        'UPDATE kavosh_purchases SET status=$2,updated_at=NOW() WHERE id=$1 AND status <> \'paid\' RETURNING id,user_id,plan_id,amount,currency,status,metadata,created_at',
+        [id, status]
+      );
+      if (!updated.rows.length) {
+        await client.query('ROLLBACK');
+        return res.status(404).json({ ok: false, error: 'خرید پیدا نشد یا قبلاً پرداخت شده است.' });
+      }
+      const row = updated.rows[0];
+      await client.query(
+        'INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,$2,$3,$4,$5::jsonb)',
+        [null, 'purchase.status_changed', 'purchase', id, JSON.stringify({ status, userId: row.user_id })]
+      );
+      await client.query('COMMIT');
+      return res.json({ ok: true, item: { id: row.id, user: row.user_id, planId: row.plan_id, amount: Number(row.amount), currency: row.currency, status: row.status, ...(row.metadata || {}) } });
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    console.error('Purchase status update failed:', error.message);
+    return res.status(500).json({ ok: false, error: 'به‌روزرسانی وضعیت خرید انجام نشد.' });
+  }
 });
 
 app.get('/api/classes', (req, res) => {
