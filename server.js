@@ -2882,6 +2882,10 @@ app.post('/api/videos/upload', requireUserSession, async (req,res) => {
     const binary=Buffer.from(encoded,'base64');
     if(binary.length>18*1024*1024)return res.status(413).json({ok:false,error:'حداکثر حجم ویدیو ۱۸ مگابایت است.'});
     if(binary.length<128)return res.status(400).json({ok:false,error:'فایل ویدیو خالی یا نامعتبر است.'});
+    const signatureOk=mime==='video/webm'
+      ? binary.subarray(0,4).equals(Buffer.from('1a45dfa3','hex'))
+      : binary.subarray(4,8).toString('ascii')==='ftyp';
+    if(!signatureOk)return res.status(400).json({ok:false,error:'امضای فایل با فرمت ویدیوی انتخاب‌شده مطابقت ندارد.'});
     const meter=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
     if(!meter.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:meter});
     const id='vid_'+require('crypto').randomUUID();
