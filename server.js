@@ -2056,6 +2056,69 @@ app.get('/api/db-status', async (req, res) => {
   }
 });
 
+// ==================== کلاس آنلاین کاوش (LiveKit Cloud) ====================
+let LiveKitSDK = null;
+try { LiveKitSDK = require('livekit-server-sdk'); } catch (_) {}
+const onlineClasses = new Map(); // room -> { ownerKey, createdAt, ended }
+function liveKitReady() {
+  return !!(LiveKitSDK && process.env.LIVEKIT_URL && process.env.LIVEKIT_API_KEY && process.env.LIVEKIT_API_SECRET);
+}
+function getLiveKitRoomService() {
+  return new LiveKitSDK.RoomServiceClient(process.env.LIVEKIT_URL, process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET);
+}
+app.get('/api/classes/online/status', (req, res) => {
+  res.json({ configured: liveKitReady(), provider: 'LiveKit' });
+});
+app.post('/api/classes/online/create', async (req, res) => {
+  try {
+    if (!liveKitReady()) return res.status(503).json({ error: 'سرویس کلاس آنلاین هنوز در تنظیمات Render فعال نشده است.' });
+    const roomName = 'kavosh-' + require('crypto').randomBytes(9).toString('hex');
+    const ownerKey = require('crypto').randomBytes(32).toString('hex');
+    await getLiveKitRoomService().createRoom({ name: roomName, emptyTimeout: 600, departureTimeout: 30, maxParticipants: 50 });
+    onlineClasses.set(roomName, { ownerKey, createdAt: Date.now(), ended: false });
+    const url = process.env.LIVEKIT_URL;
+    const identity = 'host-' + require('crypto').randomBytes(6).toString('hex');
+    const at = new LiveKitSDK.AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name: String(req.body.name || 'میزبان').slice(0, 80), ttl: '2h' });
+    at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: true });
+    res.json({ ok: true, room: roomName, ownerKey, token: await at.toJwt(), serverUrl: url, identity, inviteUrl: req.protocol + '://' + req.get('host') + '/?class=' + encodeURIComponent(roomName) });
+  } catch (e) {
+    console.error('Online class create failed:', e);
+    res.status(500).json({ error: 'ساخت کلاس انجام نشد.' });
+  }
+});
+app.post('/api/classes/online/join', async (req, res) => {
+  try {
+    if (!liveKitReady()) return res.status(503).json({ error: 'سرویس کلاس آنلاین هنوز فعال نشده است.' });
+    const roomName = String(req.body.room || '').trim();
+    const name = String(req.body.name || 'شرکت‌کننده').trim().slice(0, 80);
+    if (!/^kavosh-[a-f0-9]{18}$/.test(roomName)) return res.status(400).json({ error: 'لینک یا کد کلاس معتبر نیست.' });
+    const record = onlineClasses.get(roomName);
+    if (!record || record.ended) return res.status(404).json({ error: 'این کلاس وجود ندارد یا پایان یافته است.' });
+    const identity = 'guest-' + require('crypto').randomBytes(8).toString('hex');
+    const at = new LiveKitSDK.AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name, ttl: '2h' });
+    at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
+    res.json({ ok: true, token: await at.toJwt(), serverUrl: process.env.LIVEKIT_URL, identity });
+  } catch (e) {
+    console.error('Online class join failed:', e);
+    res.status(500).json({ error: 'ورود به کلاس انجام نشد.' });
+  }
+});
+app.post('/api/classes/online/end', async (req, res) => {
+  try {
+    const roomName = String(req.body.room || '').trim();
+    const ownerKey = String(req.body.ownerKey || '');
+    const record = onlineClasses.get(roomName);
+    if (!record || record.ended || !ownerKey || record.ownerKey !== ownerKey) return res.status(403).json({ error: 'فقط سازنده کلاس می‌تواند آن را پایان دهد.' });
+    await getLiveKitRoomService().deleteRoom(roomName);
+    record.ended = true;
+    onlineClasses.delete(roomName);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error('Online class end failed:', e);
+    res.status(500).json({ error: 'پایان‌دادن به کلاس انجام نشد.' });
+  }
+});
+
 // فایل‌های استاتیک (index.html، txt اینماد، و ...)
 app.use(express.static(ROOT, { index: 'index.html' }));
 
