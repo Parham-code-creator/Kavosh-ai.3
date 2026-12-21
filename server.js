@@ -3126,7 +3126,7 @@ async function runDatabaseMigrations() {
       const applied = await client.query('SELECT 1 FROM kavosh_schema_migrations WHERE version = $1', [version]);
       if (applied.rows.length) continue;
       let migrationSql = fs.readFileSync(path.join(migrationDir, file), 'utf8');
-      migrationSql = migrationSql.replace(/^\s*BEGIN;\s*/i, '').replace(/\s*COMMIT;\s*$/i, '');
+      migrationSql = migrationSql.replace(/^(?:\s*--[^\n]*\n)*\s*BEGIN;\s*/i, '').replace(/\s*COMMIT;\s*$/i, '');
       await client.query(migrationSql);
       await client.query('INSERT INTO kavosh_schema_migrations (version) VALUES ($1)', [version]);
       console.log('Applied database migration:', version);
