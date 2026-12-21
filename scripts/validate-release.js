@@ -75,7 +75,7 @@ check('shared admin login throttling and unified quota metering', () => {
   if (source.includes('const adminLoginAttempts = new Map()')) throw new Error('admin login must not use process-local rate limits');
   if (!usage.includes('consumeUserQuota(req.auth.userId,metric,quantity,idempotencyKey)')) throw new Error('public usage endpoint must use the shared quota ledger');
   if (!usage.includes('Number.isSafeInteger(quantity)')) throw new Error('usage quantity must be an exact safe integer');
-  if (!meter.includes('pg_advisory_xact_lock') || !meter.includes('ON CONFLICT')) throw new Error('shared quota meter must serialize usage and enforce idempotency');
+  if (!meter.includes('pg_advisory_xact_lock') || !meter.includes('duplicate:true') || !meter.includes('remaining:Math.max(0,limit-used)') || !meter.includes('duplicate:false')) throw new Error('shared quota meter must serialize usage and return current usage on duplicate requests');
 });
 const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
