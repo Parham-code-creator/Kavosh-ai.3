@@ -1076,6 +1076,7 @@ app.get('/api/payment/sep/status', requireUserSession, (req, res) => {
 });
 
 app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
+  let requestId=null, quotaReserved=false, providerResponded=false;
   try {
     const body=req.body||{};
     let data=String(body.data||body.base64||'');
@@ -1108,10 +1109,11 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
     if(!signatureOk)return res.status(400).json({ok:false,error:'امضای محتوای فایل با نوع صوتی انتخاب‌شده مطابقت ندارد.'});
     const key=process.env.GEMINI_API_KEY;
     if(!key)return res.status(503).json({ok:false,error:'سرویس تبدیل صوت آماده نیست.'});
-    const requestId=normalizeUsageRequestId(body.requestId);
+    requestId=normalizeUsageRequestId(body.requestId);
     if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
     const meter=await consumeUserQuota(req.auth.userId,'audio',1,requestId);
     if(!meter.ok)return res.status(meter.duplicate?409:429).json({ok:false,error:meter.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه تبدیل صوت ماهانه تمام شده است.',usage:meter});
+    quotaReserved=true;
     const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(key),{
       method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({contents:[{role:'user',parts:[
@@ -1120,15 +1122,17 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
       ]}],generationConfig:{temperature:0.1,maxOutputTokens:8192}}),
       signal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(90000):undefined
     });
+    providerResponded=true;
     const result=await response.json().catch(()=>({}));
-    if(!response.ok)return res.status(response.status===429?429:502).json({ok:false,error:result.error&&result.error.message||'تبدیل صوت ناموفق بود.'});
+    if(!response.ok){await refundUserQuotaReservation(req.auth.userId,'audio',requestId);quotaReserved=false;return res.status(response.status===429?429:502).json({ok:false,error:result.error&&result.error.message||'تبدیل صوت ناموفق بود.'});}
     const transcript=(result.candidates&&result.candidates[0]&&result.candidates[0].content&&result.candidates[0].content.parts||[]).map(p=>p.text||'').join('').trim();
-    if(!transcript)return res.status(502).json({ok:false,error:'متنی از فایل صوتی استخراج نشد.'});
+    if(!transcript){await refundUserQuotaReservation(req.auth.userId,'audio',requestId);quotaReserved=false;return res.status(502).json({ok:false,error:'متنی از فایل صوتی استخراج نشد.'});}
     res.json({ok:true,transcript,usage:{metric:'audio',used:meter.used,remaining:meter.remaining}});
-  }catch(error){console.error('Audio transcription failed:',error.message);res.status(503).json({ok:false,error:'تبدیل صوت در حال حاضر در دسترس نیست.'});}
+  }catch(error){if(quotaReserved&&providerResponded&&requestId){try{await refundUserQuotaReservation(req.auth.userId,'audio',requestId);}catch(_){}}console.error('Audio transcription failed:',error.message);res.status(503).json({ok:false,error:'تبدیل صوت در حال حاضر در دسترس نیست.'});}
 });
 
 app.post('/api/image', requireUserSession, async (req, res) => {
+  let requestId=null, quotaReserved=false, providerResponded=false;
   try {
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
@@ -1195,11 +1199,12 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey) {
       return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
     }
-    const requestId=normalizeUsageRequestId(req.body&&req.body.requestId);
+    requestId=normalizeUsageRequestId(req.body&&req.body.requestId);
     if(!requestId)return res.status(400).json({error:'شناسه درخواست معتبر نیست.'});
     const metered=await consumeUserQuota(req.auth.userId,'image',1,requestId);
     if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
 
+    quotaReserved=true;
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
@@ -1231,6 +1236,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
           }),
           signal: withTimeout(12000)
         });
+        providerResponded=true;
         const submitData = await submitRes.json().catch(() => ({}));
         if (submitRes.ok && submitData.id) {
           // تا ~18ث صبر کن اگر زود آماده شد
@@ -1241,12 +1247,14 @@ app.post('/api/image', requireUserSession, async (req, res) => {
                 headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
                 signal: withTimeout(8000)
               });
+              providerResponded=true;
               const st = await stRes.json().catch(() => ({}));
               if (st.done) {
                 const st2 = await fetch('https://stablehorde.net/api/v2/generate/status/' + submitData.id, {
                   headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
                   signal: withTimeout(10000)
                 });
+                providerResponded=true;
                 const done = await st2.json().catch(() => ({}));
                 const imageUrl = done.generations && done.generations[0] && (done.generations[0].img || done.generations[0].url);
                 if (imageUrl) {
@@ -1293,6 +1301,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
               parameters: { width: Math.min(reqW, 512), height: Math.min(reqH, 512) }
             })
           });
+          providerResponded=true;
           if (!response.ok) {
             const errT = await response.text().catch(() => '');
             errors.push('HF ' + model + ': ' + String(errT || response.status).slice(0, 140));
@@ -1335,6 +1344,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
               })
             }
           );
+          providerResponded=true;
           const gData = await gRes.json().catch(() => ({}));
           if (!gRes.ok) {
             errors.push('gemini:' + model + ': ' + String(gData.error?.message || gRes.status).slice(0, 160));
@@ -1355,11 +1365,13 @@ app.post('/api/image', requireUserSession, async (req, res) => {
       }
     }
 
+    if(quotaReserved&&providerResponded){await refundUserQuotaReservation(req.auth.userId,'image',requestId);quotaReserved=false;}
     return res.status(500).json({
       error: 'ساخت تصویر ناموفق بود',
       details: errors.slice(0, 8).join(' | ')
     });
   } catch (err) {
+    if(quotaReserved&&providerResponded&&requestId){try{await refundUserQuotaReservation(req.auth.userId,'image',requestId);}catch(_){}}
     console.error('image api', err);
     return res.status(500).json({ error: err.message || 'Image generation failed' });
   }
