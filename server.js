@@ -1205,6 +1205,13 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
 
     quotaReserved=true;
+    const isGeneratedImageValid=(buffer,mime)=>{
+      if(!Buffer.isBuffer(buffer)||buffer.length<500||buffer.length>12*1024*1024)return false;
+      if(mime==='image/png')return buffer.length>=8&&buffer.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex'));
+      if(mime==='image/jpeg')return buffer.length>=3&&buffer[0]===0xff&&buffer[1]===0xd8&&buffer[2]===0xff;
+      if(mime==='image/webp')return buffer.length>=12&&buffer.subarray(0,4).toString('ascii')==='RIFF'&&buffer.subarray(8,12).toString('ascii')==='WEBP';
+      return false;
+    };
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
@@ -1313,13 +1320,15 @@ app.post('/api/image', requireUserSession, async (req, res) => {
             errors.push('HF ' + model + ': ' + JSON.stringify(j).slice(0, 140));
             continue;
           }
+          const contentLength=Number(response.headers.get('content-length')||0);
+          if(contentLength>12*1024*1024){errors.push('HF '+model+': image exceeds size limit');continue;}
           const buffer = Buffer.from(await response.arrayBuffer());
-          if (buffer.length < 500) {
-            errors.push('HF ' + model + ': empty');
+          const mime = ctype.includes('jpeg') ? 'image/jpeg' : ctype.includes('webp') ? 'image/webp' : 'image/png';
+          if (!isGeneratedImageValid(buffer,mime)) {
+            errors.push('HF ' + model + ': invalid or oversized image');
             continue;
           }
           const b64 = buffer.toString('base64');
-          const mime = ctype.includes('jpeg') ? 'image/jpeg' : 'image/png';
           return res.json({ url: 'data:' + mime + ';base64,' + b64, provider: 'hf:' + model });
         } catch (e) {
           errors.push('HF ' + model + ': ' + (e.message || e));
@@ -1355,6 +1364,9 @@ app.post('/api/image', requireUserSession, async (req, res) => {
             const b64 = (p.inlineData && p.inlineData.data) || (p.inline_data && p.inline_data.data);
             const mime = (p.inlineData && p.inlineData.mimeType) || (p.inline_data && p.inline_data.mime_type) || 'image/png';
             if (b64) {
+              if(!['image/png','image/jpeg','image/webp'].includes(mime)||typeof b64!=='string'||b64.length>Math.ceil(12*1024*1024/3)*4+4||! /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(b64)){errors.push('gemini:'+model+': invalid or oversized image payload');continue;}
+              const imageBytes=Buffer.from(b64,'base64');
+              if(imageBytes.toString('base64')!==b64||!isGeneratedImageValid(imageBytes,mime)){errors.push('gemini:'+model+': image signature or size invalid');continue;}
               return res.json({ url: 'data:' + mime + ';base64,' + b64, provider: 'gemini:' + model });
             }
           }
