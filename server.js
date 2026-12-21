@@ -417,7 +417,8 @@ app.get('/api/auth/me', requireUserSession, (req,res) => {
 app.post('/api/auth/logout', async (req,res) => {
   try {
     const token=readCookieValue(req,'kavosh_user_session');
-    if(token && pgPool && dbReady) await pgPool.query('UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[hashUserSessionToken(token)]);
+    if(token && (!pgPool || !dbReady)) return res.status(503).json({ok:false,error:'برای باطل‌کردن امن نشست، پایگاه داده باید در دسترس باشد.'});
+    if(token) await pgPool.query('UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL',[hashUserSessionToken(token)]);
     res.setHeader('Set-Cookie','kavosh_user_session=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
     res.json({ok:true});
   } catch(error) { res.status(503).json({ok:false,error:'خروج از حساب انجام نشد.'}); }
