@@ -171,6 +171,18 @@ check('chat and image request validation precedes quota reservation', () => {
   if (!(image.indexOf('if (!cleanPrompt)') < image.indexOf('consumeUserQuota'))) throw new Error('image must validate prompt before reserving quota');
   if (!(image.indexOf('if ((!hordeKey') < image.indexOf('consumeUserQuota'))) throw new Error('image must verify provider configuration before reserving quota');
 });
+check('chat quota is refunded after explicit Gemini provider failure', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const refundStart = source.indexOf('async function refundUserQuotaReservation');
+  const meterStart = source.indexOf('async function consumeUserQuota');
+  const chatStart = source.indexOf("app.post('/api/groq'");
+  const chatEnd = source.indexOf("// ==================== درگاه SEP", chatStart);
+  const refund = source.slice(refundStart, meterStart);
+  const chat = source.slice(chatStart, chatEnd);
+  if (!refund.includes('pg_advisory_xact_lock') || !refund.includes('DELETE FROM kavosh_usage_events') || !refund.includes('idempotency_key=$3')) throw new Error('quota refund must remove only the matching reservation under the same advisory lock');
+  if (!chat.includes('let providerResponded = false') || !chat.includes('providerResponded = true')) throw new Error('chat must distinguish explicit provider responses from ambiguous network failures');
+  if (!chat.includes("if(providerResponded) await refundUserQuotaReservation(req.auth.userId,'chat',requestId)")) throw new Error('chat must refund its reservation after explicit provider failures');
+});
 check('quota idempotency rejects duplicate work before repeating operations', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const meterStart = source.indexOf('async function consumeUserQuota');
