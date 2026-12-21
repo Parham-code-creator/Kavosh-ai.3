@@ -1643,31 +1643,6 @@
             });
         }
 
-        function tryEitaaClientFallback(wa) {
-            try {
-                /* always re-auth on open */
-                wa = wa || getEitaaWebApp();
-                if (!wa) return;
-                const unsafe = wa.initDataUnsafe || {};
-                const eu = unsafe.user;
-                if (!eu || !eu.id) return;
-                const eitaaId = String(eu.id);
-                eitaaAuthDone = true;
-                const uname = buildEitaaUsername(eitaaId, eu.first_name, eu.username);
-                loginFromEitaaUser({
-                    username: uname,
-                    eitaaId: eitaaId,
-                    displayName: [eu.first_name, eu.last_name].filter(Boolean).join(' ') || uname,
-                    phone: pickEitaaPhone(eu, unsafe),
-                    fromEitaa: true,
-                    tier: 'رایگان'
-                });
-            } catch (e) {
-                console.warn('eitaa fallback', e);
-            }
-        }
-
-
         window.__kavoshEitaaBoot = true;
         if (document.readyState === 'loading') {
             document.addEventListener('DOMContentLoaded', function () { try { initEitaaWebApp(); } catch (e) {} });
