@@ -8,7 +8,8 @@ This branch is intentionally isolated from the production/default branch.
 - OTP verification is limited to five attempts; the challenge is invalidated after the fifth failed attempt.
 - Failed SMS/email delivery now returns HTTP 503 and does not leave a usable OTP challenge behind.
 - OTP values are no longer logged in production, even when OTP_EXPOSE_CODE is enabled.
-- Eitaa initData is rejected unless its server-side signature validation succeeds. The existing frontend's soft-fallback path remains available.
+- Eitaa initData is rejected unless its server-side signature validation succeeds. The frontend does not accept unverified client-side Eitaa identity data.
+- Removed a legacy phone-number shortcut that could grant administrator UI privileges in the browser. A phone number is now profile data only; administrator access must come from the server-verified administrator session.
 
 ## Database foundation
 `migrations/001_security_foundation.sql` creates normalized tables for users, sessions, OTP challenges, memory, knowledge documents, purchases, and audit events. It is additive and does not delete or rewrite the existing JSONB snapshot.
@@ -34,3 +35,7 @@ Do not deploy this branch to the production Render service until the frontend/se
   - `KAVOSH_ADMIN_ROLE` (optional: `owner` or `admin`; defaults to `owner`)
 
 Do not put these secrets in GitHub or send them in chat. Add them only in the Render service's Environment settings. The current cookie is a signed stateless session; the database sessions table is a foundation for a later revocable, persistent session implementation.
+
+
+## Follow-up hardening — client-side privilege escalation
+The legacy `isMasterAdminPhone` check and its browser-side role mutation were removed. This closes a privilege-escalation path where possession/spoofing of a matching phone value could mark a local profile as administrator. This does not replace server-side authorization: normal-user sessions and ownership checks for user/receipt synchronization, memory, knowledge, and purchases remain outstanding.
