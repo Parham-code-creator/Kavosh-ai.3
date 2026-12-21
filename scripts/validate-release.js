@@ -60,6 +60,23 @@ check('password recovery and legacy linking hardening', () => {
   if (!source.includes('verifiedAt > Date.now()')) throw new Error('future-dated identity verification timestamps must be rejected');
   if (source.includes('const passwordResetAttempts = new Map()')) throw new Error('unused process-local password reset map must be removed');
 });
+check('upload validation precedes quota consumption', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const videoStart = source.indexOf("app.post('/api/videos/upload'");
+  const videoEnd = source.indexOf("\n});", videoStart) + 4;
+  const video = source.slice(videoStart, videoEnd);
+  if (!(video.indexOf('signatureOk') < video.indexOf('consumeUserQuota'))) throw new Error('video bytes and signature must be validated before quota is consumed');
+  if (!video.includes('brand===\'qt  \'')) throw new Error('QuickTime must be distinguished from MP4 by its container brand');
+  if (!video.includes('Buffer.from(\'1a45dfa3\',\'hex\')')) throw new Error('WebM EBML signature validation is missing');
+  for (const route of ["app.post('/api/files/upload'","app.post('/api/files/create'"]) {
+    const start = source.indexOf(route), end = source.indexOf("\n});", start) + 4;
+    const body = source.slice(start, end);
+    if (!(body.indexOf('size>2*1024*1024') < body.indexOf('consumeUserQuota'))) throw new Error(route + ' must reject oversized content before quota consumption');
+  }
+  const uploadStart = source.indexOf("app.post('/api/files/upload'");
+  const uploadEnd = source.indexOf("\n});", uploadStart) + 4;
+  if (!source.slice(uploadStart, uploadEnd).includes("['text/plain','text/markdown','text/csv','application/json']")) throw new Error('file upload MIME allowlist is missing');
+});
 check('admin session cookie parsing and claim validation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf('function readAdminSession(req)');
