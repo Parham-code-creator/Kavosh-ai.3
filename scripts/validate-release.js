@@ -157,6 +157,20 @@ check('admin session cookie parsing and claim validation', () => {
   if (!reader.includes('Number.isSafeInteger(payload.exp)') || !reader.includes('payload.exp <= Date.now()')) throw new Error('admin session expiry must be a valid future integer timestamp');
   if (!reader.includes('payload.role !== configuredRole')) throw new Error('admin session role must match the configured role');
 });
+check('chat and image request validation precedes quota reservation', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const chatStart = source.indexOf("app.post('/api/groq'");
+  const chatEnd = source.indexOf("app.post('/api/audio/transcribe'", chatStart);
+  const chat = source.slice(chatStart, chatEnd);
+  if (!(chat.indexOf('if (!apiKey)') < chat.indexOf('consumeUserQuota'))) throw new Error('chat must verify provider configuration before reserving quota');
+  if (!(chat.indexOf('if(!messages.length)') < chat.indexOf('consumeUserQuota'))) throw new Error('chat must validate messages before reserving quota');
+  if (!(chat.indexOf('message.content.length>30000') < chat.indexOf('consumeUserQuota'))) throw new Error('chat must reject oversized message text before reserving quota');
+  const imageStart = source.indexOf("app.post('/api/image'");
+  const imageEnd = source.indexOf("app.get('/api/image", imageStart);
+  const image = source.slice(imageStart, imageEnd);
+  if (!(image.indexOf('if (!cleanPrompt)') < image.indexOf('consumeUserQuota'))) throw new Error('image must validate prompt before reserving quota');
+  if (!(image.indexOf('if ((!hordeKey') < image.indexOf('consumeUserQuota'))) throw new Error('image must verify provider configuration before reserving quota');
+});
 check('quota idempotency rejects duplicate work before repeating operations', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const meterStart = source.indexOf('async function consumeUserQuota');
