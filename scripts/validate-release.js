@@ -54,8 +54,9 @@ check('password recovery and legacy linking hardening', () => {
   const linkEnd = source.indexOf("app.post('/api/admin/legacy-import/link-user'", linkStart);
   const link = source.slice(linkStart, linkEnd);
   if (!reset.includes("consumeAuthLimit('password_set', req.auth.userId, 3")) throw new Error('password reset must use shared per-user rate limiting');
-  if (!reset.includes("client.query('BEGIN')") || !reset.includes("client.query('COMMIT')") || !reset.includes("client.query('ROLLBACK')")) throw new Error('password update and session revocation must be transactional');
-  if (!reset.includes('RETURNING id') || !reset.includes('req.auth.user.session_id')) throw new Error('password reset must confirm active owner and preserve only current session');
+  if (!reset.includes("client.query('BEGIN')") || !reset.includes("client.query('COMMIT')") || !reset.includes("client.query('ROLLBACK')")) throw new Error('password update and session rotation must be transactional');
+  if (!reset.includes('RETURNING id') || !reset.includes("WHERE user_id=$1 AND revoked_at IS NULL") || !reset.includes("auth_method,verified_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days','password',NULL)")) throw new Error('password reset must revoke all old sessions and create a fresh unverified password session');
+  if (!reset.includes('setUserSessionCookie(res,freshToken,30*24*60*60)')) throw new Error('password reset must replace the old cookie with the rotated session');
   if (!link.includes("consumeAuthLimit('legacy_self_link', req.auth.userId, 5")) throw new Error('legacy self-link must use shared per-user rate limiting');
   if (!source.includes('verifiedAt > Date.now()')) throw new Error('future-dated identity verification timestamps must be rejected');
   if (source.includes('const passwordResetAttempts = new Map()')) throw new Error('unused process-local password reset map must be removed');
