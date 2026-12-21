@@ -763,6 +763,24 @@ app.get('/api/health', (req, res) => {
 });
 
 
+async function refundUserQuotaReservation(userId, metric, idempotencyKey) {
+  if (!idempotencyKey || !pgPool || !dbReady) return false;
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[String(userId)+':usage:'+metric]);
+    const removed=await client.query(
+      'DELETE FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND idempotency_key=$3 RETURNING id',
+      [userId,metric,idempotencyKey]
+    );
+    await client.query('COMMIT');
+    return removed.rowCount===1;
+  } catch(e) {
+    await client.query('ROLLBACK').catch(()=>{});
+    throw e;
+  } finally { client.release(); }
+}
+
 async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
   if (!pgPool || !dbReady) throw new Error('database_unavailable');
   const client=await pgPool.connect();
@@ -929,6 +947,7 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
     }
 
     let lastError = null;
+    let providerResponded = false;
     for (const model of modelsToTry.slice(0, 4)) {
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
@@ -938,6 +957,7 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
           body: JSON.stringify(body),
           signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(120000) : undefined
         });
+        providerResponded = true;
         const data = await response.json();
 
         if (response.ok) {
@@ -973,6 +993,7 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
       }
     }
 
+    if(providerResponded) await refundUserQuotaReservation(req.auth.userId,'chat',requestId);
     return res.status(503).json({
       error: { message: lastError?.message || 'All Gemini models unavailable' }
     });
