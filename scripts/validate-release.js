@@ -60,6 +60,17 @@ check('password recovery and legacy linking hardening', () => {
   if (!source.includes('verifiedAt > Date.now()')) throw new Error('future-dated identity verification timestamps must be rejected');
   if (source.includes('const passwordResetAttempts = new Map()')) throw new Error('unused process-local password reset map must be removed');
 });
+check('admin session cookie parsing and claim validation', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf('function readAdminSession(req)');
+  const end = source.indexOf('function requireAdminSession', start);
+  const reader = source.slice(start, end);
+  if (!reader.includes('try {') || reader.indexOf('decodeURIComponent') < reader.indexOf('try {')) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
+  if (!reader.includes('token.length > 2048')) throw new Error('admin session token length must be bounded');
+  if (!reader.includes('payload.sub !== configuredUser')) throw new Error('admin session must be bound to the currently configured username');
+  if (!reader.includes('Number.isSafeInteger(payload.exp)') || !reader.includes('payload.exp <= Date.now()')) throw new Error('admin session expiry must be a valid future integer timestamp');
+  if (!reader.includes('payload.role !== configuredRole')) throw new Error('admin session role must match the configured role');
+});
 check('shared admin login throttling and unified quota metering', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const adminStart = source.indexOf("app.post('/api/admin/login'");
