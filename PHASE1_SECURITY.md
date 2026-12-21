@@ -1,0 +1,24 @@
+# Kavosh AI3 — Phase 1 security work
+
+This branch is intentionally isolated from the production/default branch.
+
+## Implemented in this change
+- OTP codes now use Node's cryptographically secure random integer generator.
+- OTP resend requests are throttled per normalized destination (60 seconds).
+- OTP verification is limited to five attempts; the challenge is invalidated after the fifth failed attempt.
+- Failed SMS/email delivery now returns HTTP 503 and does not leave a usable OTP challenge behind.
+- OTP values are no longer logged in production, even when OTP_EXPOSE_CODE is enabled.
+- Eitaa initData is rejected unless its server-side signature validation succeeds. The existing frontend's soft-fallback path remains available.
+
+## Database foundation
+`migrations/001_security_foundation.sql` creates normalized tables for users, sessions, OTP challenges, memory, knowledge documents, purchases, and audit events. It is additive and does not delete or rewrite the existing JSONB snapshot.
+
+## Important remaining work before production rollout
+- Integrate the normalized schema with the existing UI's current localStorage-based identity flow.
+- Issue and validate secure server-side sessions; never trust a user ID supplied in query/body as identity.
+- Add role checks to settings, user sync, receipts, purchase updates, and every admin/owner endpoint.
+- Move current JSON files and in-memory stores into PostgreSQL with an idempotent data migration.
+- Add persistent, distributed OTP rate limits and cleanup.
+- Run end-to-end tests for email/SMS OTP, Eitaa login, admin settings, payments, and existing UI flows.
+
+Do not deploy this branch to the production Render service until the frontend/session integration and end-to-end checks are complete.
