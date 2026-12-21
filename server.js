@@ -1365,41 +1365,56 @@ app.post('/api/receipts-sync', (req, res) => {
 });
 
 
-app.get('/api/users-sync', (req, res) => {
-  res.json({ users: readUsersFile() });
+app.get('/api/users-sync', requireAdminSession, (req, res) => {
+  // Administrative directory access only; never expose password-bearing legacy records.
+  const safeUsers = readUsersFile().map(u => ({
+    username: u.username, displayName: u.displayName, tier: u.tier,
+    plan: u.plan, planExpires: u.planExpires, isAdmin: !!u.isAdmin,
+    isVice: !!u.isVice, status: u.status || 'active'
+  }));
+  res.json({ ok: true, users: safeUsers });
 });
 
-app.post('/api/users-sync', (req, res) => {
+app.post('/api/users-sync', requireUserSession, async (req, res) => {
   try {
-    const user = req.body && req.body.user;
-    if (!user || !user.username) return res.status(400).json({ error: 'user required' });
-    let users = readUsersFile();
-    let idx = users.findIndex(u => u.username === user.username);
-    if (idx < 0 && user.eitaaId) {
-      idx = users.findIndex(u => u.eitaaId && String(u.eitaaId) === String(user.eitaaId));
+    const input = req.body && req.body.user;
+    if (!input || typeof input !== 'object') return res.status(400).json({ ok:false, error:'user payload required' });
+    if (input.deleted) return res.status(403).json({ ok:false, error:'برای حذف حساب، مسیر رسمی حذف حساب لازم است.' });
+    const username = String(input.username || '').trim().slice(0, 40);
+    if (username && !/^[\\p{L}\\p{N}_.-]{3,40}$/u.test(username)) {
+      return res.status(400).json({ ok:false, error:'نام کاربری نامعتبر است.' });
     }
-    if (user.deleted) {
-      users = users.filter(u => u.username !== user.username);
-      writeUsersFile(users);
-      return res.json({ ok: true, deleted: true });
-    }
-    if (idx >= 0) {
-      users[idx] = { ...users[idx], ...user };
-      // حفظ اشتراک اگر در پatch نیامده
-      if (user.tier) users[idx].tier = user.tier;
-      if (user.plan) users[idx].plan = user.plan;
-      if (user.planExpires) users[idx].planExpires = user.planExpires;
-    } else {
-      users.push(user);
-    }
-    writeUsersFile(users);
-    console.log('[users-sync] saved', user.username, 'tier=', user.tier, 'expires=', user.planExpires);
-    res.json({ ok: true, username: user.username, tier: user.tier || null, planExpires: user.planExpires || null });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
+    const displayName = String(input.displayName || input.name || '').trim().slice(0, 80);
+    const client = await pgPool.connect();
+    let row;
+    try {
+      await client.query('BEGIN');
+      const current = await client.query('SELECT id, username, email, phone, role, tier, status, profile FROM kavosh_users WHERE id=$1 FOR UPDATE',[req.auth.userId]);
+      if (!current.rows.length || current.rows[0].status !== 'active') throw new Error('User account is unavailable');
+      const old = current.rows[0];
+      if (username && username !== old.username) {
+        const collision = await client.query('SELECT 1 FROM kavosh_users WHERE username=$1 AND id<>$2',[username,req.auth.userId]);
+        if (collision.rows.length) {
+          await client.query('ROLLBACK');
+          return res.status(409).json({ok:false,error:'این نام کاربری قبلاً استفاده شده است.'});
+        }
+      }
+      const updated = await client.query(
+        'UPDATE kavosh_users SET username=COALESCE(NULLIF($2,\'\'),username), display_name=COALESCE(NULLIF($3,\'\'),display_name), profile=profile || $4::jsonb, updated_at=NOW() WHERE id=$1 RETURNING id,username,email,phone,display_name,role,tier,status,profile',
+        [req.auth.userId,username,displayName,JSON.stringify({fromEitaa:!!input.fromEitaa})]
+      );
+      row=updated.rows[0];
+      await client.query('COMMIT');
+    } catch(error) {
+      await client.query('ROLLBACK').catch(()=>{});
+      throw error;
+    } finally { client.release(); }
+    res.json({ok:true,user:{uid:row.id,username:row.username,email:row.email,phone:row.phone,displayName:row.display_name,role:row.role,tier:row.tier}});
+  } catch(error) {
+    console.error('Authenticated users-sync failed:',error.message);
+    res.status(500).json({ok:false,error:'ذخیرهٔ اطلاعات حساب انجام نشد.'});
   }
 });
-
 
 // ===== فعال‌سازی قطعی اشتراک =====
 const ACTIVATIONS_PATH = path.join(__dirname, 'kavosh-activations.json');
