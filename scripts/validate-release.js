@@ -157,6 +157,18 @@ check('admin session cookie parsing and claim validation', () => {
   if (!reader.includes('Number.isSafeInteger(payload.exp)') || !reader.includes('payload.exp <= Date.now()')) throw new Error('admin session expiry must be a valid future integer timestamp');
   if (!reader.includes('payload.role !== configuredRole')) throw new Error('admin session role must match the configured role');
 });
+check('quota idempotency rejects duplicate work before repeating operations', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const meterStart = source.indexOf('async function consumeUserQuota');
+  const meterEnd = source.indexOf("app.post('/api/groq'", meterStart);
+  const meter = source.slice(meterStart, meterEnd);
+  if (!meter.includes('pg_advisory_xact_lock') || !meter.includes('duplicate:false') || !meter.includes('return {ok:false,duplicate:true')) throw new Error('quota duplicates must be serialized and rejected');
+  for (const route of ["app.post('/api/groq'","app.post('/api/audio/transcribe'","app.post('/api/image'","app.post('/api/usage/consume'","app.post('/api/files/create'","app.post('/api/videos/upload'"]) {
+    const start=source.indexOf(route), next=source.indexOf("app.",start+route.length);
+    const body=source.slice(start,next<0?undefined:next);
+    if(!body.includes('.duplicate?409:429')) throw new Error(route+' must reject duplicate requests with HTTP 409');
+  }
+});
 check('shared admin login throttling and unified quota metering', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const adminStart = source.indexOf("app.post('/api/admin/login'");
