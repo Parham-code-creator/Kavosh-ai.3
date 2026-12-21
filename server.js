@@ -2313,22 +2313,21 @@ async function runDatabaseMigrations() {
   const client = await pgPool.connect();
   try {
     await client.query('BEGIN');
-    // Serialize startup migrations when Render runs more than one server instance.
     await client.query("SELECT pg_advisory_xact_lock(734921006)");
     await client.query(`CREATE TABLE IF NOT EXISTS kavosh_schema_migrations (
       version TEXT PRIMARY KEY,
       applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )`);
-    const version = '001_security_foundation';
-    const applied = await client.query('SELECT version FROM kavosh_schema_migrations WHERE version = $1', [version]);
-    if (!applied.rows.length) {
-      const migrationPath = path.join(__dirname, 'migrations', version + '.sql');
-      if (!fs.existsSync(migrationPath)) {
-        throw new Error('Required database migration is missing: ' + migrationPath);
-      }
-      let migrationSql = fs.readFileSync(migrationPath, 'utf8');
-      // The runner owns the transaction so the migration remains atomic with its version record.
-      migrationSql = migrationSql.replace(/^\s*BEGIN;\s*/i, '').replace(/\s*COMMIT;\s*$/i, '');
+    const migrationDir = path.join(__dirname, 'migrations');
+    if (!fs.existsSync(migrationDir)) throw new Error('Required migrations directory is missing');
+    const files = fs.readdirSync(migrationDir).filter(name => /^\\d{3}_[a-z0-9_]+\\.sql$/i.test(name)).sort();
+    if (!files.length) throw new Error('No database migrations were found');
+    for (const file of files) {
+      const version = file.replace(/\\.sql$/i, '');
+      const applied = await client.query('SELECT 1 FROM kavosh_schema_migrations WHERE version = $1', [version]);
+      if (applied.rows.length) continue;
+      let migrationSql = fs.readFileSync(path.join(migrationDir, file), 'utf8');
+      migrationSql = migrationSql.replace(/^\\s*BEGIN;\\s*/i, '').replace(/\\s*COMMIT;\\s*$/i, '');
       await client.query(migrationSql);
       await client.query('INSERT INTO kavosh_schema_migrations (version) VALUES ($1)', [version]);
       console.log('Applied database migration:', version);
