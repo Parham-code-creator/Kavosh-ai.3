@@ -73,3 +73,11 @@ Receipt reads now require a valid user session; users see only their own receipt
 Subscription activation now requires an admin session and a valid receipt ID. The account receiving the entitlement is resolved from the receipt's database owner, not a username supplied by the browser. User tier and plan expiry are updated transactionally with receipt approval. The user-plan endpoint now returns only the current authenticated user's entitlement.
 
 Compatibility and migration caveats: historical receipt JSON and user/activation JSON have not yet been imported into the new tables. The current frontend's initial receipt pull and push-all calls now require login; unauthenticated guest receipt syncing will return 401. The admin receipt review flow and user plan refresh need full browser tests after deploy. Legacy JSON helper functions remain in the code for other paths but are no longer the source of truth for the protected receipt and plan routes. No production deployment has been performed.
+
+
+## PostgreSQL purchases and ownership enforcement
+The purchase list and create endpoints now require a valid ordinary-user session. The owner is taken exclusively from the verified session; query/body usernames are ignored. Purchase creation accepts only a known server-configured plan ID and derives the price from the server-side plan catalog (stored in IRR in PostgreSQL). Purchase records are persisted in `kavosh_purchases`, and users can list only their own records.
+
+The admin purchase-status endpoint now updates PostgreSQL records and writes an audit event. Manual status changes are restricted to `failed`, `cancelled`, or `refunded`; the `paid` state is reserved for a verified payment-provider callback. This is intentionally fail-closed.
+
+Important remaining payment work: the legacy SEP token/callback flow still uses process-memory pending-payment metadata and has not yet been connected to `kavosh_purchases`. Do not treat the current SEP callback/status endpoints as production-ready. They must be migrated to durable payment intents with a unique server-generated reference, session ownership, exact amount/terminal verification, idempotent callback processing, and transactional entitlement activation before accepting live payments. Legacy purchase JSON/in-memory entries are not imported.
