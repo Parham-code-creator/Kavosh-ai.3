@@ -77,6 +77,26 @@ check('upload validation precedes quota consumption', () => {
   const uploadEnd = source.indexOf("\n});", uploadStart) + 4;
   if (!source.slice(uploadStart, uploadEnd).includes("['text/plain','text/markdown','text/csv','application/json']")) throw new Error('file upload MIME allowlist is missing');
 });
+check('video visibility defaults to private and is owner-scoped', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const listStart = source.indexOf("app.get('/api/videos'");
+  const listEnd = source.indexOf("app.post('/api/videos'", listStart);
+  const list = source.slice(listStart, listEnd);
+  const uploadStart = source.indexOf("app.post('/api/videos/upload'");
+  const uploadEnd = source.indexOf("\n});", uploadStart) + 4;
+  const upload = source.slice(uploadStart, uploadEnd);
+  const contentStart = source.indexOf("app.get('/api/video/content/:id'");
+  const contentEnd = source.indexOf("app.get('/api/video',", contentStart);
+  const content = source.slice(contentStart, contentEnd);
+  const externalStart = source.indexOf("app.post('/api/videos'");
+  const externalEnd = source.indexOf("app.post('/api/videos/upload'", externalStart);
+  const external = source.slice(externalStart, externalEnd);
+  if (!list.includes('v.visibility') || !list.includes("v.visibility='public' OR v.owner_id=$1")) throw new Error('video listing must expose visibility and restrict private rows to their owner');
+  if (!upload.includes("body.visibility==='public'?'public':'private'")) throw new Error('video upload must default to private unless public visibility is explicitly selected');
+  if (!upload.includes("VALUES($1,$2,$3,'','ready',$7,$4,$5,$6)")) throw new Error('video upload must persist the validated visibility choice');
+  if (!content.includes("visibility='public' OR owner_id=$2")) throw new Error('video content must remain owner-scoped when private');
+  if (!external.includes("'ready','private'")) throw new Error('external video records must default to private');
+});
 check('audio uploads validate size, canonical base64 and container signatures before quota', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf("app.post('/api/audio/transcribe'");
