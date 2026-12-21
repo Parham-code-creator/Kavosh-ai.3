@@ -78,6 +78,21 @@ check('upload validation precedes quota consumption', () => {
   const uploadEnd = source.indexOf("\n});", uploadStart) + 4;
   if (!source.slice(uploadStart, uploadEnd).includes("['text/plain','text/markdown','text/csv','application/json']")) throw new Error('file upload MIME allowlist is missing');
 });
+check('file and video storage failures refund only unpersisted quota reservations', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  for (const [route,next] of [
+    ["app.post('/api/files/upload'","app.get('/api/files'"],
+    ["app.post('/api/files/create'","// ===== همه ماژول‌های هم‌سطح"],
+    ["app.post('/api/videos/upload'","app.get('/api/video/content/:id'"]
+  ]) {
+    const start=source.indexOf(route), end=source.indexOf(next,start+route.length);
+    const body=source.slice(start,end);
+    if(!body.includes('quotaReserved=true')||!body.includes('persisted=true')||
+       !body.includes("refundUserQuotaReservation(req.auth.userId,'file',requestId)"))
+      throw new Error(route+' must refund quota if persistence fails');
+    if(!body.includes('.duplicate?409:429'))throw new Error(route+' must return 409 for duplicate request IDs');
+  }
+});
 check('video visibility defaults to private and is owner-scoped', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const listStart = source.indexOf("app.get('/api/videos'");
