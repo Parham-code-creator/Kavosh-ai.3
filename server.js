@@ -319,71 +319,63 @@ async function sendOtpSms(phone, code) {
 
 // ==================== ارسال کد تأیید (ایمیل یا موبایل) ====================
 app.post('/api/send-otp', async (req, res) => {
+  let dbChallengeId = null;
   try {
     const rawPhone = req.body.phone || '';
     const rawEmail = req.body.email || '';
     const asPhone = isValidPhone(rawPhone) ? normalizePhone(rawPhone) : (isValidPhone(rawEmail) ? normalizePhone(rawEmail) : '');
     const asEmail = isValidEmail(rawEmail) ? normalizeEmail(rawEmail) : (isValidEmail(rawPhone) ? normalizeEmail(rawPhone) : '');
-
-    if (!asPhone && !asEmail) {
-      return res.status(400).json({ error: 'شماره موبایل یا ایمیل نامعتبر است' });
-    }
+    if (!asPhone && !asEmail) return res.status(400).json({ ok: false, error: 'شماره موبایل یا ایمیل نامعتبر است' });
 
     const key = asPhone || asEmail;
-    const now = Date.now();
-    const lastSentAt = otpRateLimit.get(key) || 0;
-    if (now - lastSentAt < 60 * 1000) {
-      return res.status(429).json({ ok: false, error: 'برای درخواست کد جدید کمی صبر کنید.' });
-    }
     const code = generateOtp();
     const expose = process.env.OTP_EXPOSE_CODE === 'true';
+    let channel = '';
+    let reservation = null;
+
+    if (pgPool) {
+      if (!dbReady) return res.status(503).json({ ok: false, error: 'پایگاه دادهٔ ورود آماده نیست؛ دوباره تلاش کنید.' });
+      reservation = await reserveDatabaseOtp(key, code);
+      if (reservation.limited) return res.status(429).json({ ok: false, error: 'برای درخواست کد جدید کمی صبر کنید.' });
+      dbChallengeId = reservation.id;
+    } else {
+      const lastSentAt = otpRateLimit.get(key) || 0;
+      if (Date.now() - lastSentAt < 60 * 1000) return res.status(429).json({ ok: false, error: 'برای درخواست کد جدید کمی صبر کنید.' });
+    }
 
     let sentOk = false;
-    let sendError = null;
-    let channel = '';
-
     if (asPhone) {
-      try {
-        const result = await sendOtpSms(asPhone, code);
-        sentOk = !!result.ok;
-        sendError = result.ok ? null : (result.error || 'ارسال پیامک ناموفق');
-        channel = 'sms';
-      } catch (e) {
-        sendError = e.message || String(e);
-        console.error('SMS OTP failed:', sendError);
-      }
-    } else if (asEmail) {
-      try {
-        const result = await sendOtpEmail(asEmail, code);
-        sentOk = !!result.ok;
-        sendError = result.ok ? null : (result.error || 'ارسال ایمیل ناموفق');
-        channel = 'email';
-      } catch (e) {
-        sendError = e.message || String(e);
-        console.error('Email OTP failed:', sendError);
-      }
+      const result = await sendOtpSms(asPhone, code);
+      sentOk = !!result.ok;
+      channel = 'sms';
+    } else {
+      const result = await sendOtpEmail(asEmail, code);
+      sentOk = !!result.ok;
+      channel = 'email';
     }
 
     if (!sentOk) {
-      otpStore.delete(key);
+      if (dbChallengeId) await cancelDatabaseOtp(dbChallengeId).catch(() => {});
+      else otpStore.delete(key);
       return res.status(503).json({ ok: false, error: 'ارسال کد تأیید انجام نشد. تنظیمات سرویس ارسال را بررسی کنید.' });
     }
-    otpStore.set(key, { code, expires: Date.now() + 3 * 60 * 1000, attempts: 0 });
-    otpRateLimit.set(key, now);
-    // هرگز کد را در پاسخ JSON یا لاگ production برنگردان.
-    if (expose && process.env.NODE_ENV !== 'production') console.log(`[OTP DEV LOG ONLY] ${key} => ${code}`);
 
+    if (!pgPool) {
+      otpStore.set(key, { code, expires: Date.now() + 3 * 60 * 1000, attempts: 0 });
+      otpRateLimit.set(key, Date.now());
+    }
+    if (expose && process.env.NODE_ENV !== 'production') console.log('[OTP DEV LOG ONLY] ' + key + ' => ' + code);
     return res.json({
       ok: true,
-      message: sentOk
-        ? (channel === 'sms' ? 'کد تأیید به موبایل ارسال شد' : 'کد تأیید به ایمیل ارسال شد')
-        : ('ارسال ناموفق: ' + (sendError || 'unknown')),
-      smsOk: sentOk,
-      mailOk: sentOk && channel === 'email',
-      channel: channel || null
+      message: channel === 'sms' ? 'کد تأیید به موبایل ارسال شد' : 'کد تأیید به ایمیل ارسال شد',
+      smsOk: channel === 'sms',
+      mailOk: channel === 'email',
+      channel
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (dbChallengeId) await cancelDatabaseOtp(dbChallengeId).catch(() => {});
+    console.error('OTP send failed:', err.message);
+    return res.status(503).json({ ok: false, error: 'ارسال یا ثبت کد تأیید انجام نشد. تنظیمات سرور را بررسی کنید.' });
   }
 });
 
@@ -396,29 +388,40 @@ app.post('/api/verify-otp', async (req, res) => {
     const asEmail = isValidEmail(rawEmail) ? normalizeEmail(rawEmail) : (isValidEmail(rawPhone) ? normalizeEmail(rawPhone) : '');
     const key = asPhone || asEmail;
     const code = String(req.body.code || '').trim();
-    const row = otpStore.get(key);
-
-    if (!row) {
-      return res.status(400).json({ error: 'کدی برای این شماره/ایمیل درخواست نشده است' });
+    if ((!asPhone && !asEmail) || !/^\\d{6}$/.test(code)) {
+      return res.status(400).json({ ok: false, error: 'شماره/ایمیل یا کد تأیید نامعتبر است.' });
     }
+
+    if (pgPool) {
+      if (!dbReady) return res.status(503).json({ ok: false, error: 'پایگاه دادهٔ ورود آماده نیست؛ دوباره تلاش کنید.' });
+      const result = await verifyDatabaseOtp(key, code);
+      if (result.ok) return res.json({ ok: true, verified: true });
+      if (result.reason === 'locked') return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های مجاز تمام شد. دوباره کد درخواست کنید.', attemptsRemaining: 0 });
+      if (result.reason === 'incorrect') return res.status(400).json({ ok: false, error: 'کد تأیید نادرست است', attemptsRemaining: result.attemptsRemaining });
+      if (result.reason === 'expired') return res.status(400).json({ ok: false, error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
+      return res.status(400).json({ ok: false, error: 'کدی برای این شماره/ایمیل درخواست نشده است' });
+    }
+
+    const row = otpStore.get(key);
+    if (!row) return res.status(400).json({ ok: false, error: 'کدی برای این شماره/ایمیل درخواست نشده است' });
     if (Date.now() > row.expires) {
       otpStore.delete(key);
-      return res.status(400).json({ error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
+      return res.status(400).json({ ok: false, error: 'کد منقضی شده است (اعتبار ۳ دقیقه). دوباره ارسال کنید' });
     }
     if (row.attempts >= 5) {
       otpStore.delete(key);
-      return res.status(429).json({ error: 'تعداد تلاش‌های مجاز تمام شد. دوباره کد درخواست کنید.' });
+      return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های مجاز تمام شد. دوباره کد درخواست کنید.' });
     }
     if (row.code !== code) {
       row.attempts = (row.attempts || 0) + 1;
       if (row.attempts >= 5) otpStore.delete(key);
-      return res.status(400).json({ error: 'کد تأیید نادرست است', attemptsRemaining: Math.max(0, 5 - row.attempts) });
+      return res.status(400).json({ ok: false, error: 'کد تأیید نادرست است', attemptsRemaining: Math.max(0, 5 - row.attempts) });
     }
-
     otpStore.delete(key);
     return res.json({ ok: true, verified: true });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('OTP verification failed:', err.message);
+    return res.status(503).json({ ok: false, error: 'بررسی کد تأیید انجام نشد؛ دوباره تلاش کنید.' });
   }
 });
 
