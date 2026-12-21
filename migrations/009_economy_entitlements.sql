@@ -12,8 +12,8 @@ CREATE TABLE IF NOT EXISTS kavosh_plan_catalog (
 );
 INSERT INTO kavosh_plan_catalog(plan_id,name,price,currency,quotas,sort_order) VALUES
  ('free','رایگان',0,'IRR','{"chat":30,"image":2,"file":5}',0),
- ('premium','پریمیوم',25000,'IRR','{"chat":300,"image":30,"file":50}',1),
- ('pro','پرو',50000,'IRR','{"chat":1500,"image":150,"file":250}',2)
+ ('premium','پریمیوم',250000,'IRR','{"chat":300,"image":30,"file":50}',1),
+ ('pro','پرو',500000,'IRR','{"chat":1500,"image":150,"file":250}',2)
 ON CONFLICT(plan_id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS kavosh_user_entitlements (
@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS kavosh_shop_items (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 INSERT INTO kavosh_shop_items(item_id,name,description,price,currency,active)
- VALUES ('s1','پکیج پیام اضافه','بستهٔ پیام بیشتر برای حساب کاوش',50000,'IRR',TRUE)
+ VALUES ('s1','پکیج پیام اضافه','بستهٔ پیام بیشتر برای حساب کاوش',500000,'IRR',TRUE)
 ON CONFLICT(item_id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS kavosh_shop_orders (
