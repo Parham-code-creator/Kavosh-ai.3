@@ -1060,10 +1060,12 @@
                     <div id="recover-box" style="display:none;" class="space-y-2">
                         <input type="tel" id="recover-phone" placeholder="شماره تلفن ثبت‌شده" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
                         <div class="flex gap-2">
-                            <input type="text" id="recover-otp" maxlength="6" placeholder="کد تأیید" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr">
+                            <input type="text" id="recover-otp" maxlength="6" inputmode="numeric" placeholder="کد تأیید" class="flex-1 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr" autocomplete="one-time-code">
                             <button type="button" id="btn-recover-otp" onclick="window.sendRecoverOtp&&window.sendRecoverOtp();return false;" class="shrink-0 bg-sky-600 hover:bg-sky-500 text-white px-3 py-2 rounded-xl text-xs font-bold">ارسال کد</button>
                         </div>
-                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount();return false;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید و بازیابی</button>
+                        <input type="password" id="recover-new-password" minlength="8" maxlength="72" placeholder="رمز عبور جدید (حرف + عدد + علامت)" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100" dir="ltr" autocomplete="new-password">
+                        <button type="button" onclick="window.submitRecoverAccount&&window.submitRecoverAccount();return false;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 rounded-xl text-xs">تأیید کد و تنظیم رمز جدید</button>
+                        <button type="button" onclick="window.linkLegacyAccount&&window.linkLegacyAccount();return false;" class="w-full bg-violet-600/90 hover:bg-violet-500 text-white font-medium py-2.5 rounded-xl text-xs">اتصال حساب قدیمی به این حساب</button>
                         <div id="recover-result" style="display:none;" class="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-slate-200 space-y-1"></div>
                     </div>
                 </div>
@@ -5112,62 +5114,66 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         async function submitRecoverAccount() {
             const phone = (document.getElementById('recover-phone')?.value || '').trim();
             const code = (document.getElementById('recover-otp')?.value || '').trim();
-            if (!phone || !code) { showToast('شماره و کد تأیید را وارد کنید', 'error'); return; }
+            const password = document.getElementById('recover-new-password')?.value || '';
+            if (!phone || !/^\\d{6}$/.test(code)) { showToast('شماره و کد شش‌رقمی را وارد کنید', 'error'); return; }
+            if (password.length < 8 || password.length > 72 || !/[A-Za-z]/.test(password) || !/\\d/.test(password) || !/[@#$%!&*]/.test(password)) {
+                showToast('رمز جدید باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.', 'error'); return;
+            }
             try {
-                const res = await fetch('/api/verify-otp', {
-                    method: 'POST',
+                const verifyRes = await fetch('/api/verify-otp', {
+                    method: 'POST', credentials: 'same-origin',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ phone, code })
                 });
-                const data = await res.json().catch(() => ({}));
-                if (!res.ok) { showToast(data.error || 'کد نادرست است', 'error'); return; }
-            } catch (e) {
-                showToast('خطا در بررسی کد', 'error');
-                return;
-            }
-
-            await pullUsersFromServer();
-            const norm = (p) => String(p || '').replace(/\D/g, '').replace(/^98/, '0');
-            const p = norm(phone);
-            let user = usersDB.find(u => norm(u.phone) === p);
-            if (!user) {
-                showToast('حسابی با این شماره یافت نشد', 'error');
-                return;
-            }
-            // اگر uid نداشت بساز
-            if (!user.uid) {
-                user.uid = generateAccountUid(user);
-                const idx = usersDB.findIndex(u => u.username === user.username);
-                if (idx >= 0) {
-                    usersDB[idx].uid = user.uid;
-                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
+                const verified = await verifyRes.json().catch(() => ({}));
+                if (!verifyRes.ok || !verified.authenticated) throw new Error(verified.error || 'تأیید کد انجام نشد.');
+                const resetRes = await fetch('/api/auth/password/set', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                const reset = await resetRes.json().catch(() => ({}));
+                if (!resetRes.ok || !reset.ok) throw new Error(reset.error || 'تنظیم رمز جدید انجام نشد.');
+                const meRes = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                const me = await meRes.json().catch(() => ({}));
+                if (meRes.ok && me.authenticated && me.user) {
+                    currentUser = normalizeSessionUser(me.user);
+                    persistSession(currentUser, true);
+                    updateUIForUser(currentUser.displayName || currentUser.username, !!currentUser.isAdmin, !!currentUser.isVice);
+                    updateQuotaUI();
+                    if (typeof loadUserChats === 'function') await loadUserChats();
+                    restoreLastChatOrNew();
                 }
+                const box = document.getElementById('recover-result');
+                if (box) {
+                    box.style.display = 'block';
+                    box.textContent = 'رمز عبور جدید با موفقیت ثبت شد. اکنون می‌توانید با نام کاربری، رمز جدید و شناسه حساب وارد شوید.';
+                }
+                showToast('رمز عبور با موفقیت بازیابی شد');
+                setTimeout(() => closeAuthModal(), 1200);
+            } catch (error) {
+                showToast(error.message || 'بازیابی رمز انجام نشد.', 'error');
             }
+        }
 
-            const box = document.getElementById('recover-result');
-            if (box) {
-                box.style.display = 'block';
-                box.innerHTML = `
-                    <div><b>نام کاربری:</b> <span dir="ltr">${escapeHtml(user.username)}</span></div>
-                    <div><b>رمز عبور:</b> <span dir="ltr">${escapeHtml(user.password || '—')}</span></div>
-                    <div><b>شناسه:</b> <span dir="ltr">${escapeHtml(user.uid || '—')}</span></div>
-                    <div class="text-[10px] text-emerald-300/90 pt-1">در حال ورود خودکار...</div>`;
+        async function linkLegacyAccount() {
+            try {
+                const res = await fetch('/api/legacy-account/link', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({})
+                });
+                const data = await res.json().catch(() => ({}));
+                if (!res.ok || !data.ok) throw new Error(data.error || 'اتصال حساب قدیمی انجام نشد.');
+                const box = document.getElementById('recover-result');
+                if (box) {
+                    box.style.display = 'block';
+                    box.textContent = data.alreadyLinked ? 'این حساب قدیمی قبلاً متصل شده است.' : 'حساب قدیمی با موفقیت به حساب فعلی متصل شد.';
+                }
+                showToast(data.alreadyLinked ? 'حساب از قبل متصل است' : 'حساب قدیمی متصل شد');
+            } catch (error) {
+                showToast(error.message || 'ابتدا کد تأیید را ارسال و تأیید کنید.', 'error');
             }
-
-            currentUser = normalizeSessionUser(user);
-            persistSession(currentUser, true);
-            updateUIForUser(
-                currentUser.isAdmin ? (user.username + ' (مدیر کل)') : user.username,
-                !!currentUser.isAdmin,
-                !!currentUser.isVice
-            );
-            updateQuotaUI();
-            await loadUserChats();
-            restoreLastChatOrNew();
-            setTimeout(() => {
-                closeAuthModal();
-                showToast('حساب بازیابی و وارد شدید');
-            }, 1200);
         }
 
         async function handleLogin(e) {
@@ -6371,7 +6377,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         });
 
             // FINAL BIND — always runs
-            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
+            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'linkLegacyAccount', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
             __bindNames.forEach(function(n){
                 try {
                     var fn = eval(n);
