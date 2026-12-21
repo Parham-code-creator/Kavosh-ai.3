@@ -1803,10 +1803,10 @@ function writeActivations(obj) {
 
 app.post('/api/activate-subscription', requireAdminSession, async (req, res) => {
   const body=req.body || {};
-  const planName=String(body.planName || body.tier || '').trim().slice(0,80);
+  const planId=String(body.planId || body.planName || body.tier || '').trim().slice(0,80);
   const months=Math.min(36,Math.max(1,parseInt(body.months || body.duration || '1',10)||1));
   const receiptId=String(body.receiptId || '');
-  if (!planName || !receiptId) return res.status(400).json({ok:false,error:'planName and receiptId required'});
+  if (!planId || !receiptId) return res.status(400).json({ok:false,error:'planId and receiptId required'});
   if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
   const client=await pgPool.connect();
   try {
@@ -1814,19 +1814,19 @@ app.post('/api/activate-subscription', requireAdminSession, async (req, res) => 
     const receipt=await client.query('SELECT id,user_id,status,payload FROM kavosh_receipts WHERE id=$1 FOR UPDATE',[receiptId]);
     if (!receipt.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'رسید پیدا نشد.'}); }
     if (receipt.rows[0].status==='approved') { await client.query('ROLLBACK'); return res.status(409).json({ok:false,error:'این رسید قبلاً تأیید شده است.'}); }
+    const plan=await client.query('SELECT plan_id,name FROM kavosh_plan_catalog WHERE plan_id=$1 AND active=TRUE',[planId]);
+    if(!plan.rows.length){await client.query('ROLLBACK');return res.status(400).json({ok:false,error:'طرح اشتراک فعال و معتبری انتخاب نشده است.'});}
     const userId=receipt.rows[0].user_id;
-    const expires=Date.now()+months*30*24*60*60*1000;
-    const user=await client.query(
-      "UPDATE kavosh_users SET tier=$2, profile=profile || $3::jsonb, updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id,username,tier",
-      [userId,planName,JSON.stringify({plan:planName,planExpires:expires})]
-    );
+    const expires=new Date(Date.now()+months*30*24*60*60*1000);
+    const user=await client.query("UPDATE kavosh_users SET tier=$2, profile=profile || $3::jsonb, updated_at=NOW() WHERE id=$1 AND status='active' RETURNING id,username,tier",[userId,plan.rows[0].name,JSON.stringify({plan:plan.rows[0].name,planExpires:expires.getTime()})]);
     if (!user.rows.length) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'حساب مالک رسید فعال نیست.'}); }
-    const payload={...(receipt.rows[0].payload || {}),activatedPlan:planName,activatedExpires:expires};
+    await client.query("UPDATE kavosh_user_entitlements SET status='revoked' WHERE user_id=$1 AND status='active'",[userId]);
+    await client.query("INSERT INTO kavosh_user_entitlements(id,user_id,plan_id,status,starts_at,expires_at,source,source_ref) VALUES($1,$2,$3,'active',NOW(),$4,'receipt',$5)",[require('crypto').randomUUID(),userId,planId,expires,receiptId]);
+    const payload={...(receipt.rows[0].payload || {}),activatedPlan:plan.rows[0].name,activatedExpires:expires.getTime()};
     await client.query("UPDATE kavosh_receipts SET status='approved',payload=$2::jsonb,updated_at=NOW() WHERE id=$1",[receiptId,JSON.stringify(payload)]);
-    await client.query('INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,$2,$3,$4,$5::jsonb)',[null,'subscription.activated','receipt',receiptId,JSON.stringify({userId,planName,months})]);
+    await client.query('INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,$2,$3,$4,$5::jsonb)',[null,'subscription.activated','receipt',receiptId,JSON.stringify({userId,planId,months})]);
     await client.query('COMMIT');
-    const activation={username:user.rows[0].username,tier:planName,plan:planName,planExpires:expires,months,receiptId,activatedAt:Date.now()};
-    res.json({ok:true,activation});
+    res.json({ok:true,activation:{username:user.rows[0].username,tier:plan.rows[0].name,plan:plan.rows[0].name,planExpires:expires.getTime(),months,receiptId,activatedAt:Date.now()}});
   } catch(error) {
     await client.query('ROLLBACK').catch(()=>{});
     console.error('Subscription activation failed:',error.message);
@@ -1834,21 +1834,74 @@ app.post('/api/activate-subscription', requireAdminSession, async (req, res) => 
   } finally { client.release(); }
 });
 
-app.get('/api/user-plan', async (req,res) => {
+app.get('/api/user-plan', requireUserSession, async (req,res) => {
   try {
-    const user=await resolveUserSession(req);
-    if (!user) return res.status(401).json({ok:false,error:'برای مشاهده اشتراک وارد حساب شوید.'});
-    const profile=user.profile || {};
-    const expires=Number(profile.planExpires || 0);
-    const planName=profile.plan || user.tier || 'رایگان';
-    const expired=!!(expires && Date.now()>expires);
-    res.json({ok:true,plan:{username:user.username,tier:expired?'رایگان':user.tier,plan:expired?'رایگان':planName,planExpires:expires,expired,active:!expired}});
+    const result=await pgPool.query(
+      `SELECT e.plan_id,p.name,p.quotas,e.expires_at
+       FROM kavosh_user_entitlements e JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
+       WHERE e.user_id=$1 AND e.status='active' AND e.starts_at<=NOW()
+         AND (e.expires_at IS NULL OR e.expires_at>NOW())
+       ORDER BY e.starts_at DESC LIMIT 1`,[req.auth.userId]);
+    const plan=result.rows[0];
+    const fallback=await pgPool.query("SELECT plan_id,name,quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
+    const current=plan || fallback.rows[0];
+    if(!current)return res.status(503).json({ok:false,error:'فهرست طرح‌ها آماده نیست.'});
+    res.json({ok:true,plan:{planId:current.plan_id,plan:current.name,tier:current.name,quotas:current.quotas,planExpires:plan&&plan.expires_at?new Date(plan.expires_at).getTime():null,expired:false,active:true}});
   } catch(error) {
     console.error('User plan lookup failed:',error.message);
     res.status(503).json({ok:false,error:'دریافت وضعیت اشتراک ممکن نیست.'});
   }
 });
 
+app.get('/api/usage', requireUserSession, async (req,res) => {
+  try {
+    const entitlement=await pgPool.query(
+      `SELECT p.plan_id,p.name,p.quotas FROM kavosh_user_entitlements e
+       JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
+       WHERE e.user_id=$1 AND e.status='active' AND e.starts_at<=NOW()
+         AND (e.expires_at IS NULL OR e.expires_at>NOW())
+       ORDER BY e.starts_at DESC LIMIT 1`,[req.auth.userId]);
+    const free=await pgPool.query("SELECT plan_id,name,quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
+    const plan=entitlement.rows[0]||free.rows[0];
+    if(!plan)return res.status(503).json({ok:false,error:'طرح پایه پیکربندی نشده است.'});
+    const usage=await pgPool.query(
+      "SELECT metric,COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND created_at>=date_trunc('month',NOW()) GROUP BY metric",
+      [req.auth.userId]);
+    const used=Object.fromEntries(usage.rows.map(row=>[row.metric,Number(row.used)]));
+    res.json({ok:true,plan:{id:plan.plan_id,name:plan.name},quotas:plan.quotas,used});
+  } catch(error) {
+    console.error('Usage lookup failed:',error.message);
+    res.status(503).json({ok:false,error:'دریافت سهمیه مصرف ممکن نیست.'});
+  }
+});
+
+// Authenticated self-metering endpoint. It can only consume the caller's own quota.
+app.post('/api/usage/consume', requireUserSession, async (req,res) => {
+  const metric=String((req.body||{}).metric||'');
+  const quantity=Math.floor(Number((req.body||{}).quantity||1));
+  const idempotencyKey=String((req.body||{}).idempotencyKey||'').slice(0,120);
+  if(!['chat','image','file'].includes(metric)||!Number.isInteger(quantity)||quantity<1||quantity>10)
+    return res.status(400).json({ok:false,error:'شاخص یا مقدار مصرف معتبر نیست.'});
+  const client=await pgPool.connect();
+  try{
+    await client.query('BEGIN');
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))',[req.auth.userId+':usage:'+metric]);
+    const entitlement=await client.query(
+      `SELECT p.quotas FROM kavosh_user_entitlements e JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
+       WHERE e.user_id=$1 AND e.status='active' AND e.starts_at<=NOW() AND (e.expires_at IS NULL OR e.expires_at>NOW())
+       ORDER BY e.starts_at DESC LIMIT 1`,[req.auth.userId]);
+    const free=await client.query("SELECT quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
+    const quotas=(entitlement.rows[0]||free.rows[0]||{}).quotas||{};
+    const limit=Number(quotas[metric]||0);
+    const usage=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[req.auth.userId,metric]);
+    if(Number(usage.rows[0].used)+quantity>limit){await client.query('ROLLBACK');return res.status(429).json({ok:false,error:'سهمیه این قابلیت برای دوره جاری کافی نیست.',metric,limit,used:Number(usage.rows[0].used)});}
+    await client.query("INSERT INTO kavosh_usage_events(user_id,metric,quantity,idempotency_key) VALUES($1,$2,$3,$4) ON CONFLICT(user_id,metric,idempotency_key) DO NOTHING",[req.auth.userId,metric,quantity,idempotencyKey||null]);
+    const total=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[req.auth.userId,metric]);
+    await client.query('COMMIT');
+    res.json({ok:true,metric,used:Number(total.rows[0].used),limit,remaining:Math.max(0,limit-Number(total.rows[0].used))});
+  }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Usage consume failed:',error.message);res.status(503).json({ok:false,error:'ثبت مصرف انجام نشد.'});}
+  finally{client.release();}
+});
 
 
 app.get('/api/user-chats', requireUserSession, async (req, res) => {
@@ -2223,8 +2276,12 @@ app.get('/api/me', (req, res) => {
   });
 });
 
-app.get('/api/plans', (req, res) => {
-  res.json({ ok: true, plans: v2db.plans });
+app.get('/api/plans', async (req,res) => {
+  try {
+    if(!pgPool||!dbReady)return res.status(503).json({ok:false,error:'فهرست طرح‌ها فعلاً در دسترس نیست.'});
+    const result=await pgPool.query('SELECT plan_id AS id,name,price,currency,quotas FROM kavosh_plan_catalog WHERE active=TRUE ORDER BY sort_order,price');
+    res.json({ok:true,plans:result.rows.map(p=>({...p,price:Number(p.price)}))});
+  }catch(error){res.status(503).json({ok:false,error:'دریافت طرح‌ها انجام نشد.'});}
 });
 
 // Purchases are owned by the authenticated account and persisted in PostgreSQL.
@@ -2258,9 +2315,10 @@ app.post('/api/purchases', requireUserSession, async (req, res) => {
   try {
     if (!pgPool || !dbReady) return res.status(503).json({ ok: false, error: 'پایگاه داده آماده نیست.' });
     const planId = String((req.body && req.body.planId) || '').trim().slice(0, 80);
-    const plan = v2db.plans.find(p => p.id === planId);
+    const planResult = await pgPool.query('SELECT plan_id AS id,name,price,currency FROM kavosh_plan_catalog WHERE plan_id=$1 AND active=TRUE',[planId]);
+    const plan = planResult.rows[0];
     if (!plan) return res.status(400).json({ ok: false, error: 'طرح انتخاب‌شده معتبر نیست.' });
-    const priceToman = Math.round(Number(plan.price));
+    const priceToman = Math.round(Number(plan.price) / 10);
     if (!Number.isSafeInteger(priceToman) || priceToman < 0 || priceToman > 100000000) {
       return res.status(400).json({ ok: false, error: 'قیمت طرح معتبر نیست.' });
     }
@@ -2482,19 +2540,40 @@ app.post('/api/bourse/transfer', (req, res) => {
   res.json({ ok: true, cash: v2db.bourse.cash, holdings: v2db.bourse.holdings });
 });
 
-app.get('/api/shop', (req, res) => {
-  res.json({ ok: true, items: v2db.shop });
+app.get('/api/shop', async (req,res) => {
+  try {
+    if(!pgPool||!dbReady)return res.status(503).json({ok:false,error:'فروشگاه فعلاً در دسترس نیست.'});
+    const result=await pgPool.query('SELECT item_id AS id,name,description,price,currency,stock FROM kavosh_shop_items WHERE active=TRUE ORDER BY name');
+    res.json({ok:true,items:result.rows.map(x=>({...x,price:Number(x.price)}))});
+  }catch(error){res.status(503).json({ok:false,error:'دریافت فروشگاه انجام نشد.'});}
 });
 
-app.post('/api/shop/buy', (req, res) => {
-  const id = String((req.body && req.body.id) || '');
-  const user = String((req.body && req.body.user) || 'guest');
-  const item = v2db.shop.find(s => s.id === id);
-  if (!item) return res.status(404).json({ ok: false, error: 'not found' });
-  if (v2db.bourse.cash < item.price) return res.status(400).json({ ok: false, error: 'موجودی کافی نیست' });
-  v2db.bourse.cash -= item.price;
-  v2db.purchases.push({ id: uid('pur'), user, planId: item.id, name: item.name, price: item.price, status: 'paid', ts: Date.now() });
-  res.json({ ok: true, cash: v2db.bourse.cash });
+app.post('/api/shop/buy', requireUserSession, async (req,res) => {
+  const itemId=String((req.body||{}).id||'').slice(0,80);
+  const quantity=Math.floor(Number((req.body||{}).quantity||1));
+  if(!itemId||!Number.isInteger(quantity)||quantity<1||quantity>20)return res.status(400).json({ok:false,error:'کالا یا تعداد معتبر نیست.'});
+  const client=await pgPool.connect();
+  try{
+    await client.query('BEGIN');
+    const item=await client.query('SELECT item_id,name,price,currency,stock FROM kavosh_shop_items WHERE item_id=$1 AND active=TRUE FOR UPDATE',[itemId]);
+    if(!item.rows.length){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'کالا پیدا نشد.'});}
+    const row=item.rows[0];
+    if(row.stock!==null&&Number(row.stock)<quantity){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'موجودی کالا کافی نیست.'});}
+    const total=Number(row.price)*quantity;
+    if(!Number.isSafeInteger(total)){await client.query('ROLLBACK');return res.status(400).json({ok:false,error:'مبلغ سفارش معتبر نیست.'});}
+    const id=require('crypto').randomUUID();
+    await client.query("INSERT INTO kavosh_shop_orders(id,user_id,item_id,quantity,unit_price,total_amount,currency,status) VALUES($1,$2,$3,$4,$5,$6,$7,'pending')",[id,req.auth.userId,itemId,quantity,row.price,total,row.currency]);
+    await client.query('COMMIT');
+    res.status(201).json({ok:true,order:{id,itemId,name:row.name,quantity,unitPrice:Number(row.price),totalAmount:total,currency:row.currency,status:'pending'}});
+  }catch(error){await client.query('ROLLBACK').catch(()=>{});console.error('Shop order failed:',error.message);res.status(503).json({ok:false,error:'ثبت سفارش انجام نشد.'});}
+  finally{client.release();}
+});
+
+app.get('/api/shop/orders', requireUserSession, async (req,res) => {
+  try{
+    const result=await pgPool.query('SELECT o.id,o.item_id,o.quantity,o.unit_price,o.total_amount,o.currency,o.status,o.created_at,i.name FROM kavosh_shop_orders o JOIN kavosh_shop_items i ON i.item_id=o.item_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 100',[req.auth.userId]);
+    res.json({ok:true,orders:result.rows.map(o=>({...o,unit_price:Number(o.unit_price),total_amount:Number(o.total_amount)}))});
+  }catch(error){res.status(503).json({ok:false,error:'دریافت سفارش‌ها انجام نشد.'});}
 });
 
 app.get('/api/notifications', (req, res) => {
