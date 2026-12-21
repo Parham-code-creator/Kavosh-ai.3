@@ -4,7 +4,8 @@
   "description": "Kavosh AI3",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node scripts/validate-release.js"
   },
   "engines": {
     "node": ">=18"
