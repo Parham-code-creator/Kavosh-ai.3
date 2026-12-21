@@ -316,7 +316,7 @@ function requireRecentIdentityVerification(req, res, next) {
 app.post('/api/auth/password/set', requireUserSession, requireRecentIdentityVerification, async (req,res) => {
   try {
     const password=String((req.body||{}).password||'');
-    if(password.length<8 || password.length>72 || !/[A-Za-z]/.test(password) || !/\\d/.test(password) || !/[@#$%!&*]/.test(password))
+    if(password.length<8 || password.length>72 || !/[A-Za-z]/.test(password) || !/\d/.test(password) || !/[@#$%!&*]/.test(password))
       return res.status(400).json({ok:false,error:'رمز باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.'});
     const hash=await hashLocalPassword(password);
     await pgPool.query('UPDATE kavosh_users SET password_hash=$2,updated_at=NOW() WHERE id=$1 AND status=\'active\'',[req.auth.userId,hash]);
@@ -349,7 +349,7 @@ app.post('/api/legacy-account/link', requireUserSession, requireRecentIdentityVe
     }
     if(row.status!=='linked') {
       await client.query("UPDATE kavosh_legacy_import_rows SET status='linked',linked_user_id=$2,reviewed_at=NOW() WHERE id=$1",[row.id,req.auth.userId]);
-      await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'legacy_user.self_linked','legacy_user',$2,'{\\"method\\":\\"recent_verified_identity\\"}'::jsonb)",[req.auth.userId,row.id]);
+      await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'legacy_user.self_linked','legacy_user',$2,$3::jsonb)",[req.auth.userId,row.id,JSON.stringify({method:'recent_verified_identity'})]);
     }
     await client.query('COMMIT');
     res.json({ok:true,linked:true,alreadyLinked:row.status==='linked'});
