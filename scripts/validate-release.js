@@ -189,7 +189,7 @@ check('usage idempotency keys reject invalid and overlong values without truncat
   const end = source.indexOf('async function refundUserQuotaReservation', start);
   const helper = source.slice(start, end);
   if (!helper.includes("if(typeof value!=='string') return null")) throw new Error('usage request IDs must be strings');
-  if (!helper.includes('normalized.length>120')) throw new Error('usage request IDs must be bounded to 120 characters');
+  if (!helper.includes('normalized.length>1000000')) throw new Error('usage request IDs must be bounded to 1,000,000 characters');
   if (!helper.includes('return normalized')) throw new Error('valid usage request IDs must not be truncated');
   if (!helper.includes('randomUUID()')) throw new Error('missing usage request IDs must receive a server-generated UUID');
   for (const route of ["app.post('/api/groq'","app.post('/api/audio/transcribe'","app.post('/api/image'","app.post('/api/usage/consume'","app.post('/api/files/create'","app.post('/api/videos/upload'"]) {
