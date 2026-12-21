@@ -2901,7 +2901,7 @@ app.post('/api/videos', requireUserSession, async (req,res) => {
   try {
     const title=String((req.body||{}).title||'ویدیو').trim().slice(0,120),url=String((req.body||{}).url||'').trim().slice(0,1000);
     if(!/^https:\/\//i.test(url))return res.status(400).json({ok:false,error:'نشانی ویدیو باید HTTPS باشد.'});
-    const q=await pgPool.query("INSERT INTO kavosh_videos(owner_id,title,url,status) VALUES($1,$2,$3,'ready') RETURNING id,title,url,status,created_at AS ts",[req.auth.userId,title,url]);
+    const q=await pgPool.query("INSERT INTO kavosh_videos(owner_id,title,url,status,visibility) VALUES($1,$2,$3,'ready','private') RETURNING id,title,url,status,visibility,created_at AS ts",[req.auth.userId,title,url]);
     res.json({ok:true,item:q.rows[0]});
   } catch(e){res.status(503).json({ok:false,error:'ثبت ویدیو انجام نشد.'});}
 });
@@ -2909,6 +2909,7 @@ app.post('/api/videos/upload', requireUserSession, async (req,res) => {
   try {
     const body=req.body||{};
     const title=String(body.title||'ویدیو').trim().slice(0,120);
+    const visibility=body.visibility==='public'?'public':'private';
     const mime=String(body.mimeType||'video/mp4').toLowerCase().split(';')[0];
     const allowed=['video/mp4','video/webm','video/quicktime'];
     let encoded=String(body.data||body.base64||'');
@@ -2935,8 +2936,8 @@ app.post('/api/videos/upload', requireUserSession, async (req,res) => {
     const meter=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
     if(!meter.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:meter});
     const id='vid_'+require('crypto').randomUUID();
-    await pgPool.query("INSERT INTO kavosh_videos(id,owner_id,title,url,status,visibility,video_data,mime_type,size_bytes) VALUES($1,$2,$3,'','ready','public',$4,$5,$6)",[id,req.auth.userId,title,binary,mime,binary.length]);
-    res.status(201).json({ok:true,item:{id,title,status:'ready',mimeType:mime,size:binary.length,contentUrl:'/api/video/content/'+encodeURIComponent(id)}});
+    await pgPool.query("INSERT INTO kavosh_videos(id,owner_id,title,url,status,visibility,video_data,mime_type,size_bytes) VALUES($1,$2,$3,'','ready',$7,$4,$5,$6)",[id,req.auth.userId,title,binary,mime,binary.length,visibility]);
+    res.status(201).json({ok:true,item:{id,title,status:'ready',visibility,mimeType:mime,size:binary.length,contentUrl:'/api/video/content/'+encodeURIComponent(id)}});
   }catch(e){console.error('Video upload failed:',e.message);res.status(503).json({ok:false,error:'ذخیره ویدیو ممکن نشد.'});}
 });
 
