@@ -1233,6 +1233,98 @@ app.post('/api/receipts-sync', requireUserSession, async (req, res) => {
   }
 });
 
+
+// ===== Safe legacy-data staging: preserve records without granting identity/privileges =====
+function sanitizeLegacyValue(value, depth) {
+  if (depth > 8) return null;
+  if (Array.isArray(value)) return value.slice(0, 500).map(v => sanitizeLegacyValue(v, depth + 1));
+  if (!value || typeof value !== 'object') {
+    if (typeof value === 'string') return value.slice(0, 200000);
+    if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
+    return null;
+  }
+  const clean = {};
+  for (const [key, child] of Object.entries(value).slice(0, 200)) {
+    if (/(password|passwd|secret|token|otp|authorization|cookie|credential|privatekey|apikey)/i.test(key)) continue;
+    // Legacy privilege claims are never imported as authoritative account roles.
+    if (/^(isAdmin|isOwner|isVice|role|admin|owner|approvedBy)$/i.test(key)) continue;
+    clean[String(key).slice(0, 100)] = sanitizeLegacyValue(child, depth + 1);
+  }
+  return clean;
+}
+function legacySourceKey(kind, row, index) {
+  const candidate = row && (row.id || row.username || row.email || row.phone || row.receiptId);
+  return String(candidate || (kind + ':' + index)).slice(0, 180);
+}
+async function stageLegacyRows(client, kind, rows) {
+  let staged = 0;
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index];
+    if (!row || typeof row !== 'object') continue;
+    const payload = sanitizeLegacyValue(row, 0);
+    const sourceKey = legacySourceKey(kind, row, index);
+    const fingerprint = require('crypto').createHash('sha256')
+      .update(kind + ':' + sourceKey + ':' + JSON.stringify(payload)).digest('hex');
+    const result = await client.query(
+      'INSERT INTO kavosh_legacy_import_rows(id,kind,source_key,fingerprint,payload) VALUES($1,$2,$3,$4,$5::jsonb) ON CONFLICT(fingerprint) DO NOTHING',
+      [require('crypto').randomUUID(), kind, sourceKey, fingerprint, JSON.stringify(payload)]
+    );
+    if (result.rowCount) staged++;
+  }
+  return staged;
+}
+
+app.post('/api/admin/legacy-import/stage', requireAdminSession, async (req, res) => {
+  if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  const body = req.body || {};
+  if (body.confirm !== 'STAGE_LEGACY_DATA') {
+    return res.status(400).json({ok:false,error:'برای اجرای مرحلهٔ قرنطینه، confirm=STAGE_LEGACY_DATA لازم است.'});
+  }
+  const legacyUsers = readUsersFile();
+  const legacyReceipts = readReceiptsFile();
+  const legacyActivations = readActivations();
+  const activationRows = legacyActivations && typeof legacyActivations === 'object'
+    ? Object.entries(legacyActivations).map(([key,value]) => ({sourceKey:key,...(value && typeof value === 'object' ? value : {value})}))
+    : [];
+  const legacyPurchases = Array.isArray(v2db.purchases) ? v2db.purchases : [];
+  const counts = {user:0,receipt:0,activation:0,purchase:0};
+  const client = await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    counts.user = await stageLegacyRows(client,'user',Array.isArray(legacyUsers)?legacyUsers:[]);
+    counts.receipt = await stageLegacyRows(client,'receipt',Array.isArray(legacyReceipts)?legacyReceipts:[]);
+    counts.activation = await stageLegacyRows(client,'activation',activationRows);
+    counts.purchase = await stageLegacyRows(client,'purchase',legacyPurchases);
+    await client.query(
+      'INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES(NULL,$1,$2,$3,$4::jsonb)',
+      ['legacy_data.staged','legacy_import','batch',JSON.stringify({counts})]
+    );
+    await client.query('COMMIT');
+    const pending = await pgPool.query(
+      "SELECT kind,COUNT(*)::int AS count FROM kavosh_legacy_import_rows WHERE status='pending' GROUP BY kind ORDER BY kind"
+    );
+    return res.json({ok:true,staged:counts,pending:pending.rows,activated:false,linked:false,
+      message:'اطلاعات فقط قرنطینه شدند؛ هیچ حساب، رسید یا اشتراکی فعال یا به کاربری متصل نشد.'});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Legacy staging failed:',error.message);
+    return res.status(500).json({ok:false,error:'قرنطینهٔ اطلاعات قدیمی انجام نشد.'});
+  } finally { client.release(); }
+});
+
+app.get('/api/admin/legacy-import/summary', requireAdminSession, async (req,res) => {
+  try {
+    if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+    const result = await pgPool.query(
+      "SELECT kind,status,COUNT(*)::int AS count,MIN(imported_at) AS first_import,MAX(imported_at) AS last_import FROM kavosh_legacy_import_rows GROUP BY kind,status ORDER BY kind,status"
+    );
+    res.json({ok:true,summary:result.rows});
+  } catch(error) {
+    console.error('Legacy import summary failed:',error.message);
+    res.status(500).json({ok:false,error:'گزارش مهاجرت قابل دریافت نیست.'});
+  }
+});
+
 app.get('/api/users-sync', requireAdminSession, (req, res) => {
   // Administrative directory access only; never expose password-bearing legacy records.
   const safeUsers = readUsersFile().map(u => ({
