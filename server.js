@@ -1397,7 +1397,7 @@ function sanitizeLegacyValue(value, depth) {
   if (depth > 8) return null;
   if (Array.isArray(value)) return value.slice(0, 500).map(v => sanitizeLegacyValue(v, depth + 1));
   if (!value || typeof value !== 'object') {
-    if (typeof value === 'string') return value.slice(0, 200000);
+    if (typeof value === 'string') return value.slice(0, 2 * 1024 * 1024);
     if (typeof value === 'number' || typeof value === 'boolean' || value === null) return value;
     return null;
   }
@@ -1705,7 +1705,7 @@ app.get('/api/admin/legacy-import/rows', requireAdminSession, async (req,res) =>
   try {
     if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
     const kind=String(req.query.kind || 'user');
-    if(!['user','receipt','activation','purchase'].includes(kind)) return res.status(400).json({ok:false,error:'نوع رکورد نامعتبر است.'});
+    if(!['user','receipt','activation','purchase','chat','file'].includes(kind)) return res.status(400).json({ok:false,error:'نوع رکورد نامعتبر است.'});
     const limit=Math.min(100,Math.max(1,parseInt(req.query.limit || '50',10)||50));
     const offset=Math.max(0,parseInt(req.query.offset || '0',10)||0);
     const result=await pgPool.query(
