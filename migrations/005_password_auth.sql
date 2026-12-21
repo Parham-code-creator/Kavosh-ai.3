@@ -5,6 +5,8 @@ ALTER TABLE kavosh_users
 CREATE INDEX IF NOT EXISTS kavosh_users_username_lower_idx
   ON kavosh_users (LOWER(username));
 
-CREATE UNIQUE INDEX IF NOT EXISTS kavosh_users_legacy_uid_unique_idx
+-- Older imported profiles may contain duplicate legacy identifiers.
+DROP INDEX IF EXISTS kavosh_users_legacy_uid_unique_idx;
+CREATE INDEX IF NOT EXISTS kavosh_users_legacy_uid_lookup_idx
   ON kavosh_users ((UPPER(profile->>'legacyUid')))
   WHERE profile ? 'legacyUid';
