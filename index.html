@@ -6673,10 +6673,11 @@ async function v2UploadVideo(){
   var input=document.createElement('input');input.type='file';input.accept='video/mp4,video/webm,video/quicktime';input.onchange=async function(){
     var file=input.files&&input.files[0];if(!file)return;
     if(file.size>18*1024*1024){alert('حداکثر حجم ویدیو ۱۸ مگابایت است');return;}
+    var visibility=window.confirm('آیا می‌خواهید این ویدیو برای کاربران دیگر قابل مشاهده باشد؟\nبا زدن «لغو»، ویدیو خصوصی ذخیره می‌شود.')?'public':'private';
     var status=document.getElementById('v2-live-status');if(status)status.textContent='در حال بارگذاری ویدیو…';
     try{
       var data=await new Promise(function(resolve,reject){var reader=new FileReader();reader.onload=function(){resolve(String(reader.result).split(',')[1]||'');};reader.onerror=reject;reader.readAsDataURL(file);});
-      var r=await fetch('/api/videos/upload',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:file.name,mimeType:file.type,data:data})});
+      var r=await fetch('/api/videos/upload',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:file.name,mimeType:file.type,data:data,visibility:visibility})});
       var result=await r.json();if(!r.ok)throw new Error(result.error||'آپلود ناموفق بود');
       if(status)status.textContent='ویدیو با موفقیت ذخیره شد';
       if(typeof v2Videos==='function')v2Videos();
