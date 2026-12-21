@@ -31,17 +31,17 @@ if (fs.existsSync(migrationDir)) {
     if (files.some(f => !fs.readFileSync(path.join(migrationDir, f), 'utf8').trim())) throw new Error('empty migration file');
     const passwordMigration = fs.readFileSync(path.join(migrationDir, '005_password_auth.sql'), 'utf8');
     const legacyUidMigration = fs.readFileSync(path.join(migrationDir, '013_legacy_uid_lookup_index.sql'), 'utf8');
-    if (/CREATE\\s+UNIQUE\\s+INDEX[^;]*legacy_uid/i.test(passwordMigration)) throw new Error('password migration must not require globally unique legacy UIDs');
-    if (!/DROP\\s+INDEX\\s+IF\\s+EXISTS\\s+kavosh_users_legacy_uid_unique_idx/i.test(passwordMigration)) throw new Error('password migration must remove the earlier unique legacy UID index');
-    if (!/CREATE\\s+INDEX\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_users_legacy_uid_lookup_idx/i.test(legacyUidMigration)) throw new Error('legacy UID compatibility migration must create a non-unique lookup index');
-    if (!/DROP\\s+INDEX\\s+IF\\s+EXISTS\\s+kavosh_users_legacy_uid_unique_idx/i.test(legacyUidMigration)) throw new Error('legacy UID compatibility migration must remove the earlier unique index');
+    if (/CREATE\s+UNIQUE\s+INDEX[^;]*legacy_uid/i.test(passwordMigration)) throw new Error('password migration must not require globally unique legacy UIDs');
+    if (!/DROP\s+INDEX\s+IF\s+EXISTS\s+kavosh_users_legacy_uid_unique_idx/i.test(passwordMigration)) throw new Error('password migration must remove the earlier unique legacy UID index');
+    if (!/CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+kavosh_users_legacy_uid_lookup_idx/i.test(legacyUidMigration)) throw new Error('legacy UID compatibility migration must create a non-unique lookup index');
+    if (!/DROP\s+INDEX\s+IF\s+EXISTS\s+kavosh_users_legacy_uid_unique_idx/i.test(legacyUidMigration)) throw new Error('legacy UID compatibility migration must remove the earlier unique index');
     const rateLimitMigration = fs.readFileSync(path.join(migrationDir, '014_auth_rate_limits.sql'), 'utf8');
     const serverRateLimit = fs.readFileSync(serverPath, 'utf8');
-    if (!/CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_auth_rate_limits/i.test(rateLimitMigration)) throw new Error('shared auth rate-limit table is missing');
-    if (!/PRIMARY\\s+KEY\\s*\\(\\s*bucket\\s*,\\s*key_hash\\s*\\)/i.test(rateLimitMigration)) throw new Error('auth rate-limit key must be unique per bucket and hashed key');
+    if (!/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+kavosh_auth_rate_limits/i.test(rateLimitMigration)) throw new Error('shared auth rate-limit table is missing');
+    if (!/PRIMARY\s+KEY\s*\(\s*bucket\s*,\s*key_hash\s*\)/i.test(rateLimitMigration)) throw new Error('auth rate-limit key must be unique per bucket and hashed key');
     if (!/createHmac\\('sha256',\\s*secret\\)/.test(serverRateLimit)) throw new Error('auth rate-limit keys must be HMAC-hashed');
-    if (!/ON\\s+CONFLICT\\s*\\(bucket,key_hash\\)\\s+DO\\s+UPDATE/i.test(serverRateLimit)) throw new Error('auth rate-limit increments must be atomic across instances');
-    if (/new Map\\(\\)/.test(serverRateLimit.slice(serverRateLimit.indexOf('async function consumeAuthLimit'), serverRateLimit.indexOf('async function hashLocalPassword')))) throw new Error('auth rate limits must not use process-local maps');
+    if (!/ON\s+CONFLICT\s*\(bucket,key_hash\)\s+DO\s+UPDATE/i.test(serverRateLimit)) throw new Error('auth rate-limit increments must be atomic across instances');
+    if (/new Map\(\)/.test(serverRateLimit.slice(serverRateLimit.indexOf('async function consumeAuthLimit'), serverRateLimit.indexOf('async function hashLocalPassword')))) throw new Error('auth rate limits must not use process-local maps');
     console.log('Migration sequence:', files.join(', '));
   });
 } else {
