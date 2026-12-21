@@ -742,7 +742,13 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
       return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
     }
 
-    const messages = req.body.messages || [];
+    const messages = Array.isArray(req.body&&req.body.messages) ? req.body.messages.slice(-60) : [];
+    if(!messages.length)return res.status(400).json({error:{message:'حداقل یک پیام لازم است.'}});
+    for(const message of messages){
+      if(!message||!['system','user','assistant'].includes(message.role))return res.status(400).json({error:{message:'ساختار پیام معتبر نیست.'}});
+      if(typeof message.content==='string'&&message.content.length>30000)return res.status(413).json({error:{message:'متن پیام بیش از حد طولانی است.'}});
+    }
+    if(Array.isArray(req.body.images)&&req.body.images.length>4)return res.status(413).json({error:{message:'حداکثر ۴ تصویر در هر درخواست مجاز است.'}});
     const contents = [];
     let systemText = '';
     const bodyImages = Array.isArray(req.body.images) ? req.body.images : [];
@@ -938,6 +944,41 @@ app.all('/api/payment/sep/callback', (req, res) => {
 
 app.get('/api/payment/sep/status', requireUserSession, (req, res) => {
   return sepPaymentsUnavailable(res);
+});
+
+app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
+  try {
+    const body=req.body||{};
+    let data=String(body.data||body.base64||'');
+    let mime=String(body.mimeType||body.mime_type||'audio/webm').toLowerCase().split(';')[0];
+    const allowed=['audio/webm','audio/wav','audio/x-wav','audio/mpeg','audio/mp3','audio/mp4','audio/m4a','audio/ogg','audio/flac'];
+    if(data.startsWith('data:')){
+      const match=data.match(/^data:([^;]+);base64,(.+)$/s);
+      if(!match)return res.status(400).json({ok:false,error:'فرمت فایل صوتی معتبر نیست.'});
+      mime=match[1].toLowerCase();data=match[2];
+    }
+    if(!allowed.includes(mime)||!/^[A-Za-z0-9+/]+=*$/.test(data)||data.length<16)
+      return res.status(400).json({ok:false,error:'نوع یا محتوای فایل صوتی پشتیبانی نمی‌شود.'});
+    const buffer=Buffer.from(data,'base64');
+    if(buffer.length>8*1024*1024)return res.status(413).json({ok:false,error:'حداکثر حجم فایل صوتی ۸ مگابایت است.'});
+    const key=process.env.GEMINI_API_KEY;
+    if(!key)return res.status(503).json({ok:false,error:'سرویس تبدیل صوت آماده نیست.'});
+    const meter=await consumeUserQuota(req.auth.userId,'audio',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    if(!meter.ok)return res.status(429).json({ok:false,error:'سهمیه تبدیل صوت ماهانه تمام شده است.',usage:meter});
+    const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(key),{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({contents:[{role:'user',parts:[
+        {text:'Transcribe the provided audio accurately. Preserve the spoken language and do not summarize. Return only the transcript.'},
+        {inline_data:{mime_type:mime,data}}
+      ]}],generationConfig:{temperature:0.1,maxOutputTokens:8192}}),
+      signal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(90000):undefined
+    });
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)return res.status(response.status===429?429:502).json({ok:false,error:result.error&&result.error.message||'تبدیل صوت ناموفق بود.'});
+    const transcript=(result.candidates&&result.candidates[0]&&result.candidates[0].content&&result.candidates[0].content.parts||[]).map(p=>p.text||'').join('').trim();
+    if(!transcript)return res.status(502).json({ok:false,error:'متنی از فایل صوتی استخراج نشد.'});
+    res.json({ok:true,transcript,usage:{metric:'audio',used:meter.used,remaining:meter.remaining}});
+  }catch(error){console.error('Audio transcription failed:',error.message);res.status(503).json({ok:false,error:'تبدیل صوت در حال حاضر در دسترس نیست.'});}
 });
 
 app.post('/api/image', requireUserSession, async (req, res) => {
