@@ -985,10 +985,26 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
       if(!match)return res.status(400).json({ok:false,error:'فرمت فایل صوتی معتبر نیست.'});
       mime=match[1].toLowerCase();data=match[2];
     }
-    if(!allowed.includes(mime)||!/^[A-Za-z0-9+/]+=*$/.test(data)||data.length<16)
+    if(!allowed.includes(mime)||data.length<16||data.length>Math.ceil(8*1024*1024/3)*4+4||
+       !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data))
       return res.status(400).json({ok:false,error:'نوع یا محتوای فایل صوتی پشتیبانی نمی‌شود.'});
     const buffer=Buffer.from(data,'base64');
     if(buffer.length>8*1024*1024)return res.status(413).json({ok:false,error:'حداکثر حجم فایل صوتی ۸ مگابایت است.'});
+    if(buffer.length<16||buffer.toString('base64')!==data)
+      return res.status(400).json({ok:false,error:'دادهٔ Base64 فایل صوتی معتبر نیست.'});
+    const isWebm=buffer.length>=4&&buffer.subarray(0,4).equals(Buffer.from('1a45dfa3','hex'));
+    const isWav=buffer.length>=12&&buffer.subarray(0,4).toString('ascii')==='RIFF'&&buffer.subarray(8,12).toString('ascii')==='WAVE';
+    const isMp4=buffer.length>=12&&buffer.subarray(4,8).toString('ascii')==='ftyp';
+    const isOgg=buffer.length>=4&&buffer.subarray(0,4).toString('ascii')==='OggS';
+    const isFlac=buffer.length>=4&&buffer.subarray(0,4).toString('ascii')==='fLaC';
+    const isMp3=buffer.length>=3&&buffer.subarray(0,3).toString('ascii')==='ID3'||
+      buffer.length>=2&&buffer[0]===0xff&&(buffer[1]&0xe0)===0xe0;
+    const signatureOk=mime==='audio/webm'?isWebm:
+      (mime==='audio/wav'||mime==='audio/x-wav')?isWav:
+      (mime==='audio/mpeg'||mime==='audio/mp3')?isMp3:
+      (mime==='audio/mp4'||mime==='audio/m4a')?isMp4:
+      mime==='audio/ogg'?isOgg:mime==='audio/flac'&&isFlac;
+    if(!signatureOk)return res.status(400).json({ok:false,error:'امضای محتوای فایل با نوع صوتی انتخاب‌شده مطابقت ندارد.'});
     const key=process.env.GEMINI_API_KEY;
     if(!key)return res.status(503).json({ok:false,error:'سرویس تبدیل صوت آماده نیست.'});
     const meter=await consumeUserQuota(req.auth.userId,'audio',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
