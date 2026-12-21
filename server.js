@@ -361,9 +361,17 @@ app.post('/api/auth/password/set', requireUserSession, requireRecentIdentityVeri
       await client.query('ROLLBACK');
       return res.status(401).json({ok:false,error:'حساب کاربری فعال پیدا نشد.'});
     }
-    await client.query("UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",[req.auth.userId,req.auth.user.session_id]);
+    const crypto=require('crypto');
+    const freshToken=crypto.randomBytes(32).toString('base64url');
+    const freshSessionId=crypto.randomUUID();
+    await client.query("UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND revoked_at IS NULL",[req.auth.userId]);
+    await client.query(
+      "INSERT INTO kavosh_auth_sessions (id,user_id,token_hash,expires_at,auth_method,verified_at) VALUES ($1,$2,$3,NOW() + INTERVAL '30 days','password',NULL)",
+      [freshSessionId,req.auth.userId,hashUserSessionToken(freshToken)]
+    );
     await client.query('COMMIT');
-    res.json({ok:true,message:'رمز عبور با موفقیت تنظیم شد. نشست فعلی فعال باقی ماند.'});
+    setUserSessionCookie(res,freshToken,30*24*60*60);
+    res.json({ok:true,message:'رمز عبور تنظیم شد و نشست امنیتی جدید ایجاد شد.'});
   } catch(error) {
     if(client) await client.query('ROLLBACK').catch(()=>{});
     console.error('Password reset failed:',error.message);
