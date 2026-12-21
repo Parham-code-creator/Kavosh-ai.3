@@ -2776,6 +2776,10 @@ app.delete('/api/social/follow/:userId', requireUserSession, async (req,res) => 
   try {await pgPool.query("DELETE FROM kavosh_user_follows WHERE follower_id=$1 AND followed_id=$2",[req.auth.userId,String(req.params.userId)]);res.json({ok:true,following:false});}
   catch(e){res.status(503).json({ok:false,error:'حذف دنبال‌کردن انجام نشد.'});}
 });
+async function requireRoomMembership(userId,room){
+  const q=await pgPool.query("SELECT 1 FROM kavosh_room_members WHERE room_key=$1 AND user_id=$2 AND last_seen_at>NOW()-INTERVAL '2 minutes'",[room,userId]);
+  return q.rowCount>0;
+}
 app.post('/api/room/join', requireUserSession, async (req,res) => {
   try {
     const room=String((req.body||{}).room||'lobby').trim().slice(0,80);
@@ -2796,14 +2800,14 @@ app.post('/api/room/heartbeat', requireUserSession, async (req,res) => {
 });
 app.get('/api/room/board', requireUserSession, async (req,res) => {
   try {
-    const room=String(req.query.room||'lobby').slice(0,80);
+    const room=String(req.query.room||'lobby').slice(0,80); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'}); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
     const q=await pgPool.query("SELECT board FROM kavosh_rooms WHERE room_key=$1",[room]);
     res.json({ok:true,board:q.rows[0]?.board||''});
   } catch(e){res.status(503).json({ok:false,error:'دریافت تخته اتاق انجام نشد.'});}
 });
 app.post('/api/room/board', requireUserSession, async (req,res) => {
   try {
-    const room=String((req.body||{}).room||'lobby').slice(0,80),board=String((req.body||{}).board||'').slice(0,20000);
+    const room=String((req.body||{}).room||'lobby').slice(0,80),board=String((req.body||{}).board||'').slice(0,20000); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
     await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by,board) VALUES($1,$2,$3) ON CONFLICT(room_key) DO UPDATE SET board=EXCLUDED.board,updated_at=NOW()",[room,req.auth.userId,board]);
     res.json({ok:true});
   } catch(e){res.status(503).json({ok:false,error:'ذخیره تخته اتاق انجام نشد.'});}
@@ -2817,7 +2821,7 @@ app.get('/api/room/chat', requireUserSession, async (req,res) => {
 });
 app.post('/api/room/chat', requireUserSession, async (req,res) => {
   try {
-    const room=String((req.body||{}).room||'lobby').slice(0,80),body=String((req.body||{}).text||'').trim().slice(0,1000);
+    const room=String((req.body||{}).room||'lobby').slice(0,80),body=String((req.body||{}).text||'').trim().slice(0,1000); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
     if(!body)return res.status(400).json({ok:false,error:'متن پیام الزامی است.'});
     await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by) VALUES($1,$2) ON CONFLICT(room_key) DO NOTHING",[room,req.auth.userId]);
     const q=await pgPool.query("INSERT INTO kavosh_room_posts(room_key,user_id,body) VALUES($1,$2,$3) RETURNING id,body AS text,created_at AS ts",[room,req.auth.userId,body]);
@@ -2838,10 +2842,31 @@ app.post('/api/videos', requireUserSession, async (req,res) => {
 });
 app.post('/api/videos/upload', requireUserSession, async (req,res) => {
   try {
-    const title=String((req.body||{}).title||'آپلود').trim().slice(0,120);
-    const q=await pgPool.query("INSERT INTO kavosh_videos(owner_id,title,url,status) VALUES($1,$2,'','pending-upload') RETURNING id,title,url,status,created_at AS ts",[req.auth.userId,title]);
-    res.json({ok:true,item:q.rows[0],hint:'برای فایل ویدیویی حجیم به اتصال فضای ذخیره‌سازی نیاز است.'});
-  } catch(e){res.status(503).json({ok:false,error:'ثبت ویدیو انجام نشد.'});}
+    const body=req.body||{};
+    const title=String(body.title||'ویدیو').trim().slice(0,120);
+    const mime=String(body.mimeType||'video/mp4').toLowerCase().split(';')[0];
+    const allowed=['video/mp4','video/webm','video/quicktime'];
+    let encoded=String(body.data||body.base64||'');
+    if(encoded.startsWith('data:')){const m=encoded.match(/^data:([^;]+);base64,(.+)$/s);if(!m)return res.status(400).json({ok:false,error:'فرمت ویدیو معتبر نیست.'});if(m[1].toLowerCase()!==mime)return res.status(400).json({ok:false,error:'نوع فایل با داده هم‌خوانی ندارد.'});encoded=m[2];}
+    if(!allowed.includes(mime)||!/^[A-Za-z0-9+/]+=*$/.test(encoded)||encoded.length<16)return res.status(400).json({ok:false,error:'فقط MP4، WebM و MOV پشتیبانی می‌شود.'});
+    const binary=Buffer.from(encoded,'base64');
+    if(binary.length>18*1024*1024)return res.status(413).json({ok:false,error:'حداکثر حجم ویدیو ۱۸ مگابایت است.'});
+    if(binary.length<128)return res.status(400).json({ok:false,error:'فایل ویدیو خالی یا نامعتبر است.'});
+    const meter=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    if(!meter.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:meter});
+    const id='vid_'+require('crypto').randomUUID();
+    await pgPool.query("INSERT INTO kavosh_videos(id,owner_id,title,url,status,visibility,video_data,mime_type,size_bytes) VALUES($1,$2,$3,'','ready','public',$4,$5,$6)",[id,req.auth.userId,title,binary,mime,binary.length]);
+    res.status(201).json({ok:true,item:{id,title,status:'ready',mimeType:mime,size:binary.length,contentUrl:'/api/video/content/'+encodeURIComponent(id)}});
+  }catch(e){console.error('Video upload failed:',e.message);res.status(503).json({ok:false,error:'ذخیره ویدیو ممکن نشد.'});}
+});
+
+
+app.get('/api/video/content/:id',requireUserSession,async(req,res)=>{
+  try{
+    const q=await pgPool.query("SELECT title,mime_type,size_bytes,video_data FROM kavosh_videos WHERE id=$1 AND (visibility='public' OR owner_id=$2) AND status='ready'",[req.params.id,req.auth.userId]);
+    if(!q.rowCount||!q.rows[0].video_data)return res.status(404).json({ok:false,error:'فایل ویدیو پیدا نشد.'});
+    const v=q.rows[0];res.set('Content-Type',v.mime_type);res.set('Content-Length',String(v.size_bytes));res.set('Content-Disposition',"inline; filename*=UTF-8''"+encodeURIComponent(v.title));res.set('X-Content-Type-Options','nosniff');res.send(v.video_data);
+  }catch(e){res.status(503).json({ok:false,error:'دریافت ویدیو ممکن نشد.'});}
 });
 app.get('/api/video', requireUserSession, async (req,res) => {
   try {
@@ -2852,37 +2877,35 @@ app.get('/api/video', requireUserSession, async (req,res) => {
   } catch(e){res.status(503).json({ok:false,error:'دریافت ویدیو انجام نشد.'});}
 });
 
-app.get('/api/room/rtc', (req, res) => {
-  // سیگنالینگ ساده (نه WebRTC کامل سرور)
-  res.json({ ok: true, mode: 'mesh', iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], note: 'کلاینت باید WebRTC را مدیریت کند' });
+app.get('/api/room/rtc', requireUserSession, async (req,res) => {
+  const room=String(req.query.room||'lobby').trim().slice(0,80);
+  try{
+    const member=await pgPool.query("SELECT 1 FROM kavosh_room_members WHERE room_key=$1 AND user_id=$2 AND last_seen_at>NOW()-INTERVAL '2 minutes'",[room,req.auth.userId]);
+    if(!member.rowCount)return res.status(403).json({ok:false,error:'ابتدا باید وارد اتاق شوید.'});
+    const apiKey=process.env.LIVEKIT_API_KEY,apiSecret=process.env.LIVEKIT_API_SECRET,url=process.env.LIVEKIT_URL;
+    if(!apiKey||!apiSecret||!url)return res.status(503).json({ok:false,error:'سرویس تماس زنده پیکربندی نشده است.'});
+    const {AccessToken}=require('livekit-server-sdk');
+    const token=new AccessToken(apiKey,apiSecret,{identity:req.auth.userId,name:String(req.auth.user.username||'user').slice(0,80),ttl:'10m'});
+    token.addGrant({roomJoin:true,room,canPublish:true,canSubscribe:true,canPublishData:true});
+    res.json({ok:true,mode:'livekit',url,token:await token.toJwt(),expiresIn:600});
+  }catch(e){console.error('LiveKit token error:',e.message);res.status(503).json({ok:false,error:'دریافت دسترسی تماس زنده ممکن نشد.'});}
+});
+app.post('/api/room/token',requireUserSession,async(req,res)=>{
+  req.query.room=String((req.body||{}).room||'lobby');
+  const room=req.query.room;
+  try{
+    const member=await pgPool.query("SELECT 1 FROM kavosh_room_members WHERE room_key=$1 AND user_id=$2 AND last_seen_at>NOW()-INTERVAL '2 minutes'",[room,req.auth.userId]);
+    if(!member.rowCount)return res.status(403).json({ok:false,error:'ابتدا باید وارد اتاق شوید.'});
+    const {AccessToken}=require('livekit-server-sdk');
+    const {LIVEKIT_API_KEY:key,LIVEKIT_API_SECRET:secret,LIVEKIT_URL:url}=process.env;
+    if(!key||!secret||!url)return res.status(503).json({ok:false,error:'سرویس تماس زنده پیکربندی نشده است.'});
+    const token=new AccessToken(key,secret,{identity:req.auth.userId,name:String(req.auth.user.username||'user').slice(0,80),ttl:'10m'});
+    token.addGrant({roomJoin:true,room,canPublish:true,canSubscribe:true,canPublishData:true});
+    res.json({ok:true,url,token:await token.toJwt(),expiresIn:600});
+  }catch(e){res.status(503).json({ok:false,error:'دریافت دسترسی تماس زنده ممکن نشد.'});}
 });
 
-app.get('/api/videos', (req, res) => {
-  res.json({ ok: true, items: v2db.videos });
-});
-
-app.post('/api/videos', (req, res) => {
-  const title = String((req.body && req.body.title) || 'ویدیو').slice(0, 120);
-  const url = String((req.body && req.body.url) || '').slice(0, 500);
-  const item = { id: uid('vid'), title, url, ts: Date.now() };
-  v2db.videos.push(item);
-  res.json({ ok: true, item });
-});
-
-app.post('/api/videos/upload', (req, res) => {
-  // آپلود باینری کامل نیاز به multer دارد؛ اینجا متادیتا
-  const title = String((req.body && req.body.title) || 'آپلود').slice(0, 120);
-  const item = { id: uid('vid'), title, url: '', status: 'pending-upload', ts: Date.now() };
-  v2db.videos.push(item);
-  res.json({ ok: true, item, hint: 'برای فایل حجیم از استوریج جدا استفاده کنید' });
-});
-
-app.get('/api/video', (req, res) => {
-  const id = String(req.query.id || '');
-  const item = v2db.videos.find(v => v.id === id);
-  if (!item) return res.status(404).json({ ok: false, error: 'not found' });
-  res.json({ ok: true, item });
-});
+// Legacy in-memory video routes removed; all video operations are account-scoped in PostgreSQL.
 
 app.get('/api/teacher/name', (req, res) => {
   res.json({ ok: true, name: v2db.teacherName });
