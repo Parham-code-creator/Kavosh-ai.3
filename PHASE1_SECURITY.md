@@ -98,3 +98,11 @@ Admin review support also includes `GET /api/admin/legacy-import/rows?kind=user|
 
 ## Account-scoped AI memory, chats, knowledge and files
 Migration `004_user_ai_data.sql` adds per-account chat-history and small text-file tables. Memory and knowledge routes now write to their existing PostgreSQL tables. Every endpoint derives ownership from the verified HttpOnly user session; browser-supplied usernames/user IDs are ignored. Chat history is limited to 500 entries and 5 MB per save. Text files are stored durably in PostgreSQL with a 2 MB per-file limit and owner-scoped list/read/delete endpoints. These endpoints require login; legacy username-based chat JSON files and in-memory AI stores are not automatically imported. Binary/object-storage uploads are not implemented by this text-file endpoint.
+
+
+## Browser integration for account-owned AI data
+The browser chat-history loader now starts with the existing local cache, then checks `/api/auth/me` before reading the account-scoped PostgreSQL chat endpoint. On successful server authentication it merges remote and local entries by chat ID and latest update time, retains the merged cache locally, and uploads that merged list to the authenticated account. This is the safe migration path for legacy chat history that exists only in a user's browser localStorage: the server derives the destination account exclusively from the HttpOnly session cookie. The browser never supplies a target user ID.
+
+The knowledge ingest/search UI no longer sends a username or user parameter and now uses same-origin credentials. It displays the server's authentication error if the browser only has a legacy local-only login.
+
+Important limitation: the current username/password login path in the legacy UI does not itself mint a PostgreSQL session. Cloud chat sync and account-scoped knowledge therefore become available only after a server-verified OTP or Eitaa sign-in has established the HttpOnly user session. Local chat history remains available when server authentication is absent or cloud sync fails. No browser end-to-end test has been run yet.
