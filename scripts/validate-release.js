@@ -125,6 +125,16 @@ check('admin sessions are database-backed and revoked on logout', () => {
   if (!logout.includes('UPDATE kavosh_admin_sessions SET revoked_at=NOW()')) throw new Error('admin logout must revoke the database session');
   if (!reader.includes("createHash('sha256').update(token).digest('hex')")) throw new Error('admin session tokens must be stored as SHA-256 hashes');
 });
+check('admin logout fails closed when database revocation is unavailable', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.post('/api/admin/logout'");
+  const end = source.indexOf("app.use('/api/admin'", start);
+  const route = source.slice(start, end);
+  const unavailable = route.indexOf("if(token&&(!pgPool||!dbReady))");
+  const revoke = route.indexOf("UPDATE kavosh_admin_sessions SET revoked_at=NOW()");
+  const clearCookie = route.indexOf("Set-Cookie");
+  if (unavailable < 0 || revoke < 0 || clearCookie < 0 || unavailable > revoke || unavailable > clearCookie) throw new Error('admin logout must not report success or clear the cookie before database revocation is possible');
+});
 check('admin session cookie parsing and claim validation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf('function readAdminSession(req)');
