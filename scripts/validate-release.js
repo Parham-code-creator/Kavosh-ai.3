@@ -47,6 +47,27 @@ if (fs.existsSync(migrationDir)) {
 } else {
   console.log('SKIP migrations: migrations/ directory not present in this checkout');
 }
+check('database migration runner is serialized, atomic, and covers the latest security migrations', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf('async function runDatabaseMigrations()');
+  const end = source.indexOf('async function initializePostgres()', start);
+  const runner = source.slice(start, end);
+  if (!runner.includes("client.query('BEGIN')") || !runner.includes("client.query('COMMIT')") || !runner.includes("client.query('ROLLBACK')")) throw new Error('migration runner must apply and record migrations in one transaction');
+  if (!runner.includes('pg_advisory_xact_lock(734921006)')) throw new Error('migration runner must serialize concurrent startup migrations');
+  if (!runner.includes("INSERT INTO kavosh_schema_migrations (version) VALUES ($1)")) throw new Error('migration runner must record each migration only after its SQL succeeds');
+  if (!runner.includes("await client.query('ROLLBACK').catch")) throw new Error('migration runner must roll back failed migration batches');
+  const initialize = source.slice(end, source.indexOf('const ROOT = __dirname;', end));
+  if (!initialize.includes('await runDatabaseMigrations()') || !initialize.includes('dbReady = true')) throw new Error('database must not become ready before migrations complete');
+  const adminSessions = fs.readFileSync(path.join(migrationDir, '015_admin_sessions.sql'), 'utf8');
+  if (!/CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_admin_sessions/i.test(adminSessions)) throw new Error('admin session migration 015 is missing its table');
+  if (!/token_hash\\s+TEXT\\s+PRIMARY\\s+KEY/i.test(adminSessions) || !/revoked_at\\s+TIMESTAMPTZ/i.test(adminSessions)) throw new Error('admin sessions must be uniquely keyed and revocable');
+  if (!/CREATE\\s+INDEX\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_admin_sessions_active_idx/i.test(adminSessions)) throw new Error('admin session active lookup index is missing');
+  const rateLimits = fs.readFileSync(path.join(migrationDir, '014_auth_rate_limits.sql'), 'utf8');
+  if (!/CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_auth_rate_limits/i.test(rateLimits)) throw new Error('auth rate-limit migration 014 is missing its table');
+  if (!runner.includes("replace(/^(?:\\\\s*--[^\\\\n]*\\\\n)*\\\\s*BEGIN;\\\\s*/i, '')")) throw new Error('migration runner must normalize migration-local BEGIN wrappers');
+  if (!runner.includes("replace(/\\\\s*COMMIT;\\\\s*$/i, '')")) throw new Error('migration runner must normalize migration-local COMMIT wrappers');
+});
+
 check('password recovery and legacy linking hardening', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const reset = source.slice(source.indexOf("app.post('/api/auth/password/set'"), source.indexOf("app.post('/api/legacy-account/link'"));
