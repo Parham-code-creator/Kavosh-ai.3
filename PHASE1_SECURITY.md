@@ -53,3 +53,13 @@ When `DATABASE_URL` is configured, OTP challenges are now stored in `kavosh_otp_
 The OTP HMAC uses `KAVOSH_OTP_SECRET` when configured, otherwise `KAVOSH_SESSION_SECRET`. The chosen secret must be at least 32 characters and must remain stable; changing it invalidates outstanding OTP challenges. Keep it only in Render Environment, never in source control or chat. For local development without `DATABASE_URL`, the prior in-memory OTP fallback remains.
 
 This change does not yet create a normal-user login session after successful OTP verification; the existing API response remains `{ ok: true, verified: true }` for frontend compatibility. Session issuance and linking the verified destination to a PostgreSQL user account are the next step. Live SMS/email delivery and PostgreSQL runtime behavior still require deployment-side tests.
+
+
+## Revocable user sessions and account profile sync
+Verified OTP and verified Eitaa authentication now create or resolve a PostgreSQL user row and issue a random 256-bit bearer token in the `kavosh_user_session` HttpOnly/Secure/SameSite=Lax cookie. Only the SHA-256 token digest is stored in `kavosh_auth_sessions`; sessions expire after 30 days and can be revoked. `GET /api/auth/me` returns the authenticated session identity and `POST /api/auth/logout` revokes the current session and clears its cookie.
+
+The OTP HMAC uses the stable `KAVOSH_OTP_SECRET` (or `KAVOSH_SESSION_SECRET` fallback), minimum 32 characters. User session issuance requires PostgreSQL to be configured and ready. Eitaa authentication now fails closed if the database session service is unavailable.
+
+`POST /api/users-sync` now requires a valid user session and updates only the authenticated user's username/display name/profile. Client-supplied role, admin flags, subscription tier, plan, expiry, user ID, and deletion flags cannot grant privileges or modify another account. `GET /api/users-sync` is admin-session-only and returns a limited directory projection rather than full legacy records.
+
+Compatibility note: the current frontend still keeps a local display/session object. Its existing profile sync now depends on the HttpOnly session cookie. Ordinary users can no longer download the global user directory; the legacy UI's background directory/plan merge will therefore be unavailable outside the admin session until the frontend is migrated to `/api/auth/me` and user-scoped plan endpoints. Existing legacy JSON user records have not yet been imported into `kavosh_users`. Do not deploy this branch to production until the registration/login, Eitaa, logout, and plan flows are tested end-to-end.
