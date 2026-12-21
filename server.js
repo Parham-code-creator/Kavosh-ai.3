@@ -105,7 +105,8 @@ app.post('/api/admin/login', async (req, res) => {
 app.post('/api/admin/logout', async (req,res) => {
   try {
     const token=readCookieValue(req,ADMIN_COOKIE);
-    if(token&&pgPool&&dbReady)await pgPool.query(
+    if(token&&(!pgPool||!dbReady))return res.status(503).json({ok:false,error:'برای باطل‌کردن امن نشست، پایگاه داده باید در دسترس باشد.'});
+    if(token)await pgPool.query(
       "UPDATE kavosh_admin_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL",
       [require('crypto').createHash('sha256').update(token).digest('hex')]
     );
