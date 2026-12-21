@@ -2420,19 +2420,22 @@ app.post('/api/files/create', requireUserSession, async (req, res) => {
   const content=typeof body.content==='string'?body.content:'';
   const size=Buffer.byteLength(content,'utf8');
   if(size>2*1024*1024)return res.status(413).json({ok:false,error:'file too large (2 MB max)'});
+  let requestId=null, quotaReserved=false, persisted=false;
   try {
-    const requestId=normalizeUsageRequestId(body.requestId);
+    requestId=normalizeUsageRequestId(body.requestId);
     if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
     const q=await consumeUserQuota(req.auth.userId,'file',1,requestId);
     if(!q.ok)return res.status(q.duplicate?409:429).json({ok:false,error:q.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه فایل ماهانه تمام شده است.',usage:q});
+    quotaReserved=true;
     const id='file_'+require('crypto').randomUUID();
     await pgPool.query(
       'INSERT INTO kavosh_user_files (id,user_id,name,mime_type,content_text,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
       [id,req.auth.userId,name,'text/plain; charset=utf-8',content,size]
     );
+    persisted=true;
     const b64=Buffer.from(content,'utf8').toString('base64');
     res.json({ok:true,id,name,size,dataUrl:'data:text/plain;charset=utf-8;base64,'+b64});
-  }catch(e){console.error('File create failed:',e.message);res.status(503).json({ok:false,error:'ذخیره فایل ممکن نیست.'});}
+  }catch(e){if(quotaReserved&&!persisted)await refundUserQuotaReservation(req.auth.userId,'file',requestId).catch(()=>{});console.error('File create failed:',e.message);res.status(503).json({ok:false,error:'ذخیره فایل ممکن نیست.'});}
 });
 
 
@@ -3014,6 +3017,7 @@ app.post('/api/videos', requireUserSession, async (req,res) => {
   } catch(e){res.status(503).json({ok:false,error:'ثبت ویدیو انجام نشد.'});}
 });
 app.post('/api/videos/upload', requireUserSession, async (req,res) => {
+  let requestId=null, quotaReserved=false, persisted=false;
   try {
     const body=req.body||{};
     const title=String(body.title||'ویدیو').trim().slice(0,120);
@@ -3041,14 +3045,16 @@ app.post('/api/videos/upload', requireUserSession, async (req,res) => {
       mime==='video/quicktime'?brand==='qt  ':
       mime==='video/mp4'&&brand!==''&&!isQuicktime;
     if(!signatureOk)return res.status(400).json({ok:false,error:'امضای فایل با فرمت ویدیوی انتخاب‌شده مطابقت ندارد.'});
-    const requestId=normalizeUsageRequestId(body.requestId);
+    requestId=normalizeUsageRequestId(body.requestId);
     if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
     const meter=await consumeUserQuota(req.auth.userId,'file',1,requestId);
     if(!meter.ok)return res.status(meter.duplicate?409:429).json({ok:false,error:meter.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه فایل ماهانه تمام شده است.',usage:meter});
+    quotaReserved=true;
     const id='vid_'+require('crypto').randomUUID();
     await pgPool.query("INSERT INTO kavosh_videos(id,owner_id,title,url,status,visibility,video_data,mime_type,size_bytes) VALUES($1,$2,$3,'','ready',$7,$4,$5,$6)",[id,req.auth.userId,title,binary,mime,binary.length,visibility]);
+    persisted=true;
     res.status(201).json({ok:true,item:{id,title,status:'ready',visibility,mimeType:mime,size:binary.length,contentUrl:'/api/video/content/'+encodeURIComponent(id)}});
-  }catch(e){console.error('Video upload failed:',e.message);res.status(503).json({ok:false,error:'ذخیره ویدیو ممکن نشد.'});}
+  }catch(e){if(quotaReserved&&!persisted)await refundUserQuotaReservation(req.auth.userId,'file',requestId).catch(()=>{});console.error('Video upload failed:',e.message);res.status(503).json({ok:false,error:'ذخیره ویدیو ممکن نشد.'});}
 });
 
 
@@ -3146,18 +3152,21 @@ app.post('/api/files/upload', requireUserSession, async (req, res) => {
   const mimeType=String(body.mimeType||'text/plain').split(';')[0].trim().toLowerCase();
   if(!['text/plain','text/markdown','text/csv','application/json'].includes(mimeType))
     return res.status(415).json({ok:false,error:'فقط فایل‌های متنی پشتیبانی می‌شوند.'});
+  let requestId=null, quotaReserved=false, persisted=false;
   try {
-    const requestId=normalizeUsageRequestId(body.requestId);
+    requestId=normalizeUsageRequestId(body.requestId);
     if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
     const q=await consumeUserQuota(req.auth.userId,'file',1,requestId);
-    if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q});
+    if(!q.ok)return res.status(q.duplicate?409:429).json({ok:false,error:q.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه فایل ماهانه تمام شده است.',usage:q});
+    quotaReserved=true;
     const id=uid('file');
     await pgPool.query(
       'INSERT INTO kavosh_user_files (id,user_id,name,mime_type,content_text,size_bytes) VALUES ($1,$2,$3,$4,$5,$6)',
       [id,req.auth.userId,name,mimeType,content,size]
     );
+    persisted=true;
     res.json({ok:true,item:{id,name,size,ts:Date.now()}});
-  }catch(e){console.error('File upload failed:',e.message);res.status(503).json({ok:false,error:'ذخیره فایل ممکن نیست.'});}
+  }catch(e){if(quotaReserved&&!persisted)await refundUserQuotaReservation(req.auth.userId,'file',requestId).catch(()=>{});console.error('File upload failed:',e.message);res.status(503).json({ok:false,error:'ذخیره فایل ممکن نیست.'});}
 });
 
 app.get('/api/files', requireUserSession, async (req, res) => {
