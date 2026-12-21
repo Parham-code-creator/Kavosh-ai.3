@@ -4449,68 +4449,24 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         function normalizeSessionUser(u) {
             if (!u || !u.username) return u;
-            // بازیابی دسترسی مدیر/معاون بعد از رفرش
-            if (u.username === 'parham') {
-                u.isAdmin = true;
-                u.tier = u.tier || 'Admin';
-                u.plan = u.plan || 'Admin';
-            }
-            if (u.username === 'radin') {
-                u.isVice = true;
-            }
+            // Privileges are presented only when explicitly returned by the trusted server endpoint.
+            u.isAdmin = !!u.isAdmin && ['admin', 'owner'].includes(String(u.role || '').toLowerCase());
+            u.isOwner = !!u.isOwner && String(u.role || '').toLowerCase() === 'owner';
+            u.isVice = false;
             try {
                 const dbUser = (typeof usersDB !== 'undefined' && usersDB) ? usersDB.find(x => x.username === u.username) : null;
                 if (dbUser) {
-                    if (dbUser.isAdmin) u.isAdmin = true;
-                    if (dbUser.isVice) u.isVice = true;
-                    // اشتراک و انقضا از بانک کاربران (منبع اصلی)
-                    if (dbUser.tier) u.tier = dbUser.tier;
-                    if (dbUser.plan) u.plan = dbUser.plan;
-                    if (dbUser.planExpires) u.planExpires = dbUser.planExpires;
-                    if (dbUser.planName) u.planName = dbUser.planName;
+                    if (dbUser.tier && (!u.tier || u.tier === 'رایگان' || u.tier === 'Free')) u.tier = dbUser.tier;
+                    if (dbUser.plan && !u.plan) u.plan = dbUser.plan;
+                    if (dbUser.planExpires && !u.planExpires) u.planExpires = dbUser.planExpires;
                     if (dbUser.email && !u.email) u.email = dbUser.email;
-                    if (dbUser.banUntil) u.banUntil = dbUser.banUntil;
-                    // اگر نشست اشتراک جدیدتری داشت، به usersDB برگردان
-                    if (u.tier && u.tier !== dbUser.tier) {
-                        dbUser.tier = u.tier;
-                        dbUser.plan = u.plan || dbUser.plan;
-                        dbUser.planExpires = u.planExpires || dbUser.planExpires;
-                    }
-                } else if (u.tier && u.tier !== 'رایگان' && u.tier !== 'Free') {
-                    // کاربر در لیست نیست ولی اشتراک دارد — به usersDB اضافه کن
-                    usersDB.push({
-                        username: u.username,
-                        email: u.email || '',
-                        password: u.password || '',
-                        tier: u.tier,
-                        plan: u.plan || u.tier,
-                        planExpires: u.planExpires || 0,
-                        isAdmin: !!u.isAdmin,
-                        isVice: !!u.isVice,
-                        createdAt: u.createdAt || Date.now()
-                    });
-                    try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {}
                 }
             } catch (e) {}
             try {
                 if (u.tier) localStorage.setItem('kavosh_tier_' + u.username, JSON.stringify({
-                    tier: u.tier,
-                    plan: u.plan || u.tier,
-                    planExpires: u.planExpires || 0,
-                    isAdmin: !!u.isAdmin,
-                    isVice: !!u.isVice
+                    tier: u.tier, plan: u.plan || u.tier, planExpires: u.planExpires || 0,
+                    isAdmin: !!u.isAdmin, isOwner: !!u.isOwner
                 }));
-                // بازیابی از بک‌آپ اگر tier خالی/رایگان است ولی بک‌آپ چیز دیگری دارد
-                const bak = JSON.parse(localStorage.getItem('kavosh_tier_' + u.username) || 'null');
-                if (bak && bak.tier && (!u.tier || u.tier === 'رایگان' || u.tier === 'Free')) {
-                    if (bak.tier !== 'رایگان' && bak.tier !== 'Free') {
-                        u.tier = bak.tier;
-                        u.plan = bak.plan || bak.tier;
-                        u.planExpires = bak.planExpires || u.planExpires;
-                    }
-                }
-                if (bak && bak.isAdmin) u.isAdmin = true;
-                if (bak && bak.isVice) u.isVice = true;
             } catch (e) {}
             return u;
         }
@@ -4659,83 +4615,40 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         async function handleRegister(e) {
             e.preventDefault();
+            const username = (document.getElementById('reg-username')?.value || '').trim();
+            const phone = (document.getElementById('reg-phone')?.value || '').replace(/[^\d]/g, '');
+            const password = document.getElementById('reg-password')?.value || '';
+            const conf = document.getElementById('reg-confirm-password')?.value || '';
+            if (username.length < 3) { showToast('نام کاربری باید حداقل ۳ نویسه باشد.', 'error'); return; }
+            if (!/^\d{10,15}$/.test(phone)) { showToast('شماره تلفن معتبر وارد کنید.', 'error'); return; }
+            if (password !== conf) { showToast('رمز عبور مطابقت ندارد.', 'error'); return; }
+            const strength = getPasswordStrength(password);
+            if (password.length < 8 || password.length > 72 || !strength.hasLetter || !strength.hasNumber || !strength.hasSymbol || !strength.onlyAllowed) {
+                showToast('رمز باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.', 'error'); return;
+            }
             try {
-                if (!Array.isArray(usersDB)) usersDB = [];
-                const username = (document.getElementById('reg-username')?.value || '').trim();
-                let phone = (document.getElementById('reg-phone')?.value || '').trim();
-                phone = phone.replace(/[^\d+]/g, '');
-                const password = document.getElementById('reg-password')?.value || '';
-                const conf = document.getElementById('reg-confirm-password')?.value || '';
-
-                if (!username) { showToast('نام کاربری را وارد کنید', 'error'); return; }
-                if (username.length < 2) { showToast('نام کاربری خیلی کوتاه است', 'error'); return; }
-                const phoneDigits = phone.replace(/\D/g, '');
-                if (!phoneDigits || phoneDigits.length < 10) {
-                    showToast('شماره تلفن معتبر وارد کنید (مثلاً 09xxxxxxxxx)', 'error');
-                    return;
+                const response = await fetch('/api/auth/password/register', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, phone, password })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok || !data.user) {
+                    showToast(data.error || 'ثبت‌نام انجام نشد.', 'error'); return;
                 }
-                if (password !== conf) { showToast('رمز عبور مطابقت ندارد.', 'error'); return; }
-                const strength = getPasswordStrength(password);
-                if (password.length < 8 || password.length > 30) {
-                    showToast('رمز عبور باید بین ۸ تا ۳۰ کاراکتر باشد.', 'error');
-                    return;
-                }
-                if (!strength.hasLetter || !strength.hasNumber || !strength.hasSymbol) {
-                    showToast('رمز باید شامل حروف انگلیسی، عدد و علامت (@#$%!&*) باشد.', 'error');
-                    return;
-                }
-                if (!strength.onlyAllowed) {
-                    showToast('فقط حروف انگلیسی، عدد و علامت‌های @#$%!&* مجاز است.', 'error');
-                    return;
-                }
-
-                const newUser = {
-                    username,
-                    phone: phoneDigits,
-                    password,
-                    tier: currentLang === 'en' ? 'Free' : 'رایگان',
-                    banUntil: 0,
-                    isNew: true,
-                    createdAt: Date.now()
-                };
-                newUser.uid = (typeof generateAccountUid === 'function')
-                    ? generateAccountUid(newUser)
-                    : ('KV-' + Date.now().toString(36).toUpperCase());
-
-                const deviceId = (typeof getOrCreateDeviceId === 'function') ? getOrCreateDeviceId() : ('dev_' + Date.now());
-                let deviceAccounts = [];
-                try { deviceAccounts = JSON.parse(localStorage.getItem('kavosh_device_accounts') || '[]'); } catch (e) { deviceAccounts = []; }
-                if (!Array.isArray(deviceAccounts)) deviceAccounts = [];
-                if (deviceAccounts.length >= 3 && !deviceAccounts.includes(newUser.username)) {
-                    showToast('روی این دستگاه حداکثر ۳ حساب می‌توان ساخت', 'error');
-                    return;
-                }
-                newUser.sessions = [{ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 }];
-                usersDB.push(newUser);
-                try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch (e) {
-                    showToast('ذخیره حساب در مرورگر ناموفق بود', 'error');
-                    return;
-                }
-                if (!deviceAccounts.includes(newUser.username)) {
-                    deviceAccounts.push(newUser.username);
-                    try { localStorage.setItem('kavosh_device_accounts', JSON.stringify(deviceAccounts.slice(-3))); } catch (e) {}
-                }
-                try { if (typeof syncUserToServer === 'function') syncUserToServer(newUser); } catch (e) {}
-
-                currentUser = newUser;
-                try { persistSession(newUser, true); } catch (e) {}
-                try { updateUIForUser(username, false, false); } catch (e) {}
-                try { updateQuotaUI(); } catch (e) {}
-                try { newChat(); } catch (e) {}
-                try { closeAuthModal(); } catch (e) {}
-                if (typeof showUidModal === 'function') showUidModal(newUser.uid, username);
-                else {
-                    showToast('شناسه حساب: ' + newUser.uid);
-                    if (typeof showWelcomeModal === 'function') showWelcomeModal(username);
-                }
-            } catch (err) {
-                console.error('register error', err);
-                showToast('خطا در ثبت‌نام: ' + (err.message || 'نامشخص'), 'error');
+                currentUser = normalizeSessionUser(data.user);
+                currentUser.isNew = true;
+                persistSession(currentUser, true);
+                updateUIForUser(currentUser.displayName || username, false, false);
+                updateQuotaUI();
+                if (typeof loadUserChats === 'function') await loadUserChats();
+                newChat();
+                closeAuthModal();
+                if (typeof showUidModal === 'function') showUidModal(data.user.uid, username);
+                else showWelcomeModal(username);
+            } catch (error) {
+                console.error('Secure registration failed:', error);
+                showToast('ارتباط با سرویس ثبت‌نام امن برقرار نشد.', 'error');
             }
         }
 
@@ -5264,19 +5177,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const uid = (document.getElementById('login-uid')?.value || '').trim();
             const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
 
-            // ورود مدیر فقط از طریق سرور و نشست امن HttpOnly انجام می‌شود.
-            if (username === 'parham' || username === 'radin') {
+            // مدیر فقط با endpoint و کوکی اختصاصی سرور وارد می‌شود.
+            if (username.toLowerCase() === 'parham' || username.toLowerCase() === 'radin') {
                 try {
                     const adminRes = await fetch('/api/admin/login', {
-                        method: 'POST',
+                        method: 'POST', credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
-                        credentials: 'same-origin',
                         body: JSON.stringify({ username, password })
                     });
                     const adminData = await adminRes.json().catch(() => ({}));
                     if (!adminRes.ok || !adminData.ok || !adminData.user) {
-                        showToast(adminData.error || 'ورود مدیر انجام نشد', 'error');
-                        return;
+                        showToast(adminData.error || 'ورود مدیر انجام نشد', 'error'); return;
                     }
                     currentUser = normalizeSessionUser(adminData.user);
                     persistSession(currentUser, true);
@@ -5288,45 +5199,33 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     showToast('ورود امن مدیر با موفقیت انجام شد');
                     return;
                 } catch (err) {
-                    showToast('ارتباط با سرویس ورود مدیر برقرار نشد', 'error');
-                    return;
+                    showToast('ارتباط با سرویس ورود مدیر برقرار نشد', 'error'); return;
                 }
             }
-
             if (!uid) { showToast('شناسه حساب را وارد کنید', 'error'); return; }
-
-            await pullUsersFromServer();
-            const user = usersDB.find(u => u.username === username && u.password === password);
-            if (!user) { showToast(currentLang === 'en' ? 'Invalid username or password.' : 'نام کاربری یا رمز عبور اشتباه است.', 'error'); return; }
-            if (!user.uid || String(user.uid).toUpperCase() !== String(uid).toUpperCase()) {
-                showToast('شناسه حساب نادرست است', 'error');
-                return;
-            }
-            if (user.banUntil && Date.now() < user.banUntil) {
-                showToast(currentLang === 'en' ? 'Your account is banned.' : 'حساب کاربری شما مسدود است.', 'error');
-                return;
-            }
-            const deviceId = getOrCreateDeviceId();
-            user.sessions = Array.isArray(user.sessions) ? user.sessions : [];
-            user.sessions = user.sessions.filter(s => s.until > Date.now());
-            if (!user.sessions.find(s => s.deviceId === deviceId)) {
-                if (user.sessions.length >= 3) {
-                    showToast('این حساب حداکثر توسط ۳ نفر/دستگاه همزمان قابل استفاده است', 'error');
-                    return;
+            try {
+                const response = await fetch('/api/auth/password/login', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password, uid })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok || !data.user) {
+                    showToast(data.error || 'نام کاربری، رمز یا شناسه حساب نادرست است.', 'error'); return;
                 }
-                user.sessions.push({ deviceId, until: Date.now() + 30 * 24 * 60 * 60 * 1000 });
+                currentUser = normalizeSessionUser(data.user);
+                persistSession(currentUser, remember);
+                updateUIForUser(currentUser.displayName || currentUser.username, false, false);
+                try { await refreshMyPlanFromServer(); } catch (e) {}
+                updateQuotaUI();
+                await loadUserChats();
+                restoreLastChatOrNew();
+                closeAuthModal();
+                showToast(currentLang === 'en' ? 'Logged in securely.' : 'با موفقیت و به‌صورت امن وارد شدید.');
+            } catch (err) {
+                console.error('Secure login failed:', err);
+                showToast('ارتباط با سرویس ورود امن برقرار نشد.', 'error');
             }
-            try { localStorage.setItem('kavosh_users', JSON.stringify(usersDB)); } catch(e) {}
-            syncUserToServer(user);
-            currentUser = normalizeSessionUser(user);
-            persistSession(currentUser, true);
-            updateUIForUser(user.username, !!currentUser.isAdmin, !!currentUser.isVice);
-            try { await refreshMyPlanFromServer(); } catch (e) {}
-            updateQuotaUI();
-            await loadUserChats();
-            restoreLastChatOrNew();
-            closeAuthModal();
-            showToast((currentLang === 'en' ? 'Logged in successfully.' : 'با موفقیت وارد شدید.') + (remember ? (currentLang === 'en' ? ' Saved in this browser.' : ' در این مرورگر ذخیره شد.') : ''));
         }
 
         function getOrCreateDeviceId() {
