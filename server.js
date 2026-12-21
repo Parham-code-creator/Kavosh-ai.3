@@ -2280,7 +2280,7 @@ app.get('/api/plans', async (req,res) => {
   try {
     if(!pgPool||!dbReady)return res.status(503).json({ok:false,error:'فهرست طرح‌ها فعلاً در دسترس نیست.'});
     const result=await pgPool.query('SELECT plan_id AS id,name,price,currency,quotas FROM kavosh_plan_catalog WHERE active=TRUE ORDER BY sort_order,price');
-    res.json({ok:true,plans:result.rows.map(p=>({...p,price:Number(p.price)}))});
+    res.json({ok:true,plans:result.rows.map(p=>({...p,price:Number(p.price)/10,amount:Number(p.price)}))});
   }catch(error){res.status(503).json({ok:false,error:'دریافت طرح‌ها انجام نشد.'});}
 });
 
@@ -2574,6 +2574,62 @@ app.get('/api/shop/orders', requireUserSession, async (req,res) => {
     const result=await pgPool.query('SELECT o.id,o.item_id,o.quantity,o.unit_price,o.total_amount,o.currency,o.status,o.created_at,i.name FROM kavosh_shop_orders o JOIN kavosh_shop_items i ON i.item_id=o.item_id WHERE o.user_id=$1 ORDER BY o.created_at DESC LIMIT 100',[req.auth.userId]);
     res.json({ok:true,orders:result.rows.map(o=>({...o,unit_price:Number(o.unit_price),total_amount:Number(o.total_amount)}))});
   }catch(error){res.status(503).json({ok:false,error:'دریافت سفارش‌ها انجام نشد.'});}
+});
+
+
+// Admin-managed catalog and order review. Approval is an order workflow state,
+// not proof of online payment and does not create a subscription.
+app.post('/api/admin/plans', async (req,res) => {
+  const b=req.body||{};
+  const id=String(b.id||'').trim().slice(0,80), name=String(b.name||'').trim().slice(0,100);
+  const price=Math.round(Number(b.amount));
+  const quotas=b.quotas&&typeof b.quotas==='object'&&!Array.isArray(b.quotas)?b.quotas:{};
+  if(!id||!name||!Number.isSafeInteger(price)||price<0||price>100000000000)return res.status(400).json({ok:false,error:'اطلاعات طرح معتبر نیست.'});
+  for(const key of Object.keys(quotas))if(!['chat','image','file'].includes(key)||!Number.isInteger(Number(quotas[key]))||Number(quotas[key])<0||Number(quotas[key])>1000000)return res.status(400).json({ok:false,error:'سهمیه طرح معتبر نیست.'});
+  try{
+    await pgPool.query(`INSERT INTO kavosh_plan_catalog(plan_id,name,price,currency,quotas,active,sort_order)
+      VALUES($1,$2,$3,'IRR',$4::jsonb,COALESCE($5,TRUE),COALESCE($6,0))
+      ON CONFLICT(plan_id) DO UPDATE SET name=EXCLUDED.name,price=EXCLUDED.price,quotas=EXCLUDED.quotas,active=EXCLUDED.active,sort_order=EXCLUDED.sort_order,updated_at=NOW()`,
+      [id,name,price,JSON.stringify(quotas),typeof b.active==='boolean'?b.active:null,Number.isInteger(b.sortOrder)?b.sortOrder:null]);
+    res.json({ok:true});
+  }catch(error){res.status(503).json({ok:false,error:'ذخیره طرح انجام نشد.'});}
+});
+
+app.post('/api/admin/shop/items', async (req,res) => {
+  const b=req.body||{}, id=String(b.id||'').trim().slice(0,80), name=String(b.name||'').trim().slice(0,120), price=Math.round(Number(b.amount));
+  if(!id||!name||!Number.isSafeInteger(price)||price<0||price>100000000000)return res.status(400).json({ok:false,error:'اطلاعات کالا معتبر نیست.'});
+  const stock=b.stock===null||b.stock===undefined?null:Number(b.stock);
+  if(stock!==null&&(!Number.isInteger(stock)||stock<0||stock>1000000))return res.status(400).json({ok:false,error:'موجودی معتبر نیست.'});
+  try{
+    await pgPool.query(`INSERT INTO kavosh_shop_items(item_id,name,description,price,currency,active,stock)
+      VALUES($1,$2,$3,$4,'IRR',COALESCE($5,TRUE),$6)
+      ON CONFLICT(item_id) DO UPDATE SET name=EXCLUDED.name,description=EXCLUDED.description,price=EXCLUDED.price,active=EXCLUDED.active,stock=EXCLUDED.stock,updated_at=NOW()`,
+      [id,name,String(b.description||'').slice(0,500),price,typeof b.active==='boolean'?b.active:null,stock]);
+    res.json({ok:true});
+  }catch(error){res.status(503).json({ok:false,error:'ذخیره کالا انجام نشد.'});}
+});
+
+app.post('/api/admin/shop/orders/update', async (req,res) => {
+  const id=String((req.body||{}).id||''), status=String((req.body||{}).status||'');
+  if(!id||!['approved','rejected','cancelled'].includes(status))return res.status(400).json({ok:false,error:'وضعیت سفارش معتبر نیست.'});
+  const client=await pgPool.connect();
+  try{
+    await client.query('BEGIN');
+    const order=await client.query('SELECT id,item_id,quantity,status FROM kavosh_shop_orders WHERE id=$1 FOR UPDATE',[id]);
+    if(!order.rows.length){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'سفارش پیدا نشد.'});}
+    if(order.rows[0].status!=='pending'){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'این سفارش قبلاً بررسی شده است.'});}
+    if(status==='approved'){
+      const item=await client.query('SELECT stock FROM kavosh_shop_items WHERE item_id=$1 FOR UPDATE',[order.rows[0].item_id]);
+      if(item.rows[0]&&item.rows[0].stock!==null){
+        const changed=await client.query('UPDATE kavosh_shop_items SET stock=stock-$2,updated_at=NOW() WHERE item_id=$1 AND stock >= $2 RETURNING item_id',[order.rows[0].item_id,order.rows[0].quantity]);
+        if(!changed.rows.length){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'موجودی کافی نیست.'});}
+      }
+    }
+    await client.query('UPDATE kavosh_shop_orders SET status=$2,updated_at=NOW() WHERE id=$1',[id,status]);
+    await client.query('INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES(NULL,$1,$2,$3,$4::jsonb)',['shop_order.'+status,'shop_order',id,JSON.stringify({status})]);
+    await client.query('COMMIT');res.json({ok:true,id,status});
+  }catch(error){await client.query('ROLLBACK').catch(()=>{});res.status(503).json({ok:false,error:'به‌روزرسانی سفارش انجام نشد.'});}
+  finally{client.release();}
 });
 
 app.get('/api/notifications', (req, res) => {
