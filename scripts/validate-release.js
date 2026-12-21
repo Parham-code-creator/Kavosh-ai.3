@@ -29,6 +29,12 @@ if (fs.existsSync(migrationDir)) {
     if (nums.some((n, i) => n !== i + 1)) throw new Error('migration sequence must be contiguous from 001');
     if (files.some(f => !/^\d{3}_[a-z0-9_]+\.sql$/i.test(f))) throw new Error('migration filename does not match server runner pattern');
     if (files.some(f => !fs.readFileSync(path.join(migrationDir, f), 'utf8').trim())) throw new Error('empty migration file');
+    const passwordMigration = fs.readFileSync(path.join(migrationDir, '005_password_auth.sql'), 'utf8');
+    const legacyUidMigration = fs.readFileSync(path.join(migrationDir, '013_legacy_uid_lookup_index.sql'), 'utf8');
+    if (/CREATE\\s+UNIQUE\\s+INDEX[^;]*legacy_uid/i.test(passwordMigration)) throw new Error('password migration must not require globally unique legacy UIDs');
+    if (!/DROP\\s+INDEX\\s+IF\\s+EXISTS\\s+kavosh_users_legacy_uid_unique_idx/i.test(passwordMigration)) throw new Error('password migration must remove the earlier unique legacy UID index');
+    if (!/CREATE\\s+INDEX\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_users_legacy_uid_lookup_idx/i.test(legacyUidMigration)) throw new Error('legacy UID compatibility migration must create a non-unique lookup index');
+    if (!/DROP\\s+INDEX\\s+IF\\s+EXISTS\\s+kavosh_users_legacy_uid_unique_idx/i.test(legacyUidMigration)) throw new Error('legacy UID compatibility migration must remove the earlier unique index');
     console.log('Migration sequence:', files.join(', '));
   });
 } else {
