@@ -36,60 +36,85 @@ function signAdminPayload(payload) {
   const sig = crypto.createHmac('sha256', process.env.KAVOSH_SESSION_SECRET).update(body).digest('base64url');
   return body + '.' + sig;
 }
-function readAdminSession(req) {
-  const raw = String(req.headers.cookie || '').split(';').map(x => x.trim()).find(x => x.startsWith(ADMIN_COOKIE + '='));
-  const secret = String(process.env.KAVOSH_SESSION_SECRET || '');
-  if (!raw || secret.length < 32) return null;
+async function readAdminSession(req) {
+  const token=readCookieValue(req,ADMIN_COOKIE);
+  const secret=String(process.env.KAVOSH_SESSION_SECRET||'');
+  if(!token||token.length>2048||secret.length<32||!pgPool||!dbReady)return null;
   try {
-    const token = decodeURIComponent(raw.slice(ADMIN_COOKIE.length + 1));
-    if (!token || token.length > 2048) return null;
-    const parts = token.split('.');
-    if (parts.length !== 2 || !parts[0] || !parts[1]) return null;
-    const crypto = require('crypto');
-    const expected = crypto.createHmac('sha256', secret).update(parts[0]).digest('base64url');
-    if (!safeEqualText(parts[1], expected)) return null;
-    const payload = JSON.parse(Buffer.from(parts[0], 'base64url').toString('utf8'));
-    const configuredUser = String(process.env.KAVOSH_ADMIN_USERNAME || '');
-    const configuredRole = process.env.KAVOSH_ADMIN_ROLE === 'admin' ? 'admin' : 'owner';
-    if (!payload || payload.sub !== configuredUser || !Number.isSafeInteger(payload.exp) ||
-        payload.exp <= Date.now() || payload.role !== configuredRole) return null;
+    const parts=token.split('.');
+    if(parts.length!==2||!parts[0]||!parts[1])return null;
+    const crypto=require('crypto');
+    const expected=crypto.createHmac('sha256',secret).update(parts[0]).digest('base64url');
+    if(!safeEqualText(parts[1],expected))return null;
+    const payload=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'));
+    const configuredUser=String(process.env.KAVOSH_ADMIN_USERNAME||'');
+    const configuredRole=process.env.KAVOSH_ADMIN_ROLE==='admin'?'admin':'owner';
+    if(!payload||payload.sub!==configuredUser||!Number.isSafeInteger(payload.exp)||
+       payload.exp<=Date.now()||payload.role!==configuredRole)return null;
+    const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+    const session=await pgPool.query(
+      "SELECT 1 FROM kavosh_admin_sessions WHERE token_hash=$1 AND username=$2 AND role=$3 AND revoked_at IS NULL AND expires_at>NOW() LIMIT 1",
+      [tokenHash,configuredUser,configuredRole]
+    );
+    if(!session.rowCount)return null;
+    pgPool.query("UPDATE kavosh_admin_sessions SET last_seen_at=NOW() WHERE token_hash=$1",[tokenHash]).catch(()=>{});
     return payload;
   } catch (_) { return null; }
 }
-function requireAdminSession(req, res, next) {
-  const session = readAdminSession(req);
-  if (!session) return res.status(401).json({ ok: false, error: 'برای این عملیات باید مدیر وارد شده باشد.' });
-  req.adminSession = session;
-  next();
+async function requireAdminSession(req,res,next) {
+  try {
+    const session=await readAdminSession(req);
+    if(!session)return res.status(401).json({ok:false,error:'برای این عملیات باید مدیر وارد شده باشد.'});
+    req.adminSession=session;
+    next();
+  } catch(error) {
+    console.error('Admin session lookup failed:',error.message);
+    res.status(503).json({ok:false,error:'بررسی نشست مدیر موقتاً ممکن نیست.'});
+  }
 }
 app.post('/api/admin/login', async (req, res) => {
-  const configuredUser = process.env.KAVOSH_ADMIN_USERNAME || '';
-  const configuredPassword = process.env.KAVOSH_ADMIN_PASSWORD || '';
-  const secret = process.env.KAVOSH_SESSION_SECRET || '';
-  if (!configuredUser || configuredPassword.length < 16 || secret.length < 32) {
-    return res.status(503).json({ ok: false, error: 'ورود مدیر هنوز در تنظیمات امن سرور پیکربندی نشده است.' });
-  }
+  const configuredUser=process.env.KAVOSH_ADMIN_USERNAME||'';
+  const configuredPassword=process.env.KAVOSH_ADMIN_PASSWORD||'';
+  const secret=process.env.KAVOSH_SESSION_SECRET||'';
+  if(!configuredUser||configuredPassword.length<16||secret.length<32||!pgPool||!dbReady)
+    return res.status(503).json({ok:false,error:'ورود مدیر هنوز در تنظیمات امن سرور پیکربندی نشده است.'});
   try {
-    const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
-    if (!(await consumeAuthLimit('admin_login', ip, 10, 15 * 60 * 1000)))
-      return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های ورود زیاد است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.' });
-    const username = String((req.body && req.body.username) || '');
-    const password = String((req.body && req.body.password) || '');
-    if (!safeEqualText(username, configuredUser) || !safeEqualText(password, configuredPassword))
-      return res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور مدیر نادرست است.' });
-    const role = process.env.KAVOSH_ADMIN_ROLE === 'admin' ? 'admin' : 'owner';
-    const payload = { sub: configuredUser, role, exp: Date.now() + 8 * 60 * 60 * 1000 };
-    const token = signAdminPayload(payload);
-    res.setHeader('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(token) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
-    return res.json({ ok: true, user: { username: configuredUser, displayName: configuredUser, uid: 'SERVER-ADMIN', role, tier: role === 'owner' ? 'Owner' : 'Admin', plan: role === 'owner' ? 'Owner' : 'Admin', isAdmin: true, isOwner: role === 'owner' } });
-  } catch (error) {
-    console.error('Admin login security check failed:', error.message);
-    return res.status(503).json({ ok: false, error: 'بررسی امنیتی ورود مدیر موقتاً در دسترس نیست.' });
+    const ip=String(req.ip||req.socket.remoteAddress||'unknown');
+    if(!(await consumeAuthLimit('admin_login',ip,10,15*60*1000)))
+      return res.status(429).json({ok:false,error:'تعداد تلاش‌های ورود زیاد است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.'});
+    const username=String((req.body&&req.body.username)||'');
+    const password=String((req.body&&req.body.password)||'');
+    if(!safeEqualText(username,configuredUser)||!safeEqualText(password,configuredPassword))
+      return res.status(401).json({ok:false,error:'نام کاربری یا رمز عبور مدیر نادرست است.'});
+    const role=process.env.KAVOSH_ADMIN_ROLE==='admin'?'admin':'owner';
+    const expiresAt=Date.now()+8*60*60*1000;
+    const payload={sub:configuredUser,role,exp:expiresAt};
+    const token=signAdminPayload(payload);
+    const tokenHash=require('crypto').createHash('sha256').update(token).digest('hex');
+    await pgPool.query(
+      "INSERT INTO kavosh_admin_sessions(token_hash,username,role,expires_at) VALUES($1,$2,$3,to_timestamp($4::double precision/1000))",
+      [tokenHash,configuredUser,role,expiresAt]
+    );
+    res.setHeader('Set-Cookie',ADMIN_COOKIE+'='+encodeURIComponent(token)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
+    return res.json({ok:true,user:{username:configuredUser,displayName:configuredUser,uid:'SERVER-ADMIN',role,tier:role==='owner'?'Owner':'Admin',plan:role==='owner'?'Owner':'Admin',isAdmin:true,isOwner:role==='owner'}});
+  } catch(error) {
+    console.error('Admin login security check failed:',error.message);
+    return res.status(503).json({ok:false,error:'بررسی امنیتی ورود مدیر موقتاً در دسترس نیست.'});
   }
 });
-app.post('/api/admin/logout', (req, res) => {
-  res.setHeader('Set-Cookie', ADMIN_COOKIE + '=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
-  res.json({ ok: true });
+app.post('/api/admin/logout', async (req,res) => {
+  try {
+    const token=readCookieValue(req,ADMIN_COOKIE);
+    if(token&&pgPool&&dbReady)await pgPool.query(
+      "UPDATE kavosh_admin_sessions SET revoked_at=NOW() WHERE token_hash=$1 AND revoked_at IS NULL",
+      [require('crypto').createHash('sha256').update(token).digest('hex')]
+    );
+    res.setHeader('Set-Cookie',ADMIN_COOKIE+'=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+    res.json({ok:true});
+  } catch(error) {
+    console.error('Admin logout failed:',error.message);
+    res.status(503).json({ok:false,error:'خروج مدیر انجام نشد.'});
+  }
 });
 app.use('/api/admin', (req, res, next) => {
   if (req.path === '/login' || req.path === '/logout') return next();
