@@ -2090,7 +2090,7 @@ app.post('/api/classes/online/create', async (req, res) => {
     const url = process.env.LIVEKIT_URL;
     const identity = 'host-' + require('crypto').randomBytes(6).toString('hex');
     const at = new LiveKitSDK.AccessToken(process.env.LIVEKIT_API_KEY, process.env.LIVEKIT_API_SECRET, { identity, name: String(req.body.name || 'میزبان').slice(0, 80), ttl: '2h' });
-    at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true, roomAdmin: true });
+    at.addGrant({ roomJoin: true, room: roomName, canPublish: true, canSubscribe: true, canPublishData: true });
     res.json({ ok: true, room: roomName, ownerKey, token: await at.toJwt(), serverUrl: url, identity, inviteUrl: 'https://' + req.get('host') + '/?class=' + encodeURIComponent(roomName) });
   } catch (e) {
     console.error('Online class create failed:', e);
