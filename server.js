@@ -763,6 +763,14 @@ app.get('/api/health', (req, res) => {
 });
 
 
+function normalizeUsageRequestId(value) {
+  if(value===undefined||value===null||value==='') return require('crypto').randomUUID();
+  if(typeof value!=='string') return null;
+  const normalized=value.trim();
+  if(!normalized||normalized.length>120) return null;
+  return normalized;
+}
+
 async function refundUserQuotaReservation(userId, metric, idempotencyKey) {
   if (!idempotencyKey || !pgPool || !dbReady) return false;
   const client=await pgPool.connect();
@@ -815,7 +823,8 @@ async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
 }
 app.post('/api/groq', requireUserSession, async (req, res) => {
   try {
-    const requestId=String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120);
+    const requestId=normalizeUsageRequestId(req.body&&req.body.requestId);
+    if(!requestId)return res.status(400).json({error:{message:'شناسه درخواست معتبر نیست.'}});
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
@@ -1063,7 +1072,9 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
     if(!signatureOk)return res.status(400).json({ok:false,error:'امضای محتوای فایل با نوع صوتی انتخاب‌شده مطابقت ندارد.'});
     const key=process.env.GEMINI_API_KEY;
     if(!key)return res.status(503).json({ok:false,error:'سرویس تبدیل صوت آماده نیست.'});
-    const meter=await consumeUserQuota(req.auth.userId,'audio',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    const requestId=normalizeUsageRequestId(body.requestId);
+    if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
+    const meter=await consumeUserQuota(req.auth.userId,'audio',1,requestId);
     if(!meter.ok)return res.status(meter.duplicate?409:429).json({ok:false,error:meter.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه تبدیل صوت ماهانه تمام شده است.',usage:meter});
     const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key='+encodeURIComponent(key),{
       method:'POST',headers:{'Content-Type':'application/json'},
@@ -1148,7 +1159,9 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey) {
       return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
     }
-    const metered=await consumeUserQuota(req.auth.userId,'image',1,String((req.body&&req.body.requestId)||require('crypto').randomUUID()).slice(0,120));
+    const requestId=normalizeUsageRequestId(req.body&&req.body.requestId);
+    if(!requestId)return res.status(400).json({error:'شناسه درخواست معتبر نیست.'});
+    const metered=await consumeUserQuota(req.auth.userId,'image',1,requestId);
     if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه ساخت تصویر ماهانه تمام شده است.',usage:metered});
 
     const withTimeout = (ms) =>
@@ -2056,7 +2069,8 @@ app.post('/api/usage/consume', requireUserSession, async (req,res) => {
   const metric=String(body.metric||'');
   const rawQuantity=body.quantity === undefined ? 1 : Number(body.quantity);
   const quantity=rawQuantity;
-  const idempotencyKey=String(body.idempotencyKey||require('crypto').randomUUID()).trim().slice(0,120);
+  const idempotencyKey=normalizeUsageRequestId(body.idempotencyKey);
+  if(!idempotencyKey)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
   if(!['chat','image','file','audio'].includes(metric)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10)
     return res.status(400).json({ok:false,error:'شاخص یا مقدار مصرف معتبر نیست.'});
   try {
@@ -2371,7 +2385,9 @@ app.post('/api/files/create', requireUserSession, async (req, res) => {
   const size=Buffer.byteLength(content,'utf8');
   if(size>2*1024*1024)return res.status(413).json({ok:false,error:'file too large (2 MB max)'});
   try {
-    const q=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    const requestId=normalizeUsageRequestId(body.requestId);
+    if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
+    const q=await consumeUserQuota(req.auth.userId,'file',1,requestId);
     if(!q.ok)return res.status(q.duplicate?409:429).json({ok:false,error:q.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه فایل ماهانه تمام شده است.',usage:q});
     const id='file_'+require('crypto').randomUUID();
     await pgPool.query(
@@ -2989,7 +3005,9 @@ app.post('/api/videos/upload', requireUserSession, async (req,res) => {
       mime==='video/quicktime'?brand==='qt  ':
       mime==='video/mp4'&&brand!==''&&!isQuicktime;
     if(!signatureOk)return res.status(400).json({ok:false,error:'امضای فایل با فرمت ویدیوی انتخاب‌شده مطابقت ندارد.'});
-    const meter=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    const requestId=normalizeUsageRequestId(body.requestId);
+    if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
+    const meter=await consumeUserQuota(req.auth.userId,'file',1,requestId);
     if(!meter.ok)return res.status(meter.duplicate?409:429).json({ok:false,error:meter.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه فایل ماهانه تمام شده است.',usage:meter});
     const id='vid_'+require('crypto').randomUUID();
     await pgPool.query("INSERT INTO kavosh_videos(id,owner_id,title,url,status,visibility,video_data,mime_type,size_bytes) VALUES($1,$2,$3,'','ready',$7,$4,$5,$6)",[id,req.auth.userId,title,binary,mime,binary.length,visibility]);
@@ -3093,7 +3111,9 @@ app.post('/api/files/upload', requireUserSession, async (req, res) => {
   if(!['text/plain','text/markdown','text/csv','application/json'].includes(mimeType))
     return res.status(415).json({ok:false,error:'فقط فایل‌های متنی پشتیبانی می‌شوند.'});
   try {
-    const q=await consumeUserQuota(req.auth.userId,'file',1,String(body.requestId||require('crypto').randomUUID()).slice(0,120));
+    const requestId=normalizeUsageRequestId(body.requestId);
+    if(!requestId)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
+    const q=await consumeUserQuota(req.auth.userId,'file',1,requestId);
     if(!q.ok)return res.status(429).json({ok:false,error:'سهمیه فایل ماهانه تمام شده است.',usage:q});
     const id=uid('file');
     await pgPool.query(
