@@ -318,11 +318,11 @@ check('image quota refunds explicit provider failures only when no provider succ
 check('social write endpoints use shared database-backed rate limits', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const limits = [
-    ["app.post('/api/messages/direct/:userId'", "social_direct_message", 30],
-    ["app.post('/api/social/follow/:userId'", "social_follow", 30],
-    ["app.post('/api/room/board'", "room_board_write", 10],
-    ["app.post('/api/room/chat'", "room_chat_message", 30],
-    ["app.post('/api/videos'", "video_link_create", 10]
+    ["app.post('/api/messages/direct/:userId'", "social_direct_message", 1500],
+    ["app.post('/api/social/follow/:userId'", "social_follow", 1500],
+    ["app.post('/api/room/board'", "room_board_write", 500],
+    ["app.post('/api/room/chat'", "room_chat_message", 1500],
+    ["app.post('/api/videos'", "video_link_create", 500]
   ];
   for (const [route, bucket, maximum] of limits) {
     const start = source.indexOf(route);
