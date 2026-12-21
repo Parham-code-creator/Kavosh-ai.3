@@ -5304,41 +5304,33 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const uid = (document.getElementById('login-uid')?.value || '').trim();
             const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
 
-            // ورود مدیر کل (شناسه اختیاری)
-            if (username === 'parham' && password === '13951395') {
-                const adminUid = (document.getElementById('login-uid')?.value || '').trim();
-                if (adminUid && adminUid !== '139595') {
-                    showToast('شناسه مدیر نادرست است', 'error');
+            // ورود مدیر فقط از طریق سرور و نشست امن HttpOnly انجام می‌شود.
+            if (username === 'parham' || username === 'radin') {
+                try {
+                    const adminRes = await fetch('/api/admin/login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'same-origin',
+                        body: JSON.stringify({ username, password })
+                    });
+                    const adminData = await adminRes.json().catch(() => ({}));
+                    if (!adminRes.ok || !adminData.ok || !adminData.user) {
+                        showToast(adminData.error || 'ورود مدیر انجام نشد', 'error');
+                        return;
+                    }
+                    currentUser = normalizeSessionUser(adminData.user);
+                    persistSession(currentUser, true);
+                    updateUIForUser(currentUser.username, true, false);
+                    updateQuotaUI();
+                    if (typeof loadUserChats === 'function') await loadUserChats();
+                    try { restoreLastChatOrNew(); } catch (e) {}
+                    closeAuthModal();
+                    showToast('ورود امن مدیر با موفقیت انجام شد');
+                    return;
+                } catch (err) {
+                    showToast('ارتباط با سرویس ورود مدیر برقرار نشد', 'error');
                     return;
                 }
-                currentUser = {
-                    username: 'Parham Khanahmadi',
-                    isAdmin: true,
-                    uid: '139595',
-                    phone: '09965817522',
-                    tier: 'Admin',
-                    plan: 'Admin',
-                    fromEitaa: false
-                };
-                persistSession(currentUser, true);
-                updateUIForUser('parham (مدیر کل)', true, false);
-                updateQuotaUI();
-                if (typeof loadUserChats === 'function') await loadUserChats();
-                try { restoreLastChatOrNew(); } catch (e) {}
-                closeAuthModal();
-                showToast('ورود مدیر کل با موفقیت انجام شد 👑');
-                return;
-            }
-            if (username === 'radin' && password === '13951395') {
-                currentUser = { username: 'radin', isVice: true, uid: 'KV-VICE-RADIN', tier: 'Vice' };
-                persistSession(currentUser, true);
-                updateUIForUser('radin (معاون)', false, true);
-                updateQuotaUI();
-                if (typeof loadUserChats === 'function') await loadUserChats();
-                try { restoreLastChatOrNew(); } catch (e) {}
-                closeAuthModal();
-                showToast('ورود معاون انجام شد');
-                return;
             }
 
             if (!uid) { showToast('شناسه حساب را وارد کنید', 'error'); return; }
