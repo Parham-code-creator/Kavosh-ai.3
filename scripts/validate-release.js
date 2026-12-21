@@ -22,7 +22,10 @@ if (fs.existsSync(migrationDir)) {
     if (!files.length) throw new Error('no numbered SQL migrations found');
     const nums = files.map(f => Number((f.match(/^\d+/) || [])[0]));
     if (new Set(nums).size !== nums.length) throw new Error('duplicate migration number');
+    if (nums.some((n, i) => n !== i + 1)) throw new Error('migration sequence must be contiguous from 001');
+    if (files.some(f => !/^\\d{3}_[a-z0-9_]+\\.sql$/i.test(f))) throw new Error('migration filename does not match server runner pattern');
     if (files.some(f => !fs.readFileSync(path.join(migrationDir, f), 'utf8').trim())) throw new Error('empty migration file');
+    console.log('Migration sequence:', files.join(', '));
   });
 } else {
   console.log('SKIP migrations: migrations/ directory not present in this checkout');
