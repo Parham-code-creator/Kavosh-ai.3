@@ -4,3 +4,7 @@ ALTER TABLE kavosh_users
 
 CREATE INDEX IF NOT EXISTS kavosh_users_username_lower_idx
   ON kavosh_users (LOWER(username));
+
+CREATE UNIQUE INDEX IF NOT EXISTS kavosh_users_legacy_uid_unique_idx
+  ON kavosh_users ((UPPER(profile->>'legacyUid')))
+  WHERE profile ? 'legacyUid';
