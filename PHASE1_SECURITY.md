@@ -168,3 +168,9 @@ Limitations: transcription depends on `GEMINI_API_KEY`; no browser recording UI 
 - Added migration `012_social_read_receipts.sql`, direct-message inbox with latest-message/unread counts, and a mark-read endpoint.
 
 Limitations: binary videos are stored in PostgreSQL, suitable only for small clips; use object storage/CDN for larger media at scale. LiveKit tokens are issued server-side, but the client UI still needs to connect to the LiveKit SDK and request microphone/camera permissions. No real-time chat transport (WebSocket) is added; persisted room chat is still HTTP polling/client-driven. Live DB migrations and end-to-end media/RTC tests are pending.
+
+
+### Phase 3 browser integration follow-through
+The existing room interface now joins using the authenticated session, refreshes room presence, loads the persisted board, and provides start/stop/leave controls. The start-call flow obtains a server-issued LiveKit token, loads the LiveKit browser SDK, requests camera/microphone permission and renders local/remote tracks. The UI also provides bounded video upload, a public/owner video gallery with inline playback, and an audio-file transcription picker that displays and copies the resulting transcript. Room chat reads now enforce membership as well as writes; the redundant board membership check was removed.
+
+Browser integration requires HTTPS, a working LiveKit service, camera/microphone permission and access to the LiveKit browser SDK CDN. The current room client has basic track rendering, not advanced device selection, reconnect UX, moderation or screen sharing.
