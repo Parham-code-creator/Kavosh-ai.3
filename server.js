@@ -1389,10 +1389,13 @@ app.post('/api/image', requireUserSession, async (req, res) => {
   }
 });
 
-app.get('/api/image/job/:id', async (req, res) => {
+app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
   try {
     const id = String(req.params.id || '');
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
+    if (!/^horde_[A-Za-z0-9_-]{8,128}$/.test(id)) {
+      return res.status(400).json({ status: 'error', error: 'شناسه پردازش تصویر معتبر نیست.' });
+    }
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
@@ -1417,6 +1420,9 @@ app.get('/api/image/job/:id', async (req, res) => {
       headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
       signal: withTimeout(10000)
     });
+    if (!stRes.ok) {
+      return res.status(502).json({ status: 'error', error: 'وضعیت پردازش از AI Horde دریافت نشد.' });
+    }
     const st = await stRes.json().catch(() => ({}));
 
     if (st.done) {
@@ -1424,6 +1430,9 @@ app.get('/api/image/job/:id', async (req, res) => {
         headers: { apikey: hordeKey, 'Client-Agent': 'KavoshAI3:1.0:kavosh-ai-3.ir' },
         signal: withTimeout(15000)
       });
+      if (!st2.ok) {
+        return res.status(502).json({ status: 'error', error: 'نتیجه پردازش از AI Horde دریافت نشد.' });
+      }
       const done = await st2.json().catch(() => ({}));
       const imageUrl = done.generations && done.generations[0] && (done.generations[0].img || done.generations[0].url);
       if (imageUrl) {
