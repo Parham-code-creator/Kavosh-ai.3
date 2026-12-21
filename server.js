@@ -1445,7 +1445,9 @@ app.post('/api/admin/legacy-import/stage', requireAdminSession, async (req, res)
     ? Object.entries(legacyActivations).map(([key,value]) => ({sourceKey:key,...(value && typeof value === 'object' ? value : {value})}))
     : [];
   const legacyPurchases = Array.isArray(v2db.purchases) ? v2db.purchases : [];
-  const counts = {user:0,receipt:0,activation:0,purchase:0};
+  const legacyChats = readLegacyChatFiles();
+  const legacyFiles = Array.isArray(v2db.files) ? v2db.files : [];
+  const counts = {user:0,receipt:0,activation:0,purchase:0,chat:0,file:0};
   const client = await pgPool.connect();
   try {
     await client.query('BEGIN');
@@ -1453,6 +1455,8 @@ app.post('/api/admin/legacy-import/stage', requireAdminSession, async (req, res)
     counts.receipt = await stageLegacyRows(client,'receipt',Array.isArray(legacyReceipts)?legacyReceipts:[]);
     counts.activation = await stageLegacyRows(client,'activation',activationRows);
     counts.purchase = await stageLegacyRows(client,'purchase',legacyPurchases);
+    counts.chat = await stageLegacyRows(client,'chat',legacyChats);
+    counts.file = await stageLegacyRows(client,'file',legacyFiles);
     await client.query(
       'INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES(NULL,$1,$2,$3,$4::jsonb)',
       ['legacy_data.staged','legacy_import','batch',JSON.stringify({counts})]
@@ -1468,6 +1472,98 @@ app.post('/api/admin/legacy-import/stage', requireAdminSession, async (req, res)
     console.error('Legacy staging failed:',error.message);
     return res.status(500).json({ok:false,error:'قرنطینهٔ اطلاعات قدیمی انجام نشد.'});
   } finally { client.release(); }
+});
+
+function readLegacyChatFiles() {
+  const rows=[];
+  try {
+    if(!fs.existsSync(CHATS_DIR)) return rows;
+    for(const name of fs.readdirSync(CHATS_DIR).filter(x=>x.endsWith('.json')).slice(0,2000)) {
+      try {
+        const full=path.join(CHATS_DIR,name);
+        const stat=fs.statSync(full);
+        if(!stat.isFile() || stat.size>5*1024*1024) continue;
+        const parsed=JSON.parse(fs.readFileSync(full,'utf8'));
+        rows.push({legacyOwnerRef:name.replace(/\\.json$/i,''),chats:Array.isArray(parsed)?parsed:(Array.isArray(parsed.chats)?parsed.chats:[])});
+      } catch(_) {}
+    }
+  } catch(_) {}
+  return rows;
+}
+function linkedLegacyOwnerQuery(client, legacyUserRef) {
+  return client.query(
+    "SELECT DISTINCT linked_user_id FROM kavosh_legacy_import_rows WHERE kind='user' AND status='linked' AND (source_key=$1 OR payload->>'username'=$1 OR payload->>'email'=$1 OR payload->>'phone'=$1 OR payload->>'eitaaId'=$1) AND linked_user_id IS NOT NULL",
+    [String(legacyUserRef||'').trim()]
+  );
+}
+app.post('/api/admin/legacy-import/import-chat', requireAdminSession, async (req,res) => {
+  if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  const {legacyRowId,legacyUserRef}=req.body||{};
+  if(!legacyRowId||!legacyUserRef) return res.status(400).json({ok:false,error:'شناسهٔ گفتگو و مرجع حساب قدیمی الزامی است.'});
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const staged=await client.query("SELECT id,kind,payload,status FROM kavosh_legacy_import_rows WHERE id=$1 FOR UPDATE",[legacyRowId]);
+    if(!staged.rows.length||staged.rows[0].kind!=='chat'){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'گفتگوی قرنطینه‌شده پیدا نشد.'});}
+    if(staged.rows[0].status==='linked'){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'این گفتگو قبلاً منتقل شده است.'});}
+    const owners=await linkedLegacyOwnerQuery(client,legacyUserRef);
+    const ids=[...new Set(owners.rows.map(x=>x.linked_user_id))];
+    if(ids.length!==1){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'ابتدا حساب قدیمی را به‌طور یکتا متصل کنید.'});}
+    const payload=staged.rows[0].payload||{};
+    const chats=Array.isArray(payload.chats)?payload.chats:[];
+    if(!chats.length||chats.length>500){await client.query('ROLLBACK');return res.status(400).json({ok:false,error:'ساختار یا تعداد گفتگوها معتبر نیست.'});}
+    const size=Buffer.byteLength(JSON.stringify(chats),'utf8');
+    if(size>5*1024*1024){await client.query('ROLLBACK');return res.status(413).json({ok:false,error:'حجم تاریخچه بیش از ۵ مگابایت است.'});}
+    const current=await client.query('SELECT chats FROM kavosh_user_chats WHERE user_id=$1 FOR UPDATE',[ids[0]]);
+    const merged=new Map();
+    for(const item of [...(current.rows[0]?.chats||[]),...chats]) {
+      if(!item||typeof item!=='object') continue;
+      const key=String(item.id||item.chatId||JSON.stringify(item).slice(0,160));
+      const prev=merged.get(key);
+      if(!prev || Number(item.updatedAt||item.ts||0)>=Number(prev.updatedAt||prev.ts||0)) merged.set(key,item);
+    }
+    const finalChats=[...merged.values()].slice(-500);
+    if(Buffer.byteLength(JSON.stringify(finalChats),'utf8')>5*1024*1024){await client.query('ROLLBACK');return res.status(413).json({ok:false,error:'ترکیب تاریخچه‌ها بیش از ۵ مگابایت می‌شود.'});}
+    await client.query("INSERT INTO kavosh_user_chats(user_id,chats) VALUES($1,$2::jsonb) ON CONFLICT(user_id) DO UPDATE SET chats=EXCLUDED.chats,updated_at=NOW()",[ids[0],JSON.stringify(finalChats)]);
+    await client.query("UPDATE kavosh_legacy_import_rows SET status='linked',linked_user_id=$2,reviewed_at=NOW() WHERE id=$1",[legacyRowId,ids[0]]);
+    await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES(NULL,'legacy_chat.imported','user_chat',$1,$2::jsonb)",[ids[0],JSON.stringify({legacyRowId,count:chats.length})]);
+    await client.query('COMMIT');
+    res.json({ok:true,imported:chats.length,total:finalChats.length,ownerId:ids[0]});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Legacy chat import failed:',error.message);
+    res.status(500).json({ok:false,error:'انتقال تاریخچه گفتگو انجام نشد.'});
+  } finally {client.release();}
+});
+app.post('/api/admin/legacy-import/import-file', requireAdminSession, async (req,res) => {
+  if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  const {legacyRowId,legacyUserRef}=req.body||{};
+  if(!legacyRowId||!legacyUserRef) return res.status(400).json({ok:false,error:'شناسهٔ فایل و مرجع حساب قدیمی الزامی است.'});
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const staged=await client.query("SELECT id,kind,payload,status FROM kavosh_legacy_import_rows WHERE id=$1 FOR UPDATE",[legacyRowId]);
+    if(!staged.rows.length||staged.rows[0].kind!=='file'){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'فایل قرنطینه‌شده پیدا نشد.'});}
+    if(staged.rows[0].status==='linked'){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'این فایل قبلاً منتقل شده است.'});}
+    const owners=await linkedLegacyOwnerQuery(client,legacyUserRef);
+    const ids=[...new Set(owners.rows.map(x=>x.linked_user_id))];
+    if(ids.length!==1){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'ابتدا حساب قدیمی را به‌طور یکتا متصل کنید.'});}
+    const p=staged.rows[0].payload||{};
+    const name=String(p.name||p.filename||'legacy-file.txt').replace(/[\\/\\\\]/g,'_').slice(0,120);
+    const content=typeof p.content==='string'?p.content:(typeof p.text==='string'?p.text:'');
+    const size=Buffer.byteLength(content,'utf8');
+    if(!content||size>2*1024*1024){await client.query('ROLLBACK');return res.status(413).json({ok:false,error:'محتوای فایل خالی یا بیش از ۲ مگابایت است.'});}
+    const id='legacy_'+require('crypto').randomUUID();
+    await client.query('INSERT INTO kavosh_user_files(id,user_id,name,mime_type,content_text,size_bytes) VALUES($1,$2,$3,$4,$5,$6)',[id,ids[0],name,String(p.mimeType||p.mime_type||'text/plain').slice(0,120),content,size]);
+    await client.query("UPDATE kavosh_legacy_import_rows SET status='linked',linked_user_id=$2,reviewed_at=NOW() WHERE id=$1",[legacyRowId,ids[0]]);
+    await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES(NULL,'legacy_file.imported','user_file',$1,$2::jsonb)",[id,JSON.stringify({legacyRowId,ownerId:ids[0],size})]);
+    await client.query('COMMIT');
+    res.json({ok:true,id,name,size,ownerId:ids[0]});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Legacy file import failed:',error.message);
+    res.status(500).json({ok:false,error:'انتقال فایل انجام نشد.'});
+  } finally {client.release();}
 });
 
 app.get('/api/admin/legacy-import/summary', requireAdminSession, async (req,res) => {
