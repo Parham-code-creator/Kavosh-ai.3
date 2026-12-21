@@ -280,3 +280,15 @@ check('image quota refunds explicit provider failures only when no provider succ
   if (!route.includes("refundUserQuotaReservation(req.auth.userId,'image',requestId)")) throw new Error('image route must refund explicit failures');
   if (!(route.indexOf("if(quotaReserved&&providerResponded){await refundUserQuotaReservation") < route.indexOf("return res.status(500).json({"))) throw new Error('image route must refund only after all providers fail');
 });
+
+check('generated image provider outputs are signature-checked and size-bounded', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.post('/api/image'");
+  const end = source.indexOf("\n});", start) + 4;
+  const route = source.slice(start, end);
+  if (!route.includes('buffer.length>12*1024*1024')) throw new Error('generated image output must be capped at 12 MB');
+  if (!route.includes("Buffer.from('89504e470d0a1a0a','hex')") || !route.includes("buffer[0]===0xff")) throw new Error('PNG and JPEG output signatures must be checked');
+  if (!route.includes('contentLength>12*1024*1024')) throw new Error('HF response content length must be bounded before buffering');
+  if (!route.includes('imageBytes.toString(\'base64\')!==b64')) throw new Error('Gemini image base64 must be canonical');
+  if (!route.includes('encodeURIComponent(geminiKey)')) throw new Error('Gemini API key must be URL-encoded');
+});
