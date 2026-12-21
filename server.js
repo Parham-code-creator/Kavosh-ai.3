@@ -131,15 +131,16 @@ function readCookieValue(req, name) {
 function hashUserSessionToken(token) {
   return require('crypto').createHash('sha256').update(String(token)).digest('hex');
 }
-async function createUserSession(user) {
+async function createUserSession(user, authMethod = 'password') {
   if (!pgPool || !dbReady) throw new Error('User session database is not ready');
   const crypto = require('crypto');
   const token = crypto.randomBytes(32).toString('base64url');
   const tokenHash = hashUserSessionToken(token);
   const sessionId = crypto.randomUUID();
+  const verifiedMethod = ['otp','eitaa'].includes(authMethod);
   await pgPool.query(
-    'INSERT INTO kavosh_auth_sessions (id,user_id,token_hash,expires_at) VALUES ($1,$2,$3,NOW() + INTERVAL \'30 days\')',
-    [sessionId, user.id, tokenHash]
+    'INSERT INTO kavosh_auth_sessions (id,user_id,token_hash,expires_at,auth_method,verified_at) VALUES ($1,$2,$3,NOW() + INTERVAL \'30 days\',$4,CASE WHEN $5 THEN NOW() ELSE NULL END)',
+    [sessionId, user.id, tokenHash, authMethod, verifiedMethod]
   );
   return { token, expiresIn: 30 * 24 * 60 * 60 };
 }
@@ -151,7 +152,7 @@ async function resolveUserSession(req) {
   const token = readCookieValue(req, 'kavosh_user_session');
   if (!token || token.length < 40) return null;
   const result = await pgPool.query(
-    "SELECT s.id AS session_id, u.id, u.username, u.eitaa_id, u.email, u.phone, u.display_name, u.role, u.tier, u.status, u.profile FROM kavosh_auth_sessions s JOIN kavosh_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.status='active' LIMIT 1",
+    "SELECT s.id AS session_id, s.auth_method, s.verified_at, u.id, u.username, u.eitaa_id, u.email, u.phone, u.display_name, u.role, u.tier, u.status, u.profile FROM kavosh_auth_sessions s JOIN kavosh_users u ON u.id=s.user_id WHERE s.token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at > NOW() AND u.status='active' LIMIT 1",
     [hashUserSessionToken(token)]
   );
   if (!result.rows.length) return null;
@@ -162,7 +163,7 @@ async function requireUserSession(req, res, next) {
   try {
     const user = await resolveUserSession(req);
     if (!user) return res.status(401).json({ ok: false, error: 'برای ادامه وارد حساب کاربری شوید.' });
-    req.auth = { userId: user.id, role: user.role, user };
+    req.auth = { userId: user.id, role: user.role, user, authMethod: user.auth_method, verifiedAt: user.verified_at };
     next();
   } catch (error) {
     console.error('User session lookup failed:', error.message);
@@ -300,6 +301,63 @@ app.post('/api/auth/password/login', async (req, res) => {
     console.error('Password login failed:', error.message);
     res.status(503).json({ok:false,error:'ورود انجام نشد؛ دوباره تلاش کنید.'});
   }
+});
+
+// Password recovery and legacy-account linking require a recently verified OTP/Eitaa session.
+const passwordResetAttempts = new Map();
+function requireRecentIdentityVerification(req, res, next) {
+  const verifiedAt = req.auth && req.auth.verified_at ? new Date(req.auth.verified_at).getTime() : 0;
+  const method = req.auth && req.auth.auth_method;
+  if (!['otp','eitaa'].includes(method) || !verifiedAt || Date.now() - verifiedAt > 10 * 60 * 1000) {
+    return res.status(403).json({ok:false,error:'برای این عملیات ابتدا با کد یک‌بارمصرف یا ایتا احراز هویت کنید.'});
+  }
+  next();
+}
+app.post('/api/auth/password/set', requireUserSession, requireRecentIdentityVerification, async (req,res) => {
+  try {
+    const password=String((req.body||{}).password||'');
+    if(password.length<8 || password.length>72 || !/[A-Za-z]/.test(password) || !/\\d/.test(password) || !/[@#$%!&*]/.test(password))
+      return res.status(400).json({ok:false,error:'رمز باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.'});
+    const hash=await hashLocalPassword(password);
+    await pgPool.query('UPDATE kavosh_users SET password_hash=$2,updated_at=NOW() WHERE id=$1 AND status=\'active\'',[req.auth.userId,hash]);
+    await pgPool.query("UPDATE kavosh_auth_sessions SET revoked_at=NOW() WHERE user_id=$1 AND id<>$2 AND revoked_at IS NULL",[req.auth.userId,req.auth.user.session_id || '']);
+    res.json({ok:true,message:'رمز عبور با موفقیت تنظیم شد. نشست فعلی فعال باقی ماند.'});
+  } catch(error) {
+    console.error('Password reset failed:',error.message);
+    res.status(503).json({ok:false,error:'تنظیم رمز عبور انجام نشد.'});
+  }
+});
+app.post('/api/legacy-account/link', requireUserSession, requireRecentIdentityVerification, async (req,res) => {
+  if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const rows=await client.query("SELECT id,payload,status,linked_user_id FROM kavosh_legacy_import_rows WHERE kind='user' AND status IN ('pending','linked') ORDER BY id FOR UPDATE");
+    const matches=[];
+    for(const row of rows.rows) {
+      const match=await findVerifiedIdentityMatch(client,row.payload,req.auth.userId);
+      if(match.ok) matches.push(row);
+    }
+    if(matches.length!==1) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ok:false,error:matches.length?'چند حساب قدیمی با این هویت تطبیق دارند؛ بررسی مدیر لازم است.':'حساب قدیمی منطبق پیدا نشد یا داده‌های قدیمی هنوز وارد مرحله بررسی نشده‌اند.'});
+    }
+    const row=matches[0];
+    if(row.status==='linked' && row.linked_user_id!==req.auth.userId) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ok:false,error:'این حساب قدیمی قبلاً به حساب دیگری متصل شده است.'});
+    }
+    if(row.status!=='linked') {
+      await client.query("UPDATE kavosh_legacy_import_rows SET status='linked',linked_user_id=$2,reviewed_at=NOW() WHERE id=$1",[row.id,req.auth.userId]);
+      await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'legacy_user.self_linked','legacy_user',$2,'{\\"method\\":\\"recent_verified_identity\\"}'::jsonb)",[req.auth.userId,row.id]);
+    }
+    await client.query('COMMIT');
+    res.json({ok:true,linked:true,alreadyLinked:row.status==='linked'});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Self-service legacy account link failed:',error.message);
+    res.status(500).json({ok:false,error:'اتصال امن حساب قدیمی انجام نشد.'});
+  } finally {client.release();}
 });
 
 app.get('/api/auth/me', requireUserSession, (req,res) => {
@@ -589,7 +647,7 @@ app.post('/api/verify-otp', async (req, res) => {
       const result = await verifyDatabaseOtp(key, code);
       if (result.ok) {
         const user = await upsertOtpUser(key);
-        const session = await createUserSession(user);
+        const session = await createUserSession(user, 'otp');
         setUserSessionCookie(res, session.token, session.expiresIn);
         return res.json({ ok: true, verified: true, authenticated: true, user: { uid: user.id, username: user.username || user.email || user.phone || ('user_' + user.id.slice(0,8)), email: user.email, phone: user.phone, displayName: user.display_name, tier: user.tier, role: user.role } });
       }
@@ -1829,7 +1887,7 @@ app.post('/api/eitaa-auth', async (req, res) => {
     const userPayload = buildEitaaUserPayload(u, result.deviceId);
     if (!pgPool || !dbReady) return res.status(503).json({ ok:false, error:'پایگاه دادهٔ نشست آماده نیست.' });
     const dbUser = await upsertEitaaUser(userPayload);
-    const session = await createUserSession(dbUser);
+    const session = await createUserSession(dbUser, 'eitaa');
     setUserSessionCookie(res, session.token, session.expiresIn);
     return res.json({ ok:true, verified:true, warning:null, authenticated:true, user:userPayload });
   } catch (e) {
