@@ -45,3 +45,11 @@ The legacy `isMasterAdminPhone` check and its browser-side role mutation were re
 The server now applies `migrations/001_security_foundation.sql` during PostgreSQL startup before marking persistence ready. Applied versions are tracked in `kavosh_schema_migrations`. A PostgreSQL advisory transaction lock serializes migration startup across multiple Render instances, and the schema plus migration record are committed atomically. If the required migration file is missing or SQL application fails while `DATABASE_URL` is configured, startup fails rather than reporting persistence as ready.
 
 This step creates the normalized schema foundation; it does not yet migrate existing JSON-file users/receipts into those tables, issue ordinary-user sessions, or switch the frontend identity flow. Those remain the next implementation tasks. Syntax checks pass, but a live Render/PostgreSQL migration test has not yet been run from this branch.
+
+
+## Durable OTP implementation
+When `DATABASE_URL` is configured, OTP challenges are now stored in `kavosh_otp_challenges` rather than process memory. Only an HMAC digest of the code is stored; the destination is represented by a SHA-256 hash. Verification locks the challenge row, checks expiry and attempt count, increments failed attempts atomically, and consumes a successful or locked challenge. Resend throttling is enforced in PostgreSQL under a per-destination advisory transaction lock, so it works across server instances and survives restarts. Failed delivery consumes the reserved challenge.
+
+The OTP HMAC uses `KAVOSH_OTP_SECRET` when configured, otherwise `KAVOSH_SESSION_SECRET`. The chosen secret must be at least 32 characters and must remain stable; changing it invalidates outstanding OTP challenges. Keep it only in Render Environment, never in source control or chat. For local development without `DATABASE_URL`, the prior in-memory OTP fallback remains.
+
+This change does not yet create a normal-user login session after successful OTP verification; the existing API response remains `{ ok: true, verified: true }` for frontend compatibility. Session issuance and linking the verified destination to a PostgreSQL user account are the next step. Live SMS/email delivery and PostgreSQL runtime behavior still require deployment-side tests.
