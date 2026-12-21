@@ -77,6 +77,18 @@ check('upload validation precedes quota consumption', () => {
   const uploadEnd = source.indexOf("\n});", uploadStart) + 4;
   if (!source.slice(uploadStart, uploadEnd).includes("['text/plain','text/markdown','text/csv','application/json']")) throw new Error('file upload MIME allowlist is missing');
 });
+check('audio uploads validate size, canonical base64 and container signatures before quota', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.post('/api/audio/transcribe'");
+  const end = source.indexOf("\n});", start) + 4;
+  const route = source.slice(start, end);
+  const quota = route.indexOf('consumeUserQuota');
+  for (const token of ['buffer.length>8*1024*1024','buffer.toString(\'base64\')!==data','isWebm','isWav','isMp4','isOgg','isFlac','isMp3','signatureOk']) {
+    if (!route.includes(token)) throw new Error('audio upload validation missing: ' + token);
+  }
+  if (!(route.indexOf('signatureOk') < quota) || !(route.indexOf('buffer.length>8*1024*1024') < quota)) throw new Error('audio bytes and signature must be validated before quota consumption');
+  if (!route.includes('data.length>Math.ceil(8*1024*1024/3)*4+4')) throw new Error('audio encoded payload must be bounded before decoding');
+});
 check('admin session cookie parsing and claim validation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf('function readAdminSession(req)');
