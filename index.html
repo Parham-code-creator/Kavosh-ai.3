@@ -1735,27 +1735,7 @@
             try { persistSession(currentUser, true); } catch (e) {}
             const phoneEl = document.getElementById('profile-phone');
             if (phoneEl) phoneEl.value = d;
-            // اگر شماره مدیر است، دسترسی مدیر بده
-            if (isMasterAdminPhone(d)) {
-                currentUser.isAdmin = true;
-                currentUser.username = 'Parham Khanahmadi';
-                currentUser.displayName = 'Parham Khanahmadi';
-                currentUser.tier = 'Admin';
-                try {
-                    const idx = usersDB.findIndex(u => u.eitaaId === currentUser.eitaaId || u.username === currentUser.username);
-                    if (idx >= 0) {
-                        usersDB[idx].isAdmin = true;
-                        usersDB[idx].username = 'Parham Khanahmadi';
-                        usersDB[idx].displayName = 'Parham Khanahmadi';
-                        usersDB[idx].phone = d;
-                        usersDB[idx].tier = 'Admin';
-                        localStorage.setItem('kavosh_users', JSON.stringify(usersDB));
-                    }
-                } catch (e) {}
-                try { updateUIForUser('Parham Khanahmadi (مدیر کل)', true, false); } catch (e) {}
-                try { persistSession(currentUser, true); } catch (e) {}
-                return true;
-            }
+            // شماره تلفن صرفاً اطلاعات پروفایل است؛ نقش مدیر فقط از نشست تأییدشدهٔ سرور می‌آید.
             return true;
         }
 
@@ -5826,10 +5806,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }, extra || {}));
             }
             savePurchaseHistory(username, list);
-        }
-        function isMasterAdminPhone(phone) {
-            const d = String(phone || '').replace(/\D/g, '');
-            return d === '09965817522' || d === '989965817522' || d.endsWith('9965817522');
         }
         function renderProfileSubscription() {
             if (!currentUser) return;
