@@ -5128,28 +5128,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const email = (document.getElementById('login-email')?.value || '').trim().toLowerCase();
             const btn = document.getElementById('btn-login-otp');
 
-            // فقط مدیر: کد سیستمی
-            const isAdminCreds = username === 'parham' && password === '13951395';
-            if (isAdminCreds) {
-                const otpInput = document.getElementById('login-otp');
-                if (otpInput) otpInput.value = '139595';
-                const emailInput = document.getElementById('login-email');
-                if (emailInput) emailInput.value = email || 'parham@kavosh.ir';
-                showToast('کد تأیید ثبت شد');
-                if (btn) {
-                    btn.disabled = true;
-                    let left = 60;
-                    btn.textContent = left + 'ث';
-                    if (loginOtpTimer) clearInterval(loginOtpTimer);
-                    loginOtpTimer = setInterval(() => {
-                        left--;
-                        btn.textContent = left > 0 ? (left + 'ث') : 'ارسال کد';
-                        if (left <= 0) { clearInterval(loginOtpTimer); btn.disabled = false; }
-                    }, 1000);
-                }
-                return;
-            }
-
             if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showToast('ایمیل معتبر وارد کنید', 'error'); return; }
             if (btn) { btn.disabled = true; btn.textContent = '...'; }
             try {
@@ -5245,18 +5223,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const norm = (p) => String(p || '').replace(/\D/g, '').replace(/^98/, '0');
             const p = norm(phone);
             let user = usersDB.find(u => norm(u.phone) === p);
-            // مدیر با شماره خاص
-            if (!user && (p === '09000000000' || p.endsWith('000000000'))) {
-                user = {
-                    username: 'parham',
-                    password: '13951395',
-                    uid: '139595',
-                    phone: '09000000000',
-                    isAdmin: true,
-                    tier: 'Admin',
-                    plan: 'Admin'
-                };
-            }
             if (!user) {
                 showToast('حسابی با این شماره یافت نشد', 'error');
                 return;
