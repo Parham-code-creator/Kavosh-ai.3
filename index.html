@@ -3363,10 +3363,70 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             showToast(currentLang === 'en' ? 'Download started' : 'دانلود شروع شد');
         }
 
-        function loadUserChats() {
+        let chatSyncTimer = null;
+        let chatSyncInFlight = false;
+        let chatSyncQueued = false;
+
+        async function persistChats() {
+            if (!currentUser) return;
+            if (chatSyncTimer) clearTimeout(chatSyncTimer);
+            chatSyncTimer = setTimeout(async function () {
+                if (chatSyncInFlight) { chatSyncQueued = true; return; }
+                chatSyncInFlight = true;
+                try {
+                    const auth = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                    if (!auth.ok) return; // Local-only legacy sessions are never treated as server-authenticated.
+                    const response = await fetch('/api/user-chats', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ chats: Array.isArray(chatsDB) ? chatsDB.slice(-500) : [] })
+                    });
+                    if (!response.ok) {
+                        const detail = await response.json().catch(function(){ return {}; });
+                        console.warn('Cloud chat sync not completed:', detail.error || response.status);
+                    }
+                } catch (e) {
+                    console.warn('Cloud chat sync unavailable; local history retained.', e);
+                } finally {
+                    chatSyncInFlight = false;
+                    if (chatSyncQueued) {
+                        chatSyncQueued = false;
+                        persistChats();
+                    }
+                }
+            }, 900);
+        }
+
+        async function loadUserChats() {
             if (!currentUser) return;
             try { chatsDB = JSON.parse(localStorage.getItem(`kavosh_chats_${currentUser.username}`)) || []; } catch(e) { chatsDB = []; }
             renderChatHistoryList();
+            try {
+                const auth = await fetch('/api/auth/me', { credentials: 'same-origin' });
+                if (!auth.ok) return;
+                const response = await fetch('/api/user-chats', { credentials: 'same-origin' });
+                if (!response.ok) return;
+                const remote = await response.json();
+                const merged = new Map();
+                (Array.isArray(remote.chats) ? remote.chats : []).forEach(function(chat){ if (chat && chat.id) merged.set(String(chat.id), chat); });
+                (Array.isArray(chatsDB) ? chatsDB : []).forEach(function(chat){
+                    if (!chat || !chat.id) return;
+                    const key = String(chat.id), previous = merged.get(key);
+                    if (!previous || Number(chat.updatedAt || 0) >= Number(previous.updatedAt || 0)) merged.set(key, chat);
+                });
+                chatsDB = Array.from(merged.values()).sort(function(a,b){ return Number(b.updatedAt||0)-Number(a.updatedAt||0); }).slice(0,500);
+                try { localStorage.setItem(`kavosh_chats_${currentUser.username}`, JSON.stringify(chatsDB)); } catch(e) {}
+                renderChatHistoryList();
+                // Import only the currently signed-in browser's legacy history into this authenticated account.
+                await fetch('/api/user-chats', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chats: chatsDB })
+                });
+            } catch (e) {
+                console.warn('Cloud chat history could not be loaded; local history retained.', e);
+            }
         }
 
 
@@ -6597,15 +6657,18 @@ async function v2KnowIngest(){
   var text=(document.getElementById('v2-know-text')||{}).value||'';
   var out=document.getElementById('v2-know-out');
   try{
-    var d=await (await fetch('/api/knowledge/ingest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title,text:text,user:v2User()})})).json();
-    out.textContent=d.ok?('ذخیره: '+d.id):(d.error||'خطا');
+    var response=await fetch('/api/knowledge/ingest',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:title,text:text})});
+    var d=await response.json();
+    out.textContent=d.ok?('ذخیره: '+d.id):(d.error||(response.status===401?'برای ذخیره دانش ابتدا با ورود امن حساب شوید.':'خطا'));
   }catch(e){ out.textContent='خطا'; }
 }
 async function v2KnowSearch(){
   var q=(document.getElementById('v2-know-title')||{}).value||'';
   var out=document.getElementById('v2-know-out');
   try{
-    var d=await (await fetch('/api/knowledge/search?q='+encodeURIComponent(q)+'&user='+encodeURIComponent(v2User()))).json();
+    var response=await fetch('/api/knowledge/search?q='+encodeURIComponent(q),{credentials:'same-origin'});
+    var d=await response.json();
+    if(!response.ok){out.textContent=d.error||(response.status===401?'برای جستجو ابتدا با ورود امن حساب شوید.':'خطا');return;}
     out.innerHTML=(d.items||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80"><b>'+String(x.title||'').replace(/</g,'&lt;')+'</b><div>'+String(x.snippet||'').replace(/</g,'&lt;')+'</div></div>';}).join('')||'چیزی نیست';
   }catch(e){ out.textContent='خطا'; }
 }
