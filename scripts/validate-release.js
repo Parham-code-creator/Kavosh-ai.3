@@ -1,0 +1,34 @@
+'use strict';
+// Offline release checks: syntax and migration-file integrity only (no live services).
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const root = path.resolve(__dirname, '..');
+const failures = [];
+function check(label, fn) { try { fn(); console.log('PASS', label); } catch (e) { failures.push(label + ': ' + e.message); console.error('FAIL', label, '-', e.message); } }
+const serverPath = path.join(root, 'server.js');
+const htmlPath = path.join(root, 'index.html');
+check('server.js syntax', () => new vm.Script(fs.readFileSync(serverPath, 'utf8'), { filename: 'server.js' }));
+check('index.html exists', () => { if (!fs.existsSync(htmlPath)) throw new Error('index.html missing'); });
+if (fs.existsSync(htmlPath)) {
+  const html = fs.readFileSync(htmlPath, 'utf8');
+  const scripts = [...html.matchAll(/<script\\b[^>]*>([\\s\\S]*?)<\\/script>/gi)].map(m => m[1]).filter(s => s.trim());
+  check('inline browser scripts (' + scripts.length + ')', () => { if (!scripts.length) throw new Error('no inline scripts found'); scripts.forEach((s, i) => new vm.Script(s, { filename: 'index.html:inline-' + (i + 1) })); });
+}
+const migrationDir = path.join(root, 'migrations');
+if (fs.existsSync(migrationDir)) {
+  const files = fs.readdirSync(migrationDir).filter(f => /^\\d+.*\\.sql$/i.test(f)).sort();
+  check('migration numbering and non-empty SQL (' + files.length + ')', () => {
+    if (!files.length) throw new Error('no numbered SQL migrations found');
+    const nums = files.map(f => Number((f.match(/^\\d+/) || [])[0]));
+    if (new Set(nums).size !== nums.length) throw new Error('duplicate migration number');
+    if (files.some(f => !fs.readFileSync(path.join(migrationDir, f), 'utf8').trim())) throw new Error('empty migration file');
+  });
+} else {
+  console.log('SKIP migrations: migrations/ directory not present in this checkout');
+}
+const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
+const missing = required.filter(k => !process.env[k]);
+console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
+if (failures.length) { console.error('\\n' + failures.join('\\n')); process.exitCode = 1; }
+else console.log('\\nOffline checks passed. Live DB/provider/browser tests are not performed by this script.');
