@@ -2830,7 +2830,7 @@ app.post('/api/room/heartbeat', requireUserSession, async (req,res) => {
 });
 app.get('/api/room/board', requireUserSession, async (req,res) => {
   try {
-    const room=String(req.query.room||'lobby').slice(0,80); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'}); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
+    const room=String(req.query.room||'lobby').slice(0,80); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
     const q=await pgPool.query("SELECT board FROM kavosh_rooms WHERE room_key=$1",[room]);
     res.json({ok:true,board:q.rows[0]?.board||''});
   } catch(e){res.status(503).json({ok:false,error:'دریافت تخته اتاق انجام نشد.'});}
@@ -2844,7 +2844,7 @@ app.post('/api/room/board', requireUserSession, async (req,res) => {
 });
 app.get('/api/room/chat', requireUserSession, async (req,res) => {
   try {
-    const room=String(req.query.room||'lobby').slice(0,80);
+    const room=String(req.query.room||'lobby').slice(0,80); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
     const q=await pgPool.query("SELECT m.id,m.body AS text,m.created_at AS ts,u.username AS \"user\" FROM kavosh_room_posts m JOIN kavosh_users u ON u.id=m.user_id WHERE m.room_key=$1 ORDER BY m.created_at DESC LIMIT 100",[room]);
     res.json({ok:true,items:q.rows.reverse()});
   } catch(e){res.status(503).json({ok:false,error:'دریافت گفتگوی اتاق انجام نشد.'});}
