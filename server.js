@@ -249,6 +249,7 @@ app.post('/api/auth/password/register', async (req, res) => {
     const phone = String((req.body && req.body.phone) || '').replace(/\D/g, '');
     const password = String((req.body && req.body.password) || '');
     if (!/^[\p{L}\p{N}_.-]{3,40}$/u.test(username)) return res.status(400).json({ok:false,error:'نام کاربری باید ۳ تا ۴۰ نویسه معتبر باشد.'});
+    if (['parham','radin'].includes(username) || username === String(process.env.KAVOSH_ADMIN_USERNAME || '').toLowerCase()) return res.status(409).json({ok:false,error:'این نام کاربری رزرو شده است.'});
     if (!/^\d{10,15}$/.test(phone)) return res.status(400).json({ok:false,error:'شماره تلفن معتبر نیست.'});
     if (password.length < 8 || password.length > 72 || !/[A-Za-z]/.test(password) || !/\d/.test(password) || !/[@#$%!&*]/.test(password)) return res.status(400).json({ok:false,error:'رمز باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.'});
     const passwordHash = await hashLocalPassword(password);
