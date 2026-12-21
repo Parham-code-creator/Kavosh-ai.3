@@ -836,7 +836,43 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
       if(!message||!['system','user','assistant'].includes(message.role))return res.status(400).json({error:{message:'ساختار پیام معتبر نیست.'}});
       if(typeof message.content==='string'&&message.content.length>30000)return res.status(413).json({error:{message:'متن پیام بیش از حد طولانی است.'}});
     }
-    if(Array.isArray(req.body.images)&&req.body.images.length>4)return res.status(413).json({error:{message:'حداکثر ۴ تصویر در هر درخواست مجاز است.'}});
+    const imageInputs=[];
+    for(const message of messages){
+      if(Array.isArray(message.content)){
+        for(const part of message.content){
+          const inline=part&&(part.inline_data||part.inlineData);
+          if(inline)imageInputs.push({data:inline.data,mime:inline.mime_type||inline.mimeType||'image/jpeg'});
+        }
+      }
+      if(Array.isArray(message.images))for(const image of message.images)imageInputs.push(image||{});
+    }
+    if(Array.isArray(req.body.images))for(const image of req.body.images)imageInputs.push(image||{});
+    if(imageInputs.length>4)return res.status(413).json({error:{message:'حداکثر ۴ تصویر در هر درخواست مجاز است.'}});
+    let totalImageBytes=0;
+    for(const image of imageInputs){
+      let data=image.data||image.base64||'';
+      let mime=String(image.mime||image.mimeType||image.mime_type||'image/jpeg').toLowerCase().split(';')[0];
+      if(typeof data!=='string')return res.status(400).json({error:{message:'داده تصویر معتبر نیست.'}});
+      if(data.startsWith('data:')){
+        const match=data.match(/^data:([^;]+);base64,(.+)$/s);
+        if(!match)return res.status(400).json({error:{message:'ساختار تصویر معتبر نیست.'}});
+        mime=match[1].toLowerCase();data=match[2];
+      }
+      if(!['image/jpeg','image/png','image/webp','image/gif'].includes(mime)||
+         data.length<8||data.length>Math.ceil(8*1024*1024/3)*4+4||
+         !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(data))
+        return res.status(400).json({error:{message:'نوع یا داده تصویر پشتیبانی نمی‌شود.'}});
+      const bytes=Buffer.from(data,'base64');
+      if(!bytes.length||bytes.length>8*1024*1024||bytes.toString('base64')!==data)
+        return res.status(413).json({error:{message:'حجم یا کدگذاری تصویر معتبر نیست.'}});
+      const validSignature=mime==='image/jpeg'?bytes.length>=3&&bytes[0]===0xff&&bytes[1]===0xd8&&bytes[2]===0xff:
+        mime==='image/png'?bytes.length>=8&&bytes.subarray(0,8).equals(Buffer.from('89504e470d0a1a0a','hex')):
+        mime==='image/webp'?bytes.length>=12&&bytes.subarray(0,4).toString('ascii')==='RIFF'&&bytes.subarray(8,12).toString('ascii')==='WEBP':
+        bytes.length>=6&&['GIF87a','GIF89a'].includes(bytes.subarray(0,6).toString('ascii'));
+      if(!validSignature)return res.status(400).json({error:{message:'امضای فایل با نوع تصویر انتخاب‌شده مطابقت ندارد.'}});
+      totalImageBytes+=bytes.length;
+      if(totalImageBytes>16*1024*1024)return res.status(413).json({error:{message:'مجموع حجم تصاویر نباید بیشتر از ۱۶ مگابایت باشد.'}});
+    }
     const metered=await consumeUserQuota(req.auth.userId,'chat',1,requestId);
     if(!metered.ok)return res.status(metered.duplicate?409:429).json({error:{message:metered.duplicate?'این درخواست قبلاً ثبت شده است.':'سهمیه گفتگوی ماهانه تمام شده است.'},usage:metered});
     const contents = [];
