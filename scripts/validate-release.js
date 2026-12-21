@@ -328,7 +328,7 @@ check('social write endpoints use shared database-backed rate limits', () => {
     const start = source.indexOf(route);
     const end = source.indexOf("\\n});", start) + 4;
     const body = source.slice(start, end);
-    if (!body.includes("consumeAuthLimit('" + bucket + "',req.auth.userId," + maximum + ",5*60*1000)")) throw new Error(route + ' must have a shared per-user write limit');
+    if (!body.includes("consumeAuthLimit('" + bucket + "',req.auth.userId," + maximum + ",10*1000)")) throw new Error(route + ' must have a shared per-user write limit');
     if (!body.includes("return res.status(429)")) throw new Error(route + ' must reject over-limit writes');
   }
 });
