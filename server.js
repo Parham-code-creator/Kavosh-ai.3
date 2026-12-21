@@ -1678,7 +1678,7 @@ app.post('/api/purchases', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/purchases/update', (req, res) => {
+app.post('/api/purchases/update', requireAdminSession, (req, res) => {
   const id = String((req.body && req.body.id) || '');
   const status = String((req.body && req.body.status) || 'pending');
   const item = v2db.purchases.find(p => p.id === id);
@@ -2024,7 +2024,7 @@ app.post('/api/files/upload', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.get('/api/owner/requests/today', (req, res) => {
+app.get('/api/owner/requests/today', requireAdminSession, (req, res) => {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const items = v2db.purchases.filter(p => p.ts >= start.getTime());
