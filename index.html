@@ -2691,6 +2691,7 @@
                 }
                 conversationMemory.push({ role: 'user', content: userContent });
                 while (conversationMemory.length > (hasImages ? 16 : 200)) conversationMemory.shift();
+                conversationMemory = sanitizeConversationMemory(conversationMemory);
                 try {
                     if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
                 } catch (e) {}
