@@ -2834,7 +2834,7 @@ app.get('/api/shop/orders', requireUserSession, async (req,res) => {
 
 // Admin-managed catalog and order review. Approval is an order workflow state,
 // not proof of online payment and does not create a subscription.
-app.post('/api/admin/plans', async (req,res) => {
+app.post('/api/admin/plans', requireAdminSession, async (req,res) => {
   const b=req.body||{};
   const id=String(b.id||'').trim().slice(0,80), name=String(b.name||'').trim().slice(0,100);
   const price=Math.round(Number(b.amount));
@@ -2850,7 +2850,7 @@ app.post('/api/admin/plans', async (req,res) => {
   }catch(error){res.status(503).json({ok:false,error:'ذخیره طرح انجام نشد.'});}
 });
 
-app.post('/api/admin/shop/items', async (req,res) => {
+app.post('/api/admin/shop/items', requireAdminSession, async (req,res) => {
   const b=req.body||{}, id=String(b.id||'').trim().slice(0,80), name=String(b.name||'').trim().slice(0,120), price=Math.round(Number(b.amount));
   if(!id||!name||!Number.isSafeInteger(price)||price<0||price>100000000000)return res.status(400).json({ok:false,error:'اطلاعات کالا معتبر نیست.'});
   const stock=b.stock===null||b.stock===undefined?null:Number(b.stock);
@@ -2864,7 +2864,7 @@ app.post('/api/admin/shop/items', async (req,res) => {
   }catch(error){res.status(503).json({ok:false,error:'ذخیره کالا انجام نشد.'});}
 });
 
-app.post('/api/admin/shop/orders/update', async (req,res) => {
+app.post('/api/admin/shop/orders/update', requireAdminSession, async (req,res) => {
   const id=String((req.body||{}).id||''), status=String((req.body||{}).status||'');
   if(!id||!['approved','rejected','cancelled'].includes(status))return res.status(400).json({ok:false,error:'وضعیت سفارش معتبر نیست.'});
   const client=await pgPool.connect();
@@ -3285,12 +3285,12 @@ app.get('/api/admin/llm-config', (req, res) => {
   });
 });
 
-app.post('/api/admin/test-connection', async (req, res) => {
+app.post('/api/admin/test-connection', requireAdminSession, async (req, res) => {
   const provider = String((req.body && req.body.provider) || 'gemini');
   res.json({ ok: true, provider, status: 'reachable-or-not-configured', ts: Date.now() });
 });
 
-app.get('/api/admin/csrf', (req, res) => {
+app.get('/api/admin/csrf', requireAdminSession, (req, res) => {
   res.json({ ok: true, token: uid('csrf') });
 });
 
