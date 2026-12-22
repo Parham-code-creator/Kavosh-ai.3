@@ -3820,6 +3820,42 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             });
         }
 
+        function sanitizeStoredChatHtml(html) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(String(html || ''), 'text/html');
+            const blockedTags = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'LINK', 'META', 'BASE']);
+            const urlAttrs = new Set(['href', 'src', 'xlink:href', 'formaction']);
+            const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
+            const elements = [];
+            while (walker.nextNode()) elements.push(walker.currentNode);
+            for (const el of elements) {
+                if (blockedTags.has(el.tagName)) {
+                    el.remove();
+                    continue;
+                }
+                for (const attr of Array.from(el.attributes)) {
+                    const name = attr.name.toLowerCase();
+                    if (name.startsWith('on') || name === 'srcdoc' || name === 'style' || name === 'srcset') {
+                        el.removeAttribute(attr.name);
+                        continue;
+                    }
+                    if (urlAttrs.has(name)) {
+                        const value = attr.value.trim();
+                        const safe = /^(https?:|mailto:|tel:|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(value) ||
+                            (!/^[a-z][a-z0-9+.-]*:/i.test(value) && !value.startsWith('//'));
+                        if (!safe) el.removeAttribute(attr.name);
+                        continue;
+                    }
+                    if (!(name === 'class' || name === 'id' || name === 'title' || name === 'alt' ||
+                          name === 'role' || name === 'target' || name === 'rel' ||
+                          name.startsWith('aria-') || name.startsWith('data-'))) {
+                        el.removeAttribute(attr.name);
+                    }
+                }
+            }
+            return doc.body.innerHTML;
+        }
+
         function loadChat(chatId) {
             const chat = chatsDB.find(c => c.id === chatId);
             if (!chat) return;
@@ -3829,7 +3865,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const mem = JSON.parse(localStorage.getItem('kavosh_mem_' + chatId) || 'null');
                 if (Array.isArray(mem)) conversationMemory = mem;
             } catch (e) { conversationMemory = []; }
-            document.getElementById('chat-container').innerHTML = chat.html;
+            document.getElementById('chat-container').innerHTML = sanitizeStoredChatHtml(chat.html);
             ensureEnamadFooter();
             const container = document.getElementById('chat-container');
             container.scrollTop = container.scrollHeight;
@@ -3873,7 +3909,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const emergencyHtml = localStorage.getItem('kavosh_last_html_' + currentUser.username);
                 if (emergencyHtml && emergencyHtml.length > 80 && emergencyHtml.indexOf('welcome-screen') < 0) {
                     currentChatId = localStorage.getItem('kavosh_last_chat_' + currentUser.username) || ('chat_' + Date.now());
-                    document.getElementById('chat-container').innerHTML = emergencyHtml;
+                    document.getElementById('chat-container').innerHTML = sanitizeStoredChatHtml(emergencyHtml);
                     ensureEnamadFooter();
                     renderChatHistoryList();
                     return;
