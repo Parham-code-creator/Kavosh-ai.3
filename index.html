@@ -3841,8 +3841,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     }
                     if (urlAttrs.has(name)) {
                         const value = attr.value.trim();
-                        const safe = /^(https?:|mailto:|tel:|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(value) ||
-                            (!/^[a-z][a-z0-9+.-]*:/i.test(value) && !value.startsWith('//'));
+                        const hasUnsafeChars = /[\u0000-\u0020\\]/.test(value);
+                        const safe = !hasUnsafeChars && (
+                            /^(https?:|mailto:|tel:|data:image\/(?:png|jpeg|webp|gif);base64,)/i.test(value) ||
+                            (!/^[a-z][a-z0-9+.-]*:/i.test(value) && !value.startsWith('//'))
+                        );
                         if (!safe) el.removeAttribute(attr.name);
                         continue;
                     }
