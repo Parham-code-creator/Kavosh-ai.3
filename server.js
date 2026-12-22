@@ -72,6 +72,13 @@ async function requireAdminSession(req,res,next) {
     res.status(503).json({ok:false,error:'بررسی نشست مدیر موقتاً ممکن نیست.'});
   }
 }
+async function requireOwnerSession(req,res,next) {
+  return requireAdminSession(req,res,() => {
+    if(req.adminSession?.role !== 'owner')
+      return res.status(403).json({ok:false,error:'این عملیات فقط برای مالک سامانه مجاز است.'});
+    next();
+  });
+}
 app.post('/api/admin/login', async (req, res) => {
   const configuredUser=process.env.KAVOSH_ADMIN_USERNAME||'';
   const configuredPassword=process.env.KAVOSH_ADMIN_PASSWORD||'';
@@ -3254,7 +3261,7 @@ app.delete('/api/files/:id', requireUserSession, async (req, res) => {
 });
 
 
-app.get('/api/owner/requests/today', requireAdminSession, (req, res) => {
+app.get('/api/owner/requests/today', requireOwnerSession, (req, res) => {
   const start = new Date();
   start.setHours(0, 0, 0, 0);
   const items = v2db.purchases.filter(p => p.ts >= start.getTime());
