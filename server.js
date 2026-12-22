@@ -1539,21 +1539,24 @@ app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
 
 app.post('/api/eitaa', requireAdminSession, async (req, res) => {
   try {
+    const adminKey = String(req.adminSession && (req.adminSession.username || req.adminSession.userId) || 'admin');
+    if (!(await consumeAuthLimit('eitaa_send', adminKey, 10, 15 * 60 * 1000)))
+      return res.status(429).json({ error: 'تعداد ارسال پیام ایتا بیش از حد مجاز است.' });
+    const token = String(process.env.EITAA_BOT_TOKEN || '').trim();
     const body = req.body || {};
-    const token = typeof body.token === 'string' ? body.token.trim() : '';
-    const chatId = typeof body.chatId === 'string' ? body.chatId.trim() : '';
+    const chatId = typeof body.chatId === 'string' ? body.chatId.trim() : String(process.env.EITAA_CHAT_ID || '').trim();
     const messageText = typeof body.text === 'string' ? body.text.trim() : '';
-    if (!token || token.length > 512 || !chatId || chatId.length > 128 || !messageText || messageText.length > 4000) {
-      return res.status(400).json({ error: 'token, chatId or text is invalid' });
-    }
-
+    if (!token || token.length > 512)
+      return res.status(503).json({ error: 'توکن ایتا روی سرور تنظیم نشده است.' });
+    if (!chatId || chatId.length > 128 || !messageText || messageText.length > 4000)
+      return res.status(400).json({ error: 'chatId or text is invalid' });
     const response = await fetch('https://eitaayar.ir/api/app/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, chat_id: chatId, text: messageText })
+      body: JSON.stringify({ token, chat_id: chatId, text: messageText }),
+      signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(10000) : undefined
     });
-
-    const result = await response.json();
+    const result = await response.json().catch(() => ({}));
     if (!response.ok) return res.status(502).json({ error: 'Eitaa provider rejected the request' });
     res.json(result);
   } catch (err) {
