@@ -3544,14 +3544,31 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function getLibraryImages() {
             try {
                 const key = currentUser ? `kavosh_images_${currentUser.username}` : 'kavosh_images_guest';
-                return JSON.parse(localStorage.getItem(key) || '[]');
+                const stored = JSON.parse(localStorage.getItem(key) || '[]');
+                return (Array.isArray(stored) ? stored : []).filter(im =>
+                    im && isSafeLibraryId(String(im.id || '')) &&
+                    isSafeLibraryImageUrl(im.url) &&
+                    (im.prompt == null || typeof im.prompt === 'string') &&
+                    (im.title == null || typeof im.title === 'string')
+                );
             } catch (e) { return []; }
         }
         function saveLibraryImage(img) {
             try {
+                if (!img || typeof img !== 'object' || !isSafeLibraryImageUrl(img.url)) return;
                 const key = currentUser ? `kavosh_images_${currentUser.username}` : 'kavosh_images_guest';
-                let list = JSON.parse(localStorage.getItem(key) || '[]');
-                list.unshift(img);
+                const stored = JSON.parse(localStorage.getItem(key) || '[]');
+                const list = (Array.isArray(stored) ? stored : []).filter(im =>
+                    im && isSafeLibraryId(String(im.id || '')) && isSafeLibraryImageUrl(im.url)
+                );
+                const safeImage = {
+                    id: isSafeLibraryId(String(img.id || '')) ? String(img.id) : 'img_' + Date.now(),
+                    url: img.url,
+                    prompt: typeof img.prompt === 'string' ? img.prompt.slice(0, 500) : '',
+                    title: typeof img.title === 'string' ? img.title.slice(0, 100) : '',
+                    at: Number.isFinite(Number(img.at)) ? Number(img.at) : Date.now()
+                };
+                list.unshift(safeImage);
                 localStorage.setItem(key, JSON.stringify(list.slice(0, 100)));
             } catch (e) {}
         }
