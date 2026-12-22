@@ -1601,7 +1601,7 @@ function writeReceiptsFile(list) {
 
 app.get('/api/receipts-sync', async (req, res) => {
   try {
-    const admin = readAdminSession(req);
+    const admin = await readAdminSession(req);
     const user = admin ? null : await resolveUserSession(req);
     if (!admin && !user) return res.status(401).json({ok:false,error:'برای مشاهده رسیدها وارد حساب شوید.'});
     if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده رسیدها آماده نیست.'});
