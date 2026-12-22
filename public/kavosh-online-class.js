@@ -154,10 +154,17 @@ function updateHandButton(){
 }
 function handleRoomData(payload,participant){
  let data;try{data=JSON.parse(new TextDecoder().decode(payload));}catch(_){return;}
- if(!data||data.type!=='koc-hand'||!participant)return;
- if(data.raised)raisedHands.set(participant.identity,{name:data.name||participant.name||participant.identity});
- else raisedHands.delete(participant.identity);
- renderRaisedHands();
+ if(!data||!participant)return;
+ if(data.type==='koc-hand'){
+  if(data.raised)raisedHands.set(participant.identity,{name:data.name||participant.name||participant.identity});
+  else raisedHands.delete(participant.identity);
+  renderRaisedHands();
+  return;
+ }
+ if(data.type==='koc-chat'&&typeof data.text==='string'){
+  const message=data.text.trim().slice(0,1000);
+  if(message)appendChatMessage(participant.name||participant.identity,message,false);
+ }
 }
 function renderRaisedHands(){
  const box=$('koc-hands');if(!box)return;
