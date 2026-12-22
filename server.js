@@ -3160,20 +3160,19 @@ app.get('/api/teacher/name', (req, res) => {
   res.json({ ok: true, name: v2db.teacherName });
 });
 
-app.post('/api/teacher/name', (req, res) => {
-  v2db.teacherName = String((req.body && req.body.name) || v2db.teacherName).slice(0, 60);
+app.post('/api/teacher/name', requireAdminSession, (req, res) => {
+  v2db.teacherName = String((req.body && req.body.name) || v2db.teacherName).trim().slice(0, 60);
   res.json({ ok: true, name: v2db.teacherName });
 });
 
-app.get('/api/teacher-chat', (req, res) => {
+app.get('/api/teacher-chat', requireUserSession, (req, res) => {
   res.json({ ok: true, items: v2db.teacherChat.slice(-100) });
 });
 
-app.post('/api/teacher-chat', (req, res) => {
-  const user = String((req.body && req.body.user) || 'student');
-  const text = String((req.body && req.body.text) || '').slice(0, 2000);
-  if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
-  const item = { id: uid('tc'), user, text, reply: 'یادداشت شد. معلم به‌زودی بررسی می‌کند.', ts: Date.now() };
+app.post('/api/teacher-chat', requireUserSession, (req, res) => {
+  const text = String((req.body && req.body.text) || '').trim().slice(0, 2000);
+  if (!text) return res.status(400).json({ ok: false, error: 'text required' });
+  const item = { id: uid('tc'), user: String(req.auth.user.displayName || req.auth.user.username || 'student').slice(0, 80), text, reply: 'یادداشت شد. معلم به‌زودی بررسی می‌کند.', ts: Date.now() };
   v2db.teacherChat.push(item);
   res.json({ ok: true, item });
 });
