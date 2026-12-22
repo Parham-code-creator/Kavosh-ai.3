@@ -717,6 +717,11 @@ app.post('/api/verify-otp', async (req, res) => {
 
     if (pgPool) {
       if (!dbReady) return res.status(503).json({ ok: false, error: 'پایگاه دادهٔ ورود آماده نیست؛ دوباره تلاش کنید.' });
+      const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+      if (!(await consumeAuthLimit('otp_verify_ip', ip, 30, 15 * 60 * 1000)) ||
+          !(await consumeAuthLimit('otp_verify_destination', key, 10, 60 * 60 * 1000))) {
+        return res.status(429).json({ ok: false, error: 'تعداد تلاش‌های بررسی کد بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.' });
+      }
       const result = await verifyDatabaseOtp(key, code);
       if (result.ok) {
         const user = await upsertOtpUser(key);
