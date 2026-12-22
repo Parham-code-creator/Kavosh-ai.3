@@ -3111,6 +3111,8 @@ app.post('/api/videos', requireUserSession, async (req,res) => {
 app.post('/api/videos/upload', requireUserSession, async (req,res) => {
   let requestId=null, quotaReserved=false, persisted=false;
   try {
+    if (!(await consumeAuthLimit('video_upload', req.auth.userId, 3, 15 * 60 * 1000)))
+      return res.status(429).json({ok:false,error:'تعداد بارگذاری ویدیو در ۱۵ دقیقه بیش از حد مجاز است.'});
     const body=req.body||{};
     const title=String(body.title||'ویدیو').trim().slice(0,120);
     const visibility=body.visibility==='public'?'public':'private';
@@ -3235,6 +3237,13 @@ app.post('/api/ktba/repair', requireUserSession, (req, res) => {
 
 
 app.post('/api/files/upload', requireUserSession, async (req, res) => {
+  try {
+    if (!(await consumeAuthLimit('file_upload', req.auth.userId, 10, 15 * 60 * 1000)))
+      return res.status(429).json({ok:false,error:'تعداد بارگذاری فایل در ۱۵ دقیقه بیش از حد مجاز است.'});
+  } catch (error) {
+    console.error('File upload rate limit unavailable:', error.message);
+    return res.status(503).json({ok:false,error:'بررسی محدودیت بارگذاری موقتاً ممکن نیست.'});
+  }
   const body=req.body||{};
   const name=String(body.name||'upload.txt').replace(/[\\/\\\\]/g,'_').slice(0,120);
   const content=typeof body.content==='string'?body.content:'';
