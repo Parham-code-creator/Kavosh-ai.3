@@ -204,7 +204,7 @@ check('admin session cookie parsing and claim validation', () => {
   const cookieEnd = source.indexOf('function hashUserSessionToken', cookieStart);
   const cookieReader = source.slice(cookieStart, cookieEnd);
   if (!cookieReader.includes('try { return decodeURIComponent(') || !cookieReader.includes("catch (_) { return ''; }")) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
-  if (!reader.includes('token.length > 2048')) throw new Error('admin session token length must be bounded');
+  if (!reader.includes('token.length>2048')) throw new Error('admin session token length must be bounded');
   if (!reader.includes('payload.sub !== configuredUser')) throw new Error('admin session must be bound to the currently configured username');
   if (!reader.includes('Number.isSafeInteger(payload.exp)') || !reader.includes('payload.exp <= Date.now()')) throw new Error('admin session expiry must be a valid future integer timestamp');
   if (!reader.includes('payload.role !== configuredRole')) throw new Error('admin session role must match the configured role');
@@ -330,7 +330,7 @@ check('social write endpoints use shared database-backed rate limits', () => {
   ];
   for (const [route, bucket, maximum] of limits) {
     const start = source.indexOf(route);
-    const end = source.indexOf("\\n});", start) + 4;
+    const end = source.indexOf("\n});", start) + 4;
     const body = source.slice(start, end);
     if (!body.includes("consumeAuthLimit('" + bucket + "',req.auth.userId," + maximum + ",10*1000)")) throw new Error(route + ' must have a shared per-user write limit');
     if (!body.includes("return res.status(429)")) throw new Error(route + ' must reject over-limit writes');
