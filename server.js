@@ -2774,13 +2774,13 @@ app.get('/api/bourse/holdings', (req, res) => {
   res.json({ ok: true, holdings: v2db.bourse.holdings, cash: v2db.bourse.cash });
 });
 
-app.post('/api/bourse/grant', (req, res) => {
+app.post('/api/bourse/grant', requireAdminSession, (req, res) => {
   const amount = Number((req.body && req.body.amount) || 0);
   v2db.bourse.cash += amount;
   res.json({ ok: true, cash: v2db.bourse.cash });
 });
 
-app.post('/api/bourse/teacher-grant', (req, res) => {
+app.post('/api/bourse/teacher-grant', requireAdminSession, (req, res) => {
   const amount = Number((req.body && req.body.amount) || 0);
   const user = String((req.body && req.body.user) || 'student');
   v2db.notifications.push({ user, text: 'کمک‌هزینه معلم: ' + amount, ts: Date.now() });
@@ -2788,7 +2788,7 @@ app.post('/api/bourse/teacher-grant', (req, res) => {
   res.json({ ok: true, cash: v2db.bourse.cash });
 });
 
-app.post('/api/bourse/transfer', (req, res) => {
+app.post('/api/bourse/transfer', requireAdminSession, (req, res) => {
   const symbol = String((req.body && req.body.symbol) || 'm1');
   const qty = Number((req.body && req.body.qty) || 0);
   const side = String((req.body && req.body.side) || 'buy');
