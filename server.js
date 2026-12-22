@@ -1342,7 +1342,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
       for (const model of geminiModels) {
         try {
           const gRes = await fetch(
-            'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + geminiKey,
+            'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + encodeURIComponent(geminiKey),
             {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
