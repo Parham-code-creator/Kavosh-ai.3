@@ -2648,7 +2648,7 @@ app.get('/api/classes', (req, res) => {
   res.json({ ok: true, items: v2db.classes });
 });
 
-app.post('/api/classes', (req, res) => {
+app.post('/api/classes', requireAdminSession, (req, res) => {
   const name = String((req.body && req.body.name) || 'کلاس جدید').slice(0, 80);
   const teacher = String((req.body && req.body.teacher) || 'معلم').slice(0, 40);
   const item = { id: uid('cls'), name, teacher, members: [], ts: Date.now() };
@@ -2656,16 +2656,16 @@ app.post('/api/classes', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/classes/join', (req, res) => {
+app.post('/api/classes/join', requireUserSession, (req, res) => {
   const id = String((req.body && req.body.id) || '');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.userId);
   const cls = v2db.classes.find(c => c.id === id);
   if (!cls) return res.status(404).json({ ok: false, error: 'class not found' });
   if (!cls.members.includes(user)) cls.members.push(user);
   res.json({ ok: true, item: cls });
 });
 
-app.post('/api/classes/delete', (req, res) => {
+app.post('/api/classes/delete', requireAdminSession, (req, res) => {
   const id = String((req.body && req.body.id) || req.query.id || '');
   const before = v2db.classes.length;
   v2db.classes = v2db.classes.filter(c => c.id !== id);
@@ -2678,7 +2678,7 @@ app.get('/api/class-books', (req, res) => {
   res.json({ ok: true, items });
 });
 
-app.post('/api/class-books', (req, res) => {
+app.post('/api/class-books', requireAdminSession, (req, res) => {
   const classId = String((req.body && req.body.classId) || '');
   const title = String((req.body && req.body.title) || 'کتاب').slice(0, 120);
   const item = { id: uid('book'), classId, title, ts: Date.now() };
@@ -2698,14 +2698,14 @@ app.get('/api/class-package', (req, res) => {
   });
 });
 
-app.get('/api/grades', (req, res) => {
-  const user = String(req.query.user || '');
-  const items = user ? v2db.grades.filter(g => g.user === user) : v2db.grades;
+app.get('/api/grades', requireUserSession, (req, res) => {
+  const user = String(req.auth.userId);
+  const items = v2db.grades.filter(g => g.user === user);
   res.json({ ok: true, items });
 });
 
-app.post('/api/grades', (req, res) => {
-  const user = String((req.body && req.body.user) || 'guest');
+app.post('/api/grades', requireAdminSession, (req, res) => {
+  const user = String(req.auth.userId);
   const subject = String((req.body && req.body.subject) || 'عمومی').slice(0, 60);
   const score = Number((req.body && req.body.score) || 0);
   const item = { id: uid('gr'), user, subject, score, ts: Date.now() };
@@ -2717,29 +2717,29 @@ app.get('/api/contests', (req, res) => {
   res.json({ ok: true, items: v2db.contests });
 });
 
-app.post('/api/contests', (req, res) => {
+app.post('/api/contests', requireAdminSession, (req, res) => {
   const title = String((req.body && req.body.title) || 'مسابقه').slice(0, 100);
   const item = { id: uid('ct'), title, entries: [], ts: Date.now() };
   v2db.contests.push(item);
   res.json({ ok: true, item });
 });
 
-app.post('/api/contests/join', (req, res) => {
+app.post('/api/contests/join', requireUserSession, (req, res) => {
   const id = String((req.body && req.body.id) || '');
-  const user = String((req.body && req.body.user) || 'guest');
+  const user = String(req.auth.userId);
   const c = v2db.contests.find(x => x.id === id);
   if (!c) return res.status(404).json({ ok: false, error: 'not found' });
   if (!c.entries.includes(user)) c.entries.push(user);
   res.json({ ok: true, item: c });
 });
 
-app.get('/api/tickets', (req, res) => {
-  const user = String(req.query.user || '');
-  const items = user ? v2db.tickets.filter(t => t.user === user) : v2db.tickets;
+app.get('/api/tickets', requireUserSession, (req, res) => {
+  const user = String(req.auth.userId);
+  const items = v2db.tickets.filter(t => t.user === user);
   res.json({ ok: true, items });
 });
 
-app.post('/api/tickets', (req, res) => {
+app.post('/api/tickets', requireUserSession, (req, res) => {
   const user = String((req.body && req.body.user) || 'guest');
   const text = String((req.body && req.body.text) || '').slice(0, 2000);
   if (!text.trim()) return res.status(400).json({ ok: false, error: 'text required' });
@@ -2748,9 +2748,9 @@ app.post('/api/tickets', (req, res) => {
   res.json({ ok: true, item });
 });
 
-app.post('/api/tickets/reply', (req, res) => {
+app.post('/api/tickets/reply', requireAdminSession, (req, res) => {
   const id = String((req.body && req.body.id) || '');
-  const from = String((req.body && req.body.from) || 'user');
+  const from = 'admin';
   const text = String((req.body && req.body.text) || '').slice(0, 2000);
   const item = v2db.tickets.find(t => t.id === id);
   if (!item) return res.status(404).json({ ok: false, error: 'not found' });
