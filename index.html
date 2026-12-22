@@ -3524,13 +3524,21 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function loadLibraryFolders() {
             try {
                 const key = currentUser ? `kavosh_folders_${currentUser.username}` : 'kavosh_folders_guest';
-                libraryFolders = JSON.parse(localStorage.getItem(key) || '[]');
+                const stored = JSON.parse(localStorage.getItem(key) || '[]');
+                libraryFolders = (Array.isArray(stored) ? stored : []).filter(f =>
+                    f && isSafeLibraryId(String(f.id || '')) &&
+                    typeof f.name === 'string' && f.name.trim().length > 0 && f.name.length <= 60
+                );
             } catch (e) { libraryFolders = []; }
         }
         function saveLibraryFolders() {
             try {
                 const key = currentUser ? `kavosh_folders_${currentUser.username}` : 'kavosh_folders_guest';
-                localStorage.setItem(key, JSON.stringify(libraryFolders));
+                const safeFolders = (Array.isArray(libraryFolders) ? libraryFolders : []).filter(f =>
+                    f && isSafeLibraryId(String(f.id || '')) &&
+                    typeof f.name === 'string' && f.name.trim().length > 0 && f.name.length <= 60
+                );
+                localStorage.setItem(key, JSON.stringify(safeFolders));
             } catch (e) {}
         }
         function getLibraryImages() {
@@ -3596,8 +3604,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 ''
             ).then(function (name) {
                 if (!name || !String(name).trim()) return;
+                const folderName = String(name).trim().slice(0, 60);
                 loadLibraryFolders();
-                libraryFolders.push({ id: 'fld_' + Date.now(), name: String(name).trim(), createdAt: Date.now() });
+                libraryFolders.push({ id: 'fld_' + Date.now(), name: folderName, createdAt: Date.now() });
                 saveLibraryFolders();
                 libraryFullTab = 'folders';
                 switchLibraryFullTab('folders');
@@ -3734,6 +3743,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 renderLibraryFull();
                 return;
             }
+            if (!isSafeLibraryId(folderId) || !libraryFolders.some(f => f.id === folderId)) return;
             const box = document.getElementById('library-full-content');
             const items = (chatsDB || []).filter(c => c && isSafeLibraryId(String(c.id || '')) && c.folderId === folderId);
             if (!box) return;
