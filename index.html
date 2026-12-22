@@ -3606,7 +3606,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function moveChatToFolder(chatId, folderId) {
-            if (!currentUser) return;
+            if (!currentUser || !isSafeLibraryId(chatId)) return;
+            if (folderId != null && !isSafeLibraryId(folderId)) return;
             const chat = chatsDB.find(c => c.id === chatId);
             if (!chat) return;
             chat.folderId = folderId || null;
@@ -3617,6 +3618,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function promptMoveToFolder(chatId) {
+            if (!currentUser || !isSafeLibraryId(chatId)) return;
             loadLibraryFolders();
             if (!libraryFolders.length) { showToast('ابتدا یک پوشه بسازید', 'error'); return; }
             const names = libraryFolders.map((f, i) => (i + 1) + '. ' + f.name).join(' | ');
@@ -3798,6 +3800,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function toggleChatMenu(e, chatId) {
+            if (!isSafeLibraryId(chatId)) return;
             e.stopPropagation();
             document.querySelectorAll('[id^="chat-menu-"]').forEach(el => {
                 if (el.id !== 'chat-menu-' + chatId) el.style.display = 'none';
@@ -3811,6 +3814,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         });
 
         function renameChatPrompt(chatId) {
+            if (!currentUser || !isSafeLibraryId(chatId)) return;
             const chat = chatsDB.find(c => c.id === chatId);
             if (!chat) return;
             showInputModal('ویرایش نام گفتگو', 'نام جدید را وارد کنید', chat.title || '').then(function (name) {
@@ -3930,6 +3934,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function confirmDeleteSingleChat(event, chatId) {
+            if (!currentUser || !isSafeLibraryId(chatId)) return;
             event.stopPropagation();
             showConfirmModal(
                 currentLang === 'en' ? "Delete conversation?" : "حذف مکالمه؟",
