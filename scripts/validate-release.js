@@ -299,7 +299,7 @@ check('image job polling requires an authenticated session and validates Horde j
 check('Eitaa credentials stay server-side and sends are rate-limited', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const start = source.indexOf("app.post('/api/eitaa'");
-  const end = source.indexOf("\\n});", start) + 4;
+  const end = source.indexOf("\n});", start) + 4;
   const route = source.slice(start, end);
   if (!route.includes("process.env.EITAA_BOT_TOKEN") || route.includes("body.token"))
     throw new Error('Eitaa bot token must come only from server environment');
