@@ -11,8 +11,7 @@ This checklist separates offline repository checks from tests that require deplo
 
 ## Required server configuration
 - `DATABASE_URL` — PostgreSQL connection string.
-- `KAVOSH_SESSION_SECRET` — long random secret (at least 32 characters).
-- `KAVOSH_ADMIN_USERNAME` and `KAVOSH_ADMIN_PASSWORD` — admin credentials; password must be at least 16 characters.
+- Administrator credentials and the session-signing secret are generated on first PostgreSQL-backed startup and stored as a password hash plus a persistent server-side secret. No admin credential environment variables are required. The initial password is printed once in the Render service logs; save it securely.
 - `GEMINI_API_KEY` — AI and audio transcription provider.
 - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` — real-time room token and media service.
 - `EITAA_BOT_TOKEN` — Eitaa bot token; keep it only in the hosting environment, never in browser storage.
@@ -20,7 +19,7 @@ This checklist separates offline repository checks from tests that require deplo
 
 ## Live checks after deployment
 - [ ] Confirm health and database status endpoints report successful connection.
-- [ ] Confirm all migrations 001–015 are recorded in `kavosh_schema_migrations`.
+- [ ] Confirm all migrations 001–016 are recorded in `kavosh_schema_migrations`.
 - [ ] Register/login, OTP verification, session refresh and logout.
 - [ ] Verify user A cannot read or modify user B's chats, files, receipts, messages or room resources.
 - [ ] Verify quota limits and idempotency under concurrent requests.
