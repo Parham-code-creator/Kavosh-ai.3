@@ -3823,7 +3823,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function sanitizeStoredChatHtml(html) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(String(html || ''), 'text/html');
-            const blockedTags = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'LINK', 'META', 'BASE']);
+            const blockedTags = new Set(['SCRIPT', 'IFRAME', 'OBJECT', 'EMBED', 'FORM', 'INPUT', 'TEXTAREA', 'SELECT', 'OPTION', 'LINK', 'META', 'BASE', 'SVG', 'MATH', 'TEMPLATE', 'STYLE', 'NOSCRIPT']);
             const urlAttrs = new Set(['href', 'src', 'xlink:href', 'formaction']);
             const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT);
             const elements = [];
