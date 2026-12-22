@@ -2445,9 +2445,21 @@ app.delete('/api/memory', requireUserSession, async (req, res) => {
 
 app.post('/api/knowledge/ingest', requireUserSession, async (req, res) => {
   try {
-    const title = String((req.body && req.body.title) || 'بدون عنوان').slice(0, 200);
-    const content = String((req.body && req.body.text) || '').slice(0, 20000);
-    if (!content.trim()) return res.status(400).json({ ok: false, error: 'text required' });
+    if (!(await consumeAuthLimit('knowledge_ingest', req.auth.userId, 10, 15 * 60 * 1000)))
+      return res.status(429).json({ ok: false, error: 'تعداد ثبت اسناد دانش در ۱۵ دقیقه بیش از حد مجاز است.' });
+  } catch (error) {
+    console.error('Knowledge ingest rate limit unavailable:', error.message);
+    return res.status(503).json({ ok: false, error: 'بررسی محدودیت ثبت سند موقتاً ممکن نیست.' });
+  }
+  try {
+    const body = req.body && typeof req.body === 'object' && !Array.isArray(req.body) ? req.body : {};
+    if (typeof body.text !== 'string') return res.status(400).json({ ok: false, error: 'text must be a string' });
+    const content = body.text.trim();
+    if (!content) return res.status(400).json({ ok: false, error: 'text required' });
+    if (content.length > 20000) return res.status(413).json({ ok: false, error: 'text too large (20000 characters max)' });
+    if (body.title !== undefined && typeof body.title !== 'string')
+      return res.status(400).json({ ok: false, error: 'title must be a string' });
+    const title = String(body.title || 'بدون عنوان').trim().slice(0, 200) || 'بدون عنوان';
     const id = 'k_' + require('crypto').randomUUID();
     await pgPool.query(
       'INSERT INTO kavosh_knowledge_documents (id,user_id,title,content,metadata) VALUES ($1,$2,$3,$4,$5::jsonb)',
