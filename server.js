@@ -19,6 +19,18 @@ let dbReady = false;
 let persistQueue = Promise.resolve();
 
 app.set('trust proxy', 1);
+
+// Baseline browser security headers. HSTS is sent only over HTTPS.
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(self), geolocation=()');
+  if (req.secure) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+  }
+  next();
+});
 const allowedCorsOrigins = new Set([
   'https://kavosh-ai-3.ir',
   'https://www.kavosh-ai-3.ir',
