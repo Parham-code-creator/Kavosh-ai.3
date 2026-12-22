@@ -26,7 +26,7 @@ app.use(express.json({ limit: '25mb' }));
 app.use((req, res, next) => {
   if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
   const cookieHeader = String(req.headers.cookie || '');
-  const hasSessionCookie = /(?:^|;\\s*)(?:kavosh_user_session|kavosh_admin_session)=/.test(cookieHeader);
+  const hasSessionCookie = /(?:^|;\s*)(?:kavosh_user_session|kavosh_admin_session)=/.test(cookieHeader);
   if (!hasSessionCookie) return next();
 
   const origin = String(req.get('origin') || '');
