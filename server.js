@@ -19,7 +19,19 @@ let dbReady = false;
 let persistQueue = Promise.resolve();
 
 app.set('trust proxy', 1);
-app.use(cors());
+const allowedCorsOrigins = new Set([
+  'https://kavosh-ai-3.ir',
+  'https://www.kavosh-ai-3.ir',
+  'https://kavosh-ai-3-bo3z.onrender.com',
+  ...String(process.env.KAVOSH_CORS_ORIGINS || '').split(',').map(origin => origin.trim()).filter(Boolean)
+]);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedCorsOrigins.has(origin)) return callback(null, true);
+    return callback(null, false);
+  },
+  credentials: false
+}));
 app.use(express.json({ limit: '25mb' }));
 
 // Prevent cross-origin state changes through browser-attached session cookies.
