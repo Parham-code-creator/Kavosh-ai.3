@@ -3659,7 +3659,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 }
                 box.innerHTML = `<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">` + imgs.map(im => `
                     <div class="rounded-2xl bg-slate-800/50 border border-slate-700/40 overflow-hidden hover:border-sky-500/30 transition">
-                        <a href="\${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="\${escapeHtml(im.url)}" class="w-full h-40 object-cover cursor-pointer" alt=""></a>
+                        <a href="${escapeHtml(im.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(im.url)}" class="w-full h-40 object-cover cursor-pointer" alt=""></a>
                         <div class="p-3 space-y-1">
                             <div class="text-sm text-slate-200 line-clamp-2">${escapeHtml(im.prompt || im.title || 'تصویر')}</div>
                             <div class="text-[11px] text-slate-500">${new Date(im.at).toLocaleDateString('fa-IR')}</div>
