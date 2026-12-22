@@ -1426,7 +1426,11 @@
             const toast = document.createElement('div');
             const bg = type === 'error' ? 'bg-gradient-to-r from-red-600 to-rose-600' : 'bg-gradient-to-r from-sky-600 to-violet-600';
             toast.className = `${bg} text-white px-5 py-3 rounded-2xl text-xs font-medium shadow-2xl transition-all duration-300 opacity-0 pointer-events-auto flex items-center gap-2.5`;
-            toast.innerHTML = `<i class="fa-solid fa-circle-info"></i> <span>${message}</span>`;
+            const icon = document.createElement('i');
+            icon.className = 'fa-solid fa-circle-info';
+            const label = document.createElement('span');
+            label.textContent = String(message == null ? '' : message);
+            toast.append(icon, label);
             container.appendChild(toast);
             setTimeout(() => toast.classList.remove('opacity-0'), 10);
             setTimeout(() => {
