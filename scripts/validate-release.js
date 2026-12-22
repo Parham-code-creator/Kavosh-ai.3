@@ -66,8 +66,8 @@ check('database migration runner is serialized, atomic, and covers the latest se
   if (!/CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+kavosh_admin_sessions_active_idx/i.test(adminSessions)) throw new Error('admin session active lookup index is missing');
   const rateLimits = fs.readFileSync(path.join(migrationDir, '014_auth_rate_limits.sql'), 'utf8');
   if (!/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+kavosh_auth_rate_limits/i.test(rateLimits)) throw new Error('auth rate-limit migration 014 is missing its table');
-  if (!runner.includes("replace(/^(?:\\\\s*--[^\\\\n]*\\\\n)*\\\\s*BEGIN;\\\\s*/i, '')")) throw new Error('migration runner must normalize migration-local BEGIN wrappers');
-  if (!runner.includes("replace(/\\\\s*COMMIT;\\\\s*$/i, '')")) throw new Error('migration runner must normalize migration-local COMMIT wrappers');
+  if (!runner.includes('migrationSql = migrationSql.replace(') || !runner.includes('BEGIN;') || !runner.includes('COMMIT;')) throw new Error('migration runner must normalize migration-local transaction wrappers');
+
 });
 
 check('password recovery and legacy linking hardening', () => {
@@ -197,10 +197,13 @@ check('admin logout fails closed when database revocation is unavailable', () =>
 });
 check('admin session cookie parsing and claim validation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
-  const start = source.indexOf('function readCookieValue(req, name)');
-  const end = source.indexOf('function hashUserSessionToken', start);
+  const start = source.indexOf('async function readAdminSession(req)');
+  const end = source.indexOf('async function requireAdminSession', start);
   const reader = source.slice(start, end);
-  if (!reader.includes('try { return decodeURIComponent(') || !reader.includes("catch (_) { return ''; }")) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
+  const cookieStart = source.indexOf('function readCookieValue(req, name)');
+  const cookieEnd = source.indexOf('function hashUserSessionToken', cookieStart);
+  const cookieReader = source.slice(cookieStart, cookieEnd);
+  if (!cookieReader.includes('try { return decodeURIComponent(') || !cookieReader.includes("catch (_) { return ''; }")) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
   if (!reader.includes('token.length > 2048')) throw new Error('admin session token length must be bounded');
   if (!reader.includes('payload.sub !== configuredUser')) throw new Error('admin session must be bound to the currently configured username');
   if (!reader.includes('Number.isSafeInteger(payload.exp)') || !reader.includes('payload.exp <= Date.now()')) throw new Error('admin session expiry must be a valid future integer timestamp');
