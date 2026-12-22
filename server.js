@@ -2887,15 +2887,16 @@ app.post('/api/admin/shop/orders/update', requireAdminSession, async (req,res) =
   finally{client.release();}
 });
 
-app.get('/api/notifications', (req, res) => {
-  const user = String(req.query.user || '');
-  const items = user ? v2db.notifications.filter(n => !n.user || n.user === user) : v2db.notifications;
+app.get('/api/notifications', requireUserSession, (req, res) => {
+  const user = req.auth.userId;
+  const items = v2db.notifications.filter(n => !n.user || n.user === user);
   res.json({ ok: true, items: items.slice(-50) });
 });
 
-app.post('/api/notifications', (req, res) => {
-  const user = String((req.body && req.body.user) || '');
-  const text = String((req.body && req.body.text) || '').slice(0, 500);
+app.post('/api/notifications', requireUserSession, (req, res) => {
+  const user = req.auth.userId;
+  const text = String((req.body && req.body.text) || '').trim().slice(0, 500);
+  if (!text) return res.status(400).json({ ok: false, error: 'متن اعلان الزامی است.' });
   const item = { id: uid('nt'), user, text, ts: Date.now() };
   v2db.notifications.push(item);
   res.json({ ok: true, item });
