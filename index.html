@@ -1194,10 +1194,10 @@
             <!-- تنظیمات ایتا -->
             <div class="space-y-3 border-t border-slate-700/50 pt-5">
                 <h4 class="text-xs font-bold text-violet-400 uppercase tracking-wider">کیت توسعه ایتا (Eitaa Bot)</h4>
-                <input type="text" id="eitaa-token-input" placeholder="توکن ربات ایتا" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-3 py-2 text-xs text-slate-100" dir="ltr">
+                <p class="text-[10px] text-slate-400">توکن ربات فقط در متغیر محیطی EITAA_BOT_TOKEN سرور تنظیم می‌شود و در مرورگر ذخیره نمی‌شود.</p>
                 <input type="text" id="eitaa-chat-input" placeholder="شناسه چت / کانال ایتا" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-3 py-2 text-xs text-slate-100" dir="ltr">
                 <button onclick="saveEitaaConfig()" class="bg-violet-600 hover:bg-violet-500 text-white px-4 py-2 rounded-xl text-xs font-bold">ذخیره تنظیمات ایتا</button>
-                <p class="text-[10px] text-slate-500">برای ارسال پیام واقعی، مسیر <code>/api/eitaa</code> را در بک‌اند پیاده‌سازی کنید.</p>
+                <p class="text-[10px] text-slate-500">شناسه پیش‌فرض کانال را می‌توانید با EITAA_CHAT_ID در سرور تنظیم کنید.</p>
             </div>
 
             <div class="space-y-3 border-t border-slate-700/50 pt-5">
@@ -5124,32 +5124,30 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
 
         // ========== Eitaa Kit ==========
         function saveEitaaConfig() {
-            const token = document.getElementById('eitaa-token-input').value.trim();
             const chatId = document.getElementById('eitaa-chat-input').value.trim();
-            localStorage.setItem('kavosh_eitaa', JSON.stringify({ token, chatId }));
-            showToast('تنظیمات ایتا ذخیره شد');
+            localStorage.setItem('kavosh_eitaa', JSON.stringify({ chatId }));
+            showToast('شناسه چت ایتا ذخیره شد؛ توکن فقط روی سرور نگهداری می‌شود');
         }
 
         function loadEitaaConfig() {
             try {
                 const cfg = JSON.parse(localStorage.getItem('kavosh_eitaa') || '{}');
-                const t = document.getElementById('eitaa-token-input');
                 const c = document.getElementById('eitaa-chat-input');
-                if (t) t.value = cfg.token || '';
                 if (c) c.value = cfg.chatId || '';
+                localStorage.removeItem('kavosh_eitaa');
             } catch(e) {}
         }
 
         async function sendEitaaMessage(text) {
             try {
                 const cfg = JSON.parse(localStorage.getItem('kavosh_eitaa') || '{}');
-                if (!cfg.token || !cfg.chatId) return;
-                // از بک‌اند پروکسی استفاده می‌شود تا توکن لو نرود
-                await fetch('/api/eitaa', {
+                if (!cfg.chatId) return;
+                const response = await fetch('/api/eitaa', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ token: cfg.token, chatId: cfg.chatId, text })
+                    body: JSON.stringify({ chatId: cfg.chatId, text })
                 });
+                if (!response.ok) console.warn('Eitaa send failed:', response.status);
             } catch(e) {
                 console.warn('Eitaa send failed (backend may not be ready)', e);
             }
