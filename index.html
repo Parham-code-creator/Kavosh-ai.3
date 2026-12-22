@@ -2610,13 +2610,33 @@
         function updateAttachPreview() {
             const el = document.getElementById('attach-preview');
             if (!el) return;
-            if (!attachedFiles.length) { el.innerHTML = ''; return; }
-            el.innerHTML = attachedFiles.map((f, i) => {
-                if (f.dataUrl) {
-                    return `<span class="inline-flex items-center gap-1.5 bg-slate-800/80 border border-slate-700/50 rounded-xl px-1.5 py-1 mr-1"><img src="${f.dataUrl}" alt="" class="w-12 h-12 object-cover rounded-lg" /><button type="button" onclick="removeAttachedFile(${i})" class="text-red-400 px-1">×</button></span>`;
+            el.replaceChildren();
+            attachedFiles.forEach((f, i) => {
+                const isImage = typeof f.dataUrl === 'string' &&
+                    /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$/i.test(f.dataUrl);
+                const item = document.createElement('span');
+                item.className = isImage
+                    ? 'inline-flex items-center gap-1.5 bg-slate-800/80 border border-slate-700/50 rounded-xl px-1.5 py-1 mr-1'
+                    : 'inline-flex items-center gap-1 bg-slate-800/80 border border-slate-700/50 rounded-full px-2 py-0.5 mr-1';
+                if (isImage) {
+                    const img = document.createElement('img');
+                    img.src = f.dataUrl;
+                    img.alt = '';
+                    img.className = 'w-12 h-12 object-cover rounded-lg';
+                    item.appendChild(img);
+                } else {
+                    const name = document.createElement('span');
+                    name.textContent = String(f.name == null ? '' : f.name);
+                    item.appendChild(name);
                 }
-                return `<span class="inline-flex items-center gap-1 bg-slate-800/80 border border-slate-700/50 rounded-full px-2 py-0.5 mr-1">${escapeHtml(f.name)} <button type="button" onclick="removeAttachedFile(${i})" class="text-red-400">×</button></span>`;
-            }).join('');
+                const remove = document.createElement('button');
+                remove.type = 'button';
+                remove.textContent = '×';
+                remove.className = isImage ? 'text-red-400 px-1' : 'text-red-400';
+                remove.addEventListener('click', () => removeAttachedFile(i));
+                item.appendChild(remove);
+                el.appendChild(item);
+            });
         }
         function removeAttachedFile(i) {
             attachedFiles.splice(i, 1);
