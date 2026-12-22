@@ -5134,7 +5134,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const cfg = JSON.parse(localStorage.getItem('kavosh_eitaa') || '{}');
                 const c = document.getElementById('eitaa-chat-input');
                 if (c) c.value = cfg.chatId || '';
-                localStorage.removeItem('kavosh_eitaa');
+                if (cfg.token) localStorage.setItem('kavosh_eitaa', JSON.stringify({ chatId: cfg.chatId || '' }));
             } catch(e) {}
         }
 
