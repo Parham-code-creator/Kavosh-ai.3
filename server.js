@@ -2511,6 +2511,13 @@ app.post('/api/web-search', async (req, res) => {
 
 
 app.post('/api/files/create', requireUserSession, async (req, res) => {
+  try {
+    if (!(await consumeAuthLimit('file_upload', req.auth.userId, 10, 15 * 60 * 1000)))
+      return res.status(429).json({ok:false,error:'تعداد بارگذاری فایل در ۱۵ دقیقه بیش از حد مجاز است.'});
+  } catch (error) {
+    console.error('File create rate limit unavailable:', error.message);
+    return res.status(503).json({ok:false,error:'بررسی محدودیت بارگذاری موقتاً ممکن نیست.'});
+  }
   const body=req.body||{};
   const name=String(body.name||('file-'+Date.now()+'.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g,'_').slice(0,80);
   const content=typeof body.content==='string'?body.content:'';
