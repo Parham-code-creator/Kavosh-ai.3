@@ -174,3 +174,8 @@ Limitations: binary videos are stored in PostgreSQL, suitable only for small cli
 The existing room interface now joins using the authenticated session, refreshes room presence, loads the persisted board, and provides start/stop/leave controls. The start-call flow obtains a server-issued LiveKit token, loads the LiveKit browser SDK, requests camera/microphone permission and renders local/remote tracks. The UI also provides bounded video upload, a public/owner video gallery with inline playback, and an audio-file transcription picker that displays and copies the resulting transcript. Room chat reads now enforce membership as well as writes; the redundant board membership check was removed.
 
 Browser integration requires HTTPS, a working LiveKit service, camera/microphone permission and access to the LiveKit browser SDK CDN. The current room client has basic track rendering, not advanced device selection, reconnect UX, moderation or screen sharing.
+
+
+## Current administrator bootstrap behavior (supersedes the earlier Render-variable instructions)
+
+Administrator login no longer requires `KAVOSH_ADMIN_USERNAME`, `KAVOSH_ADMIN_PASSWORD`, `KAVOSH_ADMIN_ROLE`, or `KAVOSH_SESSION_SECRET` in Render Environment. On the first startup with PostgreSQL available, the server creates the owner account `parham`, generates a cryptographically random initial password and persistent signing secret, and stores the password as a scrypt hash in PostgreSQL. The initial password is printed once in the Render service logs only when the account is first created; it is not embedded in this public repository and is not printed again. Save it securely. The PostgreSQL `DATABASE_URL` remains required for durable admin sessions and account storage.
