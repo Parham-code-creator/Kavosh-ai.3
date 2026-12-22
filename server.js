@@ -704,7 +704,7 @@ app.post('/api/verify-otp', async (req, res) => {
     const asEmail = isValidEmail(rawEmail) ? normalizeEmail(rawEmail) : (isValidEmail(rawPhone) ? normalizeEmail(rawPhone) : '');
     const key = asPhone || asEmail;
     const code = String(req.body.code || '').trim();
-    if ((!asPhone && !asEmail) || !/^\\d{6}$/.test(code)) {
+    if ((!asPhone && !asEmail) || !/^\d{6}$/.test(code)) {
       return res.status(400).json({ ok: false, error: 'شماره/ایمیل یا کد تأیید نامعتبر است.' });
     }
 
