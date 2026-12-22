@@ -3767,11 +3767,14 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">برای دیدن تاریخچه وارد شوید</div>`;
                 return;
             }
-            if (!chatsDB || chatsDB.length === 0) {
+            const safeChats = (Array.isArray(chatsDB) ? chatsDB : []).filter(c =>
+                c && isSafeLibraryId(String(c.id || ''))
+            );
+            if (safeChats.length === 0) {
                 list.innerHTML = `<div class="p-3 text-xs text-slate-500 text-center">${t.noChats || 'گفتگویی نیست'}</div>`;
                 return;
             }
-            list.innerHTML = chatsDB.map(c => {
+            list.innerHTML = safeChats.map(c => {
                 const expMs = c.expiresAt || ((c.updatedAt || Date.now()) + 365*24*60*60*1000);
                 const exp = new Date(expMs).toLocaleDateString('fa-IR');
                 return `
