@@ -161,9 +161,13 @@ function otpCodeHash(destinationHash, code) {
   return require('crypto').createHmac('sha256', secret).update(destinationHash + ':' + String(code)).digest('hex');
 }
 function readCookieValue(req, name) {
-  const part = String(req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(name + '='));
-  if (!part) return '';
-  try { return decodeURIComponent(part.slice(name.length + 1)); } catch (_) { return ''; }
+  const prefix = name + '=';
+  const matches = String(req.headers.cookie || '').split(';')
+    .map(v => v.trim())
+    .filter(v => v.startsWith(prefix));
+  // Reject ambiguous duplicate cookie names instead of trusting header order.
+  if (matches.length !== 1) return '';
+  try { return decodeURIComponent(matches[0].slice(prefix.length)); } catch (_) { return ''; }
 }
 function hashUserSessionToken(token) {
   return require('crypto').createHash('sha256').update(String(token)).digest('hex');
