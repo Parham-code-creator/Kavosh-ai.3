@@ -205,9 +205,9 @@ check('admin session cookie parsing and claim validation', () => {
   const cookieReader = source.slice(cookieStart, cookieEnd);
   if (!cookieReader.includes('try { return decodeURIComponent(') || !cookieReader.includes("catch (_) { return ''; }")) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
   if (!reader.includes('token.length>2048')) throw new Error('admin session token length must be bounded');
-  if (!/payload\\.sub\\s*!==\\s*configuredUser/.test(reader)) throw new Error('admin session must be bound to the currently configured username');
-  if (!/Number\\.isSafeInteger\\(payload\\.exp\\)/.test(reader) || !/payload\\.exp\\s*<=\\s*Date\\.now\\(\\)/.test(reader)) throw new Error('admin session expiry must be a valid future integer timestamp');
-  if (!/payload\\.role\\s*!==\\s*configuredRole/.test(reader)) throw new Error('admin session role must match the configured role');
+  if (!reader.includes('payload.sub!==configuredUser')) throw new Error('admin session must be bound to the currently configured username');
+  if (!reader.includes('Number.isSafeInteger(payload.exp)') || !reader.includes('payload.exp<=Date.now()')) throw new Error('admin session expiry must be a valid future integer timestamp');
+  if (!reader.includes('payload.role!==configuredRole')) throw new Error('admin session role must match the configured role');
 });
 check('chat and image request validation precedes quota reservation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
