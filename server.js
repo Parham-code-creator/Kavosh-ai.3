@@ -1539,7 +1539,7 @@ app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
 
 app.post('/api/eitaa', requireAdminSession, async (req, res) => {
   try {
-    const adminKey = String(req.adminSession && (req.adminSession.username || req.adminSession.userId) || 'admin');
+    const adminKey = String(req.adminSession && req.adminSession.sub || 'admin');
     if (!(await consumeAuthLimit('eitaa_send', adminKey, 10, 15 * 60 * 1000)))
       return res.status(429).json({ error: 'تعداد ارسال پیام ایتا بیش از حد مجاز است.' });
     const token = String(process.env.EITAA_BOT_TOKEN || '').trim();
