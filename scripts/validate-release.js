@@ -39,7 +39,7 @@ if (fs.existsSync(migrationDir)) {
     const serverRateLimit = fs.readFileSync(serverPath, 'utf8');
     if (!/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+kavosh_auth_rate_limits/i.test(rateLimitMigration)) throw new Error('shared auth rate-limit table is missing');
     if (!/PRIMARY\s+KEY\s*\(\s*bucket\s*,\s*key_hash\s*\)/i.test(rateLimitMigration)) throw new Error('auth rate-limit key must be unique per bucket and hashed key');
-    if (!/createHmac\\('sha256',\\s*secret\\)/.test(serverRateLimit)) throw new Error('auth rate-limit keys must be HMAC-hashed');
+    if (!serverRateLimit.includes("createHmac('sha256', secret).update(String(key)).digest('hex')")) throw new Error('auth rate-limit keys must be HMAC-hashed');
     if (!/ON\s+CONFLICT\s*\(bucket,key_hash\)\s+DO\s+UPDATE/i.test(serverRateLimit)) throw new Error('auth rate-limit increments must be atomic across instances');
     if (/new Map\(\)/.test(serverRateLimit.slice(serverRateLimit.indexOf('async function consumeAuthLimit'), serverRateLimit.indexOf('async function hashLocalPassword')))) throw new Error('auth rate limits must not use process-local maps');
     console.log('Migration sequence:', files.join(', '));
@@ -61,11 +61,11 @@ check('database migration runner is serialized, atomic, and covers the latest se
   const initialize = source.slice(end, source.indexOf('const ROOT = __dirname;', end));
   if (!initialize.includes('await runDatabaseMigrations()') || !initialize.includes('dbReady = true')) throw new Error('database must not become ready before migrations complete');
   const adminSessions = fs.readFileSync(path.join(migrationDir, '015_admin_sessions.sql'), 'utf8');
-  if (!/CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_admin_sessions/i.test(adminSessions)) throw new Error('admin session migration 015 is missing its table');
-  if (!/token_hash\\s+TEXT\\s+PRIMARY\\s+KEY/i.test(adminSessions) || !/revoked_at\\s+TIMESTAMPTZ/i.test(adminSessions)) throw new Error('admin sessions must be uniquely keyed and revocable');
-  if (!/CREATE\\s+INDEX\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_admin_sessions_active_idx/i.test(adminSessions)) throw new Error('admin session active lookup index is missing');
+  if (!/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+kavosh_admin_sessions/i.test(adminSessions)) throw new Error('admin session migration 015 is missing its table');
+  if (!/token_hash\s+TEXT\s+PRIMARY\s+KEY/i.test(adminSessions) || !/revoked_at\s+TIMESTAMPTZ/i.test(adminSessions)) throw new Error('admin sessions must be uniquely keyed and revocable');
+  if (!/CREATE\s+INDEX\s+IF\s+NOT\s+EXISTS\s+kavosh_admin_sessions_active_idx/i.test(adminSessions)) throw new Error('admin session active lookup index is missing');
   const rateLimits = fs.readFileSync(path.join(migrationDir, '014_auth_rate_limits.sql'), 'utf8');
-  if (!/CREATE\\s+TABLE\\s+IF\\s+NOT\\s+EXISTS\\s+kavosh_auth_rate_limits/i.test(rateLimits)) throw new Error('auth rate-limit migration 014 is missing its table');
+  if (!/CREATE\s+TABLE\s+IF\s+NOT\s+EXISTS\s+kavosh_auth_rate_limits/i.test(rateLimits)) throw new Error('auth rate-limit migration 014 is missing its table');
   if (!runner.includes("replace(/^(?:\\\\s*--[^\\\\n]*\\\\n)*\\\\s*BEGIN;\\\\s*/i, '')")) throw new Error('migration runner must normalize migration-local BEGIN wrappers');
   if (!runner.includes("replace(/\\\\s*COMMIT;\\\\s*$/i, '')")) throw new Error('migration runner must normalize migration-local COMMIT wrappers');
 });
@@ -197,10 +197,10 @@ check('admin logout fails closed when database revocation is unavailable', () =>
 });
 check('admin session cookie parsing and claim validation', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
-  const start = source.indexOf('async function readAdminSession(req)');
-  const end = source.indexOf('function requireAdminSession', start);
+  const start = source.indexOf('function readCookieValue(req, name)');
+  const end = source.indexOf('function hashUserSessionToken', start);
   const reader = source.slice(start, end);
-  if (!reader.includes('try {') || reader.indexOf('decodeURIComponent') < reader.indexOf('try {')) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
+  if (!reader.includes('try { return decodeURIComponent(') || !reader.includes("catch (_) { return ''; }")) throw new Error('admin cookie decoding must be protected by the fail-closed parser');
   if (!reader.includes('token.length > 2048')) throw new Error('admin session token length must be bounded');
   if (!reader.includes('payload.sub !== configuredUser')) throw new Error('admin session must be bound to the currently configured username');
   if (!reader.includes('Number.isSafeInteger(payload.exp)') || !reader.includes('payload.exp <= Date.now()')) throw new Error('admin session expiry must be a valid future integer timestamp');
@@ -282,7 +282,7 @@ check('image job polling requires an authenticated session and validates Horde j
   const start = source.indexOf("app.get('/api/image/job/:id'");
   const end = source.indexOf("\n});", start) + 4;
   const route = source.slice(start, end);
-  if (!source.slice(start - 80, start).includes('requireUserSession')) throw new Error('image job polling must require a user session');
+  if (!source.slice(start, start + 100).includes(', requireUserSession,')) throw new Error('image job polling must require a user session');
   if (!route.includes("/^horde_[A-Za-z0-9_-]{8,128}$/")) throw new Error('image job IDs must use the bounded Horde identifier format');
   if (!route.includes('if (!stRes.ok)') || !route.includes('if (!st2.ok)')) throw new Error('Horde polling must handle upstream HTTP failures');
   if (!route.includes('encodeURIComponent(hordeId)')) throw new Error('Horde job IDs must be URL encoded');
@@ -312,7 +312,8 @@ check('image quota refunds explicit provider failures only when no provider succ
   if (!route.includes('let requestId=null, quotaReserved=false, providerResponded=false')) throw new Error('image route must track its reservation and explicit provider responses');
   if (!route.includes('providerResponded=true')) throw new Error('image route must track provider responses');
   if (!route.includes("refundUserQuotaReservation(req.auth.userId,'image',requestId)")) throw new Error('image route must refund explicit failures');
-  if (!(route.indexOf("if(quotaReserved&&providerResponded){await refundUserQuotaReservation") < route.indexOf("return res.status(500).json({"))) throw new Error('image route must refund only after all providers fail');
+  const refundAt=route.indexOf("if(quotaReserved&&providerResponded){await refundUserQuotaReservation");
+  if (refundAt < 0 || route.lastIndexOf("return res.status(500).json({") < refundAt) throw new Error('image route must refund only after all providers fail');
 });
 
 check('social write endpoints use shared database-backed rate limits', () => {
