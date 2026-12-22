@@ -1125,6 +1125,8 @@ app.get('/api/payment/sep/status', requireUserSession, (req, res) => {
 app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
   let requestId=null, quotaReserved=false, providerResponded=false;
   try {
+    if (!(await consumeAuthLimit('ai_audio_transcribe', req.auth.userId, 5, 15 * 60 * 1000)))
+      return res.status(429).json({ok:false,error:'تعداد درخواست‌های تبدیل صوت در ۱۵ دقیقه بیش از حد مجاز است.'});
     const body=req.body||{};
     let data=String(body.data||body.base64||'');
     let mime=String(body.mimeType||body.mime_type||'audio/webm').toLowerCase().split(';')[0];
@@ -1181,6 +1183,8 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
 app.post('/api/image', requireUserSession, async (req, res) => {
   let requestId=null, quotaReserved=false, providerResponded=false;
   try {
+    if (!(await consumeAuthLimit('ai_image_generate', req.auth.userId, 5, 15 * 60 * 1000)))
+      return res.status(429).json({ok:false,error:'تعداد درخواست‌های تولید تصویر در ۱۵ دقیقه بیش از حد مجاز است.'});
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
     if (!cleanPrompt) return res.status(400).json({ error: 'prompt is required' });
@@ -1438,6 +1442,8 @@ app.post('/api/image', requireUserSession, async (req, res) => {
 
 app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
   try {
+    if (!(await consumeAuthLimit('ai_image_job_poll', req.auth.userId, 60, 60 * 1000)))
+      return res.status(429).json({status:'error',error:'تعداد بررسی وضعیت پردازش تصویر بیش از حد مجاز است.'});
     const id = String(req.params.id || '');
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
     if (!/^horde_[A-Za-z0-9_-]{8,128}$/.test(id)) {
