@@ -3181,13 +3181,13 @@ app.get('/api/ktba/status', (req, res) => {
   res.json({ ok: true, ...v2db.ktba });
 });
 
-app.post('/api/ktba/attack', (req, res) => {
+app.post('/api/ktba/attack', requireUserSession, (req, res) => {
   v2db.ktba.status = 'under_attack';
   v2db.ktba.hp = Math.max(0, (v2db.ktba.hp || 100) - 10);
   res.json({ ok: true, ...v2db.ktba });
 });
 
-app.post('/api/ktba/repair', (req, res) => {
+app.post('/api/ktba/repair', requireUserSession, (req, res) => {
   v2db.ktba.status = 'idle';
   v2db.ktba.hp = 100;
   res.json({ ok: true, ...v2db.ktba });
