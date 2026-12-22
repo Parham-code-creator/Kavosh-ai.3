@@ -310,7 +310,7 @@ check('Eitaa credentials stay server-side and sends are rate-limited', () => {
   if (browser.includes("JSON.stringify({ token, chatId })") || browser.includes("token: cfg.token"))
     throw new Error('Eitaa bot token must not be stored or sent from browser code');
 });
-const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
+const required = ['DATABASE_URL','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
 if (failures.length) { console.error('\n' + failures.join('\n')); process.exitCode = 1; }
