@@ -1231,6 +1231,18 @@
         let currentChatId = null;
         let chatsDB = [];
         let conversationMemory = []; // {role, content} برای حافظه گفتگو و فایل‌ها
+
+        function sanitizeConversationMemory(value) {
+            if (!Array.isArray(value)) return [];
+            return value.slice(-200).filter(item =>
+                item && typeof item === 'object' && !Array.isArray(item) &&
+                (item.role === 'user' || item.role === 'assistant') &&
+                typeof item.content === 'string' && item.content.trim().length > 0
+            ).map(item => ({
+                role: item.role,
+                content: item.content.slice(0, 8000)
+            }));
+        }
         let receiptsDB = [];
         let ticketsDB = [];
         let selectedDuration = '1';
@@ -2669,7 +2681,7 @@
 
         function buildApiMessages(systemPrompt, userText, files) {
             try {
-                if (!Array.isArray(conversationMemory)) conversationMemory = [];
+                conversationMemory = sanitizeConversationMemory(conversationMemory);
                 let userContent = buildMessageWithAttachments(userText, files);
                 const wantsCode = /کد|code|source|ایندکس|index\.html|کامل|تمام/i.test(userText || '');
                 const hasImages = (files || []).some(f => f && f.dataUrl);
@@ -2697,8 +2709,9 @@
 
         function rememberAssistantReply(text) {
             if (!text) return;
-            conversationMemory.push({ role: 'assistant', content: String(text) });
-            while (conversationMemory.length > 500) conversationMemory.shift();
+            conversationMemory = sanitizeConversationMemory(conversationMemory);
+            conversationMemory.push({ role: 'assistant', content: String(text).slice(0, 8000) });
+            while (conversationMemory.length > 200) conversationMemory.shift();
             try {
                 if (currentChatId) localStorage.setItem('kavosh_mem_' + currentChatId, JSON.stringify(conversationMemory));
             } catch (e) {}
@@ -3906,7 +3919,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             conversationMemory = [];
             try {
                 const mem = JSON.parse(localStorage.getItem('kavosh_mem_' + chatId) || 'null');
-                if (Array.isArray(mem)) conversationMemory = mem;
+                conversationMemory = sanitizeConversationMemory(mem);
+                localStorage.setItem('kavosh_mem_' + chatId, JSON.stringify(conversationMemory));
             } catch (e) { conversationMemory = []; }
             const chatContainer = document.getElementById('chat-container');
             if (!chatContainer) return;
