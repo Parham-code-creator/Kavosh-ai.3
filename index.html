@@ -3633,6 +3633,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             });
         }
 
+        function isSafeLibraryId(value) { return typeof value === 'string' && /^[A-Za-z0-9_-]{1,100}$/.test(value); }
+
         function renderLibraryFull() {
             const box = document.getElementById('library-full-content');
             if (!box) return;
@@ -3648,7 +3650,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const q = libraryFullQuery;
 
             if (libraryFullTab === 'images') {
-                let imgs = getLibraryImages();
+                let imgs = getLibraryImages().filter(im => im && isSafeLibraryId(String(im.id || '')));
                 if (q) imgs = imgs.filter(im => ((im.prompt || '') + (im.title || '')).toLowerCase().includes(q));
                 if (!imgs.length) {
                     box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">هنوز تصویری در کتابخانه ذخیره نشده است</div>`;
@@ -3666,6 +3668,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
 
             if (libraryFullTab === 'folders') {
+                libraryFolders = libraryFolders.filter(f => f && isSafeLibraryId(String(f.id || '')));
                 if (!libraryFolders.length) {
                     box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">
                         <i class="fa-solid fa-folder-open text-3xl mb-3 text-slate-600"></i>
@@ -3689,7 +3692,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
 
             // گفتگوها
-            let items = chatsDB || [];
+            let items = (chatsDB || []).filter(c => c && isSafeLibraryId(String(c.id || '')));
             if (q) items = items.filter(c => (c.title || '').toLowerCase().includes(q));
             if (!items.length) {
                 box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">هنوز گفتگویی در کتابخانه نیست</div>`;
@@ -3729,7 +3732,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 return;
             }
             const box = document.getElementById('library-full-content');
-            const items = (chatsDB || []).filter(c => c.folderId === folderId);
+            const items = (chatsDB || []).filter(c => c && isSafeLibraryId(String(c.id || '')) && c.folderId === folderId);
             if (!box) return;
             if (!items.length) {
                 box.innerHTML = `<div class="text-center text-slate-500 text-sm py-16">این پوشه خالی است</div>`;
