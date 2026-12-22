@@ -22,6 +22,30 @@ app.set('trust proxy', 1);
 app.use(cors());
 app.use(express.json({ limit: '25mb' }));
 
+// Prevent cross-origin state changes through browser-attached session cookies.
+app.use((req, res, next) => {
+  if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return next();
+  const cookieHeader = String(req.headers.cookie || '');
+  const hasSessionCookie = /(?:^|;\\s*)(?:kavosh_user_session|kavosh_admin_session)=/.test(cookieHeader);
+  if (!hasSessionCookie) return next();
+
+  const origin = String(req.get('origin') || '');
+  const requestHost = String(req.get('host') || '').toLowerCase();
+  if (!origin || !requestHost) {
+    return res.status(403).json({ ok: false, error: 'مبدأ درخواست برای عملیات حساس معتبر نیست.' });
+  }
+  try {
+    const parsedOrigin = new URL(origin);
+    if (!['http:', 'https:'].includes(parsedOrigin.protocol) ||
+        parsedOrigin.host.toLowerCase() !== requestHost) {
+      return res.status(403).json({ ok: false, error: 'درخواست بین‌مبدأ برای عملیات حساس مجاز نیست.' });
+    }
+  } catch (_) {
+    return res.status(403).json({ ok: false, error: 'مبدأ درخواست معتبر نیست.' });
+  }
+  next();
+});
+
 // Signed, HttpOnly owner/admin session. Credentials and signing secret live only in Render env.
 const ADMIN_COOKIE = 'kavosh_admin_session';
 function safeEqualText(a, b) {
