@@ -286,7 +286,12 @@ check('image job polling requires an authenticated session and validates Horde j
   const end = source.indexOf("\n});", start) + 4;
   const route = source.slice(start, end);
   if (!source.slice(start, start + 100).includes(', requireUserSession,')) throw new Error('image job polling must require a user session');
-  if (!route.includes("/^horde_[A-Za-z0-9_-]{8,128}$/")) throw new Error('image job IDs must use the bounded Horde identifier format');
+  if (!route.includes("id.match(/^horde_([A-Za-z0-9_-]{8,2048})\\.([A-Za-z0-9_-]{40,64})$/)")) throw new Error('image job IDs must use the bounded signed Horde token format');
+  if (!route.includes("createHmac('sha256', jobSecret).update(tokenMatch[1]).digest('base64url')") ||
+      !route.includes("safeEqualText(expectedSignature, tokenMatch[2])") ||
+      !route.includes("String(jobPayload.u || '') !== String(req.auth.userId)") ||
+      !route.includes("String(jobPayload.h || '')"))
+    throw new Error('image job IDs must verify their signature and bind the Horde job to the authenticated user');
   if (!route.includes('if (!stRes.ok)') || !route.includes('if (!st2.ok)')) throw new Error('Horde polling must handle upstream HTTP failures');
   if (!route.includes('encodeURIComponent(hordeId)')) throw new Error('Horde job IDs must be URL encoded');
 });
@@ -326,13 +331,14 @@ check('social write endpoints use shared database-backed rate limits', () => {
     ["app.post('/api/social/follow/:userId'", "social_follow", 1500],
     ["app.post('/api/room/board'", "room_board_write", 500],
     ["app.post('/api/room/chat'", "room_chat_message", 1500],
-    ["app.post('/api/videos'", "video_link_create", 500]
+    ["app.post('/api/videos'", "video_link_create", 10]
   ];
   for (const [route, bucket, maximum] of limits) {
     const start = source.indexOf(route);
     const end = source.indexOf("\n});", start) + 4;
     const body = source.slice(start, end);
-    if (!body.includes("consumeAuthLimit('" + bucket + "',req.auth.userId," + maximum + ",10*1000)")) throw new Error(route + ' must have a shared per-user write limit');
+    const window = bucket === 'video_link_create' ? '15*60*1000' : '10*1000';
+    if (!body.includes("consumeAuthLimit('" + bucket + "',req.auth.userId," + maximum + "," + window + ")")) throw new Error(route + ' must have a shared per-user write limit');
     if (!body.includes("return res.status(429)")) throw new Error(route + ' must reject over-limit writes');
   }
 });
