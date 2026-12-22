@@ -644,6 +644,13 @@ app.post('/api/send-otp', async (req, res) => {
     if (!asPhone && !asEmail) return res.status(400).json({ ok: false, error: 'شماره موبایل یا ایمیل نامعتبر است' });
 
     const key = asPhone || asEmail;
+    if (pgPool) {
+      const ip = String(req.ip || req.socket.remoteAddress || 'unknown');
+      if (!(await consumeAuthLimit('otp_send_ip', ip, 10, 15 * 60 * 1000)) ||
+          !(await consumeAuthLimit('otp_send_destination', key, 5, 60 * 60 * 1000))) {
+        return res.status(429).json({ ok: false, error: 'تعداد درخواست‌های کد تأیید بیش از حد مجاز است؛ بعداً دوباره تلاش کنید.' });
+      }
+    }
     const code = generateOtp();
     const expose = process.env.OTP_EXPOSE_CODE === 'true';
     let channel = '';
