@@ -3490,12 +3490,12 @@ async function initializePostgres() {
     const initialPassword = crypto.randomBytes(24).toString('base64url');
     const passwordHash = await hashLocalPassword(initialPassword);
     const durableSecret = crypto.randomBytes(48).toString('hex');
-    await pgPool.query(
-      'INSERT INTO kavosh_admin_config(singleton,username,password_hash,session_secret) VALUES(TRUE,$1,$2,$3) ON CONFLICT(singleton) DO NOTHING',
+    const insertedAdmin = await pgPool.query(
+      'INSERT INTO kavosh_admin_config(singleton,username,password_hash,session_secret) VALUES(TRUE,$1,$2,$3) ON CONFLICT(singleton) DO NOTHING RETURNING username',
       [username,passwordHash,durableSecret]
     );
     adminRow = await pgPool.query('SELECT username,password_hash,session_secret FROM kavosh_admin_config WHERE singleton=TRUE');
-    if (adminRow.rows.length) {
+    if (insertedAdmin.rowCount === 1) {
       console.log('INITIAL KAVOSH ADMIN LOGIN — username: ' + username + ' — password: ' + initialPassword);
       console.log('Save this password now. It is generated once and will not be printed again.');
     }
