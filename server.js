@@ -3261,7 +3261,7 @@ app.get('/api/owner/requests/today', requireAdminSession, (req, res) => {
   res.json({ ok: true, count: items.length, items });
 });
 
-app.get('/api/admin/summary', (req, res) => {
+app.get('/api/admin/summary', requireAdminSession, (req, res) => {
   res.json({
     ok: true,
     usersHint: 'از /api/users-sync',
@@ -3273,7 +3273,7 @@ app.get('/api/admin/summary', (req, res) => {
   });
 });
 
-app.get('/api/admin/providers', (req, res) => {
+app.get('/api/admin/providers', requireAdminSession, (req, res) => {
   res.json({
     ok: true,
     providers: [
@@ -3284,7 +3284,7 @@ app.get('/api/admin/providers', (req, res) => {
   });
 });
 
-app.get('/api/admin/llm-config', (req, res) => {
+app.get('/api/admin/llm-config', requireAdminSession, (req, res) => {
   res.json({
     ok: true,
     defaultModel: process.env.DEFAULT_CHAT_MODEL || 'gemini-2.0-flash',
