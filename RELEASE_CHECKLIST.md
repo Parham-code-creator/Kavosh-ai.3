@@ -15,6 +15,8 @@ This checklist separates offline repository checks from tests that require deplo
 - `KAVOSH_ADMIN_USERNAME` and `KAVOSH_ADMIN_PASSWORD` — admin credentials; password must be at least 16 characters.
 - `GEMINI_API_KEY` — AI and audio transcription provider.
 - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` — real-time room token and media service.
+- `EITAA_BOT_TOKEN` — Eitaa bot token; keep it only in the hosting environment, never in browser storage.
+- `EITAA_CHAT_ID` — optional default Eitaa destination; an admin may choose a destination in the UI.
 
 ## Live checks after deployment
 - [ ] Confirm health and database status endpoints report successful connection.
