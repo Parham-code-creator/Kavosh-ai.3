@@ -1456,22 +1456,28 @@ app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
 });
 
 
-app.post('/api/eitaa', async (req, res) => {
+app.post('/api/eitaa', requireAdminSession, async (req, res) => {
   try {
-    const { token, chatId, text } = req.body;
-    if (!token || !chatId || !text) {
-      return res.status(400).json({ error: 'token, chatId and text are required' });
+    const body = req.body || {};
+    const token = typeof body.token === 'string' ? body.token.trim() : '';
+    const chatId = typeof body.chatId === 'string' ? body.chatId.trim() : '';
+    const messageText = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!token || token.length > 512 || !chatId || chatId.length > 128 || !messageText || messageText.length > 4000) {
+      return res.status(400).json({ error: 'token, chatId or text is invalid' });
     }
 
     const response = await fetch('https://eitaayar.ir/api/app/sendMessage', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, chat_id: chatId, text })
+      body: JSON.stringify({ token, chat_id: chatId, text: messageText })
     });
 
-    res.json(await response.json());
+    const result = await response.json();
+    if (!response.ok) return res.status(502).json({ error: 'Eitaa provider rejected the request' });
+    res.json(result);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    console.error('Eitaa send failed:', err.message);
+    res.status(502).json({ error: 'ارسال پیام ایتا انجام نشد.' });
   }
 });
 
