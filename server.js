@@ -1323,10 +1323,14 @@ app.post('/api/image', requireUserSession, async (req, res) => {
               errors.push('horde-check: ' + (e.message || e));
             }
           }
-          // jobId = خود id هورد — بدون حافظه سرور (Render اینستنس عوض می‌کند)
+          // Bind the provider job to its creator with a signed, stateless token.
+          const jobSecret = String(process.env.KAVOSH_SESSION_SECRET || '');
+          if (jobSecret.length < 32) throw new Error('Image job signing secret is unavailable');
+          const jobPayload = Buffer.from(JSON.stringify({ h: String(submitData.id), u: String(req.auth.userId) })).toString('base64url');
+          const jobSignature = require('crypto').createHmac('sha256', jobSecret).update(jobPayload).digest('base64url');
           return res.json({
             status: 'pending',
-            jobId: 'horde_' + submitData.id,
+            jobId: 'horde_' + jobPayload + '.' + jobSignature,
             provider: 'ai-horde',
             message: 'در صف AI Horde — لطفاً ۱ تا ۳ دقیقه صبر کنید'
           });
@@ -1446,21 +1450,21 @@ app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
       return res.status(429).json({status:'error',error:'تعداد بررسی وضعیت پردازش تصویر بیش از حد مجاز است.'});
     const id = String(req.params.id || '');
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
-    if (!/^horde_[A-Za-z0-9_-]{8,128}$/.test(id)) {
-      return res.status(400).json({ status: 'error', error: 'شناسه پردازش تصویر معتبر نیست.' });
-    }
+    const tokenMatch = id.match(/^horde_([A-Za-z0-9_-]{8,2048})\.([A-Za-z0-9_-]{40,64})$/);
+    if (!tokenMatch) return res.status(404).json({ status: 'error', error: 'job not found — دوباره ساخت تصویر را بزنید' });
+    const jobSecret = String(process.env.KAVOSH_SESSION_SECRET || '');
+    if (jobSecret.length < 32) return res.status(503).json({status:'error',error:'بررسی مالکیت پردازش تصویر موقتاً ممکن نیست.'});
+    const expectedSignature = require('crypto').createHmac('sha256', jobSecret).update(tokenMatch[1]).digest('base64url');
+    if (!safeEqualText(expectedSignature, tokenMatch[2]))
+      return res.status(404).json({status:'error',error:'job not found'});
+    let jobPayload;
+    try { jobPayload = JSON.parse(Buffer.from(tokenMatch[1], 'base64url').toString('utf8')); }
+    catch (_) { return res.status(404).json({status:'error',error:'job not found'}); }
+    if (!jobPayload || String(jobPayload.u || '') !== String(req.auth.userId) || !/^[A-Za-z0-9_-]{8,128}$/.test(String(jobPayload.h || '')))
+      return res.status(404).json({status:'error',error:'job not found'});
+    const hordeId = String(jobPayload.h);
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
-
-    // فرمت جدید: horde_<id>
-    let hordeId = null;
-    if (id.startsWith('horde_')) {
-      hordeId = id.slice(6);
-    } else if (global.__imageJobs && global.__imageJobs.has(id)) {
-      // سازگاری با jobهای قدیمی در حافظه
-      const job = global.__imageJobs.get(id);
-      if (job && job.hordeId) hordeId = job.hordeId;
-    }
 
     if (!hordeId) {
       return res.status(404).json({ status: 'error', error: 'job not found — دوباره ساخت تصویر را بزنید' });
