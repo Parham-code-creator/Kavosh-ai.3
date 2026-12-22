@@ -303,7 +303,8 @@ check('Eitaa credentials stay server-side and sends are rate-limited', () => {
   const route = source.slice(start, end);
   if (!route.includes("process.env.EITAA_BOT_TOKEN") || route.includes("body.token"))
     throw new Error('Eitaa bot token must come only from server environment');
-  if (!route.includes("consumeAuthLimit('eitaa_send', adminKey, 10, 15 * 60 * 1000)"))
+  if (!route.includes("consumeAuthLimit('eitaa_send', adminKey, 10, 15 * 60 * 1000)") ||
+      !route.includes("req.adminSession && req.adminSession.sub"))
     throw new Error('Eitaa sends must have a shared per-admin rate limit');
   const browser = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   if (browser.includes("JSON.stringify({ token, chatId })") || browser.includes("token: cfg.token"))
