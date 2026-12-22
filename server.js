@@ -2345,7 +2345,7 @@ app.post('/api/memory', requireUserSession, async (req, res) => {
     const role = String((req.body && req.body.role) || 'user').slice(0, 20);
     const content = String((req.body && req.body.content) || '').slice(0, 4000);
     if (!content.trim()) return res.status(400).json({ ok: false, error: 'content required' });
-    if (!['user','assistant','system'].includes(role)) return res.status(400).json({ ok: false, error: 'invalid role' });
+    if (!['user','assistant'].includes(role)) return res.status(400).json({ ok: false, error: 'invalid role' });
     await pgPool.query('INSERT INTO kavosh_user_memory (user_id,role,content) VALUES ($1,$2,$3)', [req.auth.userId, role, content]);
     await pgPool.query(
       'DELETE FROM kavosh_user_memory WHERE user_id=$1 AND id NOT IN (SELECT id FROM kavosh_user_memory WHERE user_id=$1 ORDER BY created_at DESC,id DESC LIMIT 100)',
