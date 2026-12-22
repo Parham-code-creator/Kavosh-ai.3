@@ -1,0 +1,35 @@
+name: Kavosh AI3 validation
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, hardening/phase-1-security]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kavosh-validation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate (Node ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [18, 20, 22]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run offline release validation
+        run: npm test
