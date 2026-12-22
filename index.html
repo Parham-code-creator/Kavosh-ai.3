@@ -3757,6 +3757,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function loadChatFromLibrary(chatId) {
+            if (!isSafeLibraryId(chatId)) return;
             closeLibraryView();
             if (typeof loadChat === 'function') loadChat(chatId);
         }
@@ -3871,7 +3872,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function loadChat(chatId) {
-            const chat = chatsDB.find(c => c.id === chatId);
+            if (!isSafeLibraryId(chatId) || !Array.isArray(chatsDB)) return;
+            const chat = chatsDB.find(c => c && c.id === chatId);
             if (!chat) return;
             currentChatId = chatId;
             conversationMemory = [];
@@ -3879,7 +3881,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const mem = JSON.parse(localStorage.getItem('kavosh_mem_' + chatId) || 'null');
                 if (Array.isArray(mem)) conversationMemory = mem;
             } catch (e) { conversationMemory = []; }
-            document.getElementById('chat-container').innerHTML = sanitizeStoredChatHtml(chat.html);
+            const chatContainer = document.getElementById('chat-container');
+            if (!chatContainer) return;
+            chatContainer.innerHTML = sanitizeStoredChatHtml(chat.html);
             ensureEnamadFooter();
             const container = document.getElementById('chat-container');
             container.scrollTop = container.scrollHeight;
@@ -3905,8 +3909,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function restoreLastChatOrNew() {
             if (!currentUser) { newChat(); return; }
             try { chatsDB = JSON.parse(localStorage.getItem('kavosh_chats_' + currentUser.username)) || []; } catch (e) { chatsDB = []; }
-            // فقط گفتگوهایی که واقعاً پیام دارند
-            const realChats = (chatsDB || []).filter(c => c && c.html && c.html.length > 80 && c.html.indexOf('welcome-screen') < 0);
+            if (!Array.isArray(chatsDB)) chatsDB = [];
+            // فقط گفتگوهای دارای شناسه معتبر و محتوای واقعی بازیابی می‌شوند
+            const realChats = chatsDB.filter(c => c && isSafeLibraryId(String(c.id || '')) && typeof c.html === 'string' && c.html.length > 80 && c.html.indexOf('welcome-screen') < 0);
             realChats.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
             let lastId = null;
             try { lastId = localStorage.getItem('kavosh_last_chat_' + currentUser.username); } catch (e) {}
@@ -3922,8 +3927,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try {
                 const emergencyHtml = localStorage.getItem('kavosh_last_html_' + currentUser.username);
                 if (emergencyHtml && emergencyHtml.length > 80 && emergencyHtml.indexOf('welcome-screen') < 0) {
-                    currentChatId = localStorage.getItem('kavosh_last_chat_' + currentUser.username) || ('chat_' + Date.now());
-                    document.getElementById('chat-container').innerHTML = sanitizeStoredChatHtml(emergencyHtml);
+                    const savedLastId = localStorage.getItem('kavosh_last_chat_' + currentUser.username);
+                    currentChatId = isSafeLibraryId(savedLastId) ? savedLastId : ('chat_' + Date.now());
+                    const chatContainer = document.getElementById('chat-container');
+                    if (!chatContainer) return;
+                    chatContainer.innerHTML = sanitizeStoredChatHtml(emergencyHtml);
                     ensureEnamadFooter();
                     renderChatHistoryList();
                     return;
