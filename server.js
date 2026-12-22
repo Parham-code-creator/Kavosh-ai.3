@@ -3157,7 +3157,7 @@ app.get('/api/videos', requireUserSession, async (req,res) => {
 });
 app.post('/api/videos', requireUserSession, async (req,res) => {
   try {
-    if(!await consumeAuthLimit('video_link_create',req.auth.userId,1000000,10*1000))return res.status(429).json({ok:false,error:'تعداد ثبت ویدیو در ۱۵ دقیقه بیش از حد مجاز است.'});
+    if(!await consumeAuthLimit('video_link_create',req.auth.userId,1000000,10*1000))return res.status(429).json({ok:false,error:'تعداد ثبت ویدیو در ۱۰ ثانیه بیش از حد مجاز است.'});
     const title=String((req.body||{}).title||'ویدیو').trim().slice(0,120),url=String((req.body||{}).url||'').trim().slice(0,1000);
     if(!/^https:\/\//i.test(url))return res.status(400).json({ok:false,error:'نشانی ویدیو باید HTTPS باشد.'});
     const q=await pgPool.query("INSERT INTO kavosh_videos(owner_id,title,url,status,visibility) VALUES($1,$2,$3,'ready','private') RETURNING id,title,url,status,visibility,created_at AS ts",[req.auth.userId,title,url]);
