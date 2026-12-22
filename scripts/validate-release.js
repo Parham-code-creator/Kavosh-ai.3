@@ -296,6 +296,19 @@ check('image job polling requires an authenticated session and validates Horde j
   if (!route.includes('encodeURIComponent(hordeId)')) throw new Error('Horde job IDs must be URL encoded');
 });
 
+check('Eitaa credentials stay server-side and sends are rate-limited', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const start = source.indexOf("app.post('/api/eitaa'");
+  const end = source.indexOf("\\n});", start) + 4;
+  const route = source.slice(start, end);
+  if (!route.includes("process.env.EITAA_BOT_TOKEN") || route.includes("body.token"))
+    throw new Error('Eitaa bot token must come only from server environment');
+  if (!route.includes("consumeAuthLimit('eitaa_send', adminKey, 10, 15 * 60 * 1000)"))
+    throw new Error('Eitaa sends must have a shared per-admin rate limit');
+  const browser = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  if (browser.includes("JSON.stringify({ token, chatId })") || browser.includes("token: cfg.token"))
+    throw new Error('Eitaa bot token must not be stored or sent from browser code');
+});
 const required = ['DATABASE_URL','KAVOSH_SESSION_SECRET','KAVOSH_ADMIN_USERNAME','KAVOSH_ADMIN_PASSWORD','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
