@@ -44,15 +44,12 @@ function ensureUI() {
   
   #kavosh-online-overlay .koc-class-layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:stretch;padding-bottom:82px}
   #kavosh-online-overlay .koc-main-stage{min-width:0}
-  #kavosh-online-overlay .koc-sidebar{display:flex;flex-direction:column;min-height:420px;max-height:calc(100vh - 220px);background:#111b30;border:1px solid #a5b4fc24;border-radius:18px;overflow:hidden}
-  #kavosh-online-overlay .koc-side-tabs{display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid #ffffff18}
-  #kavosh-online-overlay .koc-side-tabs button{padding:13px;background:transparent;color:#9eacc7;font-size:13px}
-  #kavosh-online-overlay .koc-side-tabs button.active{color:#fff;background:#6366f126;border-bottom:2px solid #818cf8}
-  #kavosh-online-overlay .koc-side-content{display:flex;flex-direction:column;min-height:0;flex:1}
+  #kavosh-online-overlay .koc-sidebar{display:flex;flex-direction:column;min-height:520px;max-height:calc(100vh - 220px);background:#111b30;border:1px solid #a5b4fc24;border-radius:18px;overflow:hidden;padding:10px}
+  #kavosh-online-overlay .koc-side-title{font-size:13px;font-weight:900;color:#c4b5fd;padding:5px 10px 8px;margin:0;border-bottom:1px solid #ffffff18}#kavosh-online-overlay .koc-side-users{display:flex;flex-direction:column;min-height:0;height:42%;border-bottom:1px solid #ffffff20}#kavosh-online-overlay .koc-side-users .koc-users-list{flex:1;min-height:0}
   #kavosh-online-overlay .koc-users-list{overflow:auto;padding:10px;flex:1}
   #kavosh-online-overlay .koc-user-row{padding:10px;border-bottom:1px solid #ffffff12;font-size:13px;display:flex;gap:8px;align-items:center}
   #kavosh-online-overlay .koc-user-dot{width:8px;height:8px;border-radius:50%;background:#34d399;flex:none}
-  #kavosh-online-overlay .koc-chat-panel{display:none;flex-direction:column;min-height:0;flex:1}
+  #kavosh-online-overlay .koc-chat-panel{display:flex;flex-direction:column;min-height:0;height:58%;flex:1}
   #kavosh-online-overlay .koc-chat-messages{padding:12px;overflow:auto;flex:1;display:flex;flex-direction:column;gap:9px}
   #kavosh-online-overlay .koc-chat-msg{padding:9px 11px;background:#1b2942;border-radius:12px;overflow-wrap:anywhere;font-size:12px;line-height:1.8}
   #kavosh-online-overlay .koc-chat-msg b{display:block;color:#c4b5fd;margin-bottom:3px}
@@ -65,7 +62,7 @@ function ensureUI() {
   #kavosh-online-overlay .koc-icon-btn.hand-raised{background:#92400e;border-color:#fbbf24}
   #kavosh-online-overlay .koc-icon-btn.danger{background:#7f1d1d;color:#fee2e2}
   #kavosh-online-overlay .koc-host-panel{margin-top:14px}
-  @media(max-width:760px){#kavosh-online-overlay .koc-class-layout{grid-template-columns:1fr;gap:12px}#kavosh-online-overlay .koc-sidebar{max-height:300px;min-height:260px;grid-row:2}#kavosh-online-overlay .koc-bottom-bar{bottom:8px;gap:6px;padding:7px}#kavosh-online-overlay .koc-icon-btn{width:42px;height:42px;border-radius:13px}}
+  @media(max-width:760px){#kavosh-online-overlay .koc-class-layout{grid-template-columns:1fr;gap:12px}#kavosh-online-overlay .koc-sidebar{max-height:520px;min-height:460px;grid-row:2}#kavosh-online-overlay .koc-bottom-bar{bottom:8px;gap:6px;padding:7px}#kavosh-online-overlay .koc-icon-btn{width:42px;height:42px;border-radius:13px}}
 
   </style>
   <div class="koc-wrap">
@@ -79,7 +76,7 @@ function ensureUI() {
    </section>
    <div id="koc-status" class="koc-status" role="status" aria-live="polite"></div>
    <section id="koc-live" style="display:none"><div class="koc-livehead"><div><div style="font-weight:900;font-size:20px">اتاق کلاس</div><div id="koc-roomlabel" class="koc-roomlabel"></div></div><span class="koc-pill">● پخش زنده</span></div>
-    <div class="koc-class-layout"><div class="koc-main-stage"><div id="koc-hands" class="koc-hands" role="status" aria-live="polite"></div><div id="koc-videos" class="koc-videos"></div><section id="koc-host-panel" class="koc-host-panel"><h3>مدیریت دسترسی شرکت‌کنندگان</h3><div id="koc-participants">در حال دریافت فهرست…</div></section></div><aside class="koc-sidebar"><div class="koc-side-tabs"><button id="koc-users-tab" class="active" type="button">کاربران</button><button id="koc-chat-tab" type="button">چت</button></div><div id="koc-users-panel" class="koc-side-content"><div id="koc-users-list" class="koc-users-list">در حال دریافت کاربران…</div></div><div id="koc-chat-panel" class="koc-chat-panel"><div id="koc-chat-messages" class="koc-chat-messages" aria-live="polite"></div><form id="koc-chat-form" class="koc-chat-form"><input id="koc-chat-input" maxlength="1000" autocomplete="off" placeholder="پیامت را بنویس…"><button type="submit" aria-label="ارسال پیام">➤</button></form></div></aside></div>
+    <div class="koc-class-layout"><div class="koc-main-stage"><div id="koc-hands" class="koc-hands" role="status" aria-live="polite"></div><div id="koc-videos" class="koc-videos"></div><section id="koc-host-panel" class="koc-host-panel"><h3>مدیریت دسترسی شرکت‌کنندگان</h3><div id="koc-participants">در حال دریافت فهرست…</div></section></div><aside class="koc-sidebar"><section id="koc-users-panel" class="koc-side-users"><h3 class="koc-side-title">کاربران حاضر</h3><div id="koc-users-list" class="koc-users-list">در حال دریافت کاربران…</div></section><section id="koc-chat-panel" class="koc-chat-panel"><h3 class="koc-side-title">گفت‌وگوی کلاس</h3><div id="koc-chat-messages" class="koc-chat-messages" aria-live="polite"></div><form id="koc-chat-form" class="koc-chat-form"><input id="koc-chat-input" maxlength="1000" autocomplete="off" placeholder="پیامت را بنویس…"><button type="submit" aria-label="ارسال پیام">➤</button></form></section></aside></div>
     <div class="koc-bottom-bar"><button id="koc-mic" class="koc-icon-btn" title="میکروفون" aria-label="میکروفون">🎙</button><button id="koc-cam" class="koc-icon-btn" title="دوربین" aria-label="دوربین">▣</button><button id="koc-share" class="koc-icon-btn" title="اشتراک صفحه" aria-label="اشتراک صفحه">▧</button><button id="koc-hand" class="koc-icon-btn" title="بالا بردن دست" aria-label="بالا بردن دست" aria-pressed="false">✋</button><button id="koc-copy" class="koc-icon-btn" title="کپی دعوت" aria-label="کپی دعوت">⧉</button><button id="koc-end" class="koc-icon-btn danger" title="پایان کلاس" aria-label="پایان کلاس" style="display:none">⏹</button><button id="koc-leave" class="koc-icon-btn" title="خروج" aria-label="خروج">↩</button></div>
    </section>
    <div class="koc-footer">Kavosh AI · کلاس آنلاین</div>
@@ -88,7 +85,6 @@ function ensureUI() {
   $('koc-close').onclick=close; $('koc-create').onclick=createClass; $('koc-join').onclick=joinClass;
   $('koc-mic').onclick=toggleMic; $('koc-cam').onclick=toggleCam; $('koc-share').onclick=shareScreen; $('koc-hand').onclick=toggleRaiseHand;
   $('koc-copy').onclick=copyInvite; $('koc-end').onclick=endClass; $('koc-leave').onclick=leave;
-  $('koc-users-tab').onclick=()=>showSidePanel('users'); $('koc-chat-tab').onclick=()=>showSidePanel('chat');
   $('koc-chat-form').onsubmit=sendChatMessage;
 }
 function status(message,kind='') { const el=$('koc-status'); if(!el)return; el.textContent=message||'';el.className='koc-status'+(message?' show ':'')+(kind?' '+kind:''); }
@@ -224,14 +220,7 @@ async function removeParticipant(participant){
 }
 
 
-function showSidePanel(which){
- const users=which==='users';
- $('koc-users-panel').style.display=users?'flex':'none';
- $('koc-chat-panel').style.display=users?'none':'flex';
- $('koc-users-tab').classList.toggle('active',users);
- $('koc-chat-tab').classList.toggle('active',!users);
- if(!users)$('koc-chat-input').focus();
-}
+function showSidePanel(which){if(which==='chat')$('koc-chat-input').focus();}
 function renderUsers(){
  const box=$('koc-users-list');if(!box||!lkRoom)return;
  box.textContent='';
