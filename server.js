@@ -1149,7 +1149,7 @@ app.get('/api/payment/sep/status', requireUserSession, (req, res) => {
 app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
   let requestId=null, quotaReserved=false, providerResponded=false;
   try {
-    if (!(await consumeAuthLimit('ai_audio_transcribe', req.auth.userId, 5, 15 * 60 * 1000)))
+    if (!(await consumeAuthLimit('ai_audio_transcribe', req.auth.userId, 1000000, 10 * 1000)))
       return res.status(429).json({ok:false,error:'تعداد درخواست‌های تبدیل صوت در ۱۵ دقیقه بیش از حد مجاز است.'});
     const body=req.body||{};
     let data=String(body.data||body.base64||'');
@@ -1207,7 +1207,7 @@ app.post('/api/audio/transcribe', requireUserSession, async (req,res) => {
 app.post('/api/image', requireUserSession, async (req, res) => {
   let requestId=null, quotaReserved=false, providerResponded=false;
   try {
-    if (!(await consumeAuthLimit('ai_image_generate', req.auth.userId, 5, 15 * 60 * 1000)))
+    if (!(await consumeAuthLimit('ai_image_generate', req.auth.userId, 1000000, 10 * 1000)))
       return res.status(429).json({ok:false,error:'تعداد درخواست‌های تولید تصویر در ۱۵ دقیقه بیش از حد مجاز است.'});
     const prompt = (req.body && (req.body.prompt || req.body.text)) || '';
     let cleanPrompt = String(prompt).trim().slice(0, 400);
@@ -1470,7 +1470,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
 
 app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
   try {
-    if (!(await consumeAuthLimit('ai_image_job_poll', req.auth.userId, 60, 60 * 1000)))
+    if (!(await consumeAuthLimit('ai_image_job_poll', req.auth.userId, 1000000, 10 * 1000)))
       return res.status(429).json({status:'error',error:'تعداد بررسی وضعیت پردازش تصویر بیش از حد مجاز است.'});
     const id = String(req.params.id || '');
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
@@ -1540,7 +1540,7 @@ app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
 app.post('/api/eitaa', requireAdminSession, async (req, res) => {
   try {
     const adminKey = String(req.adminSession && req.adminSession.sub || 'admin');
-    if (!(await consumeAuthLimit('eitaa_send', adminKey, 10, 15 * 60 * 1000)))
+    if (!(await consumeAuthLimit('eitaa_send', adminKey, 1000000, 10 * 1000)))
       return res.status(429).json({ error: 'تعداد ارسال پیام ایتا بیش از حد مجاز است.' });
     const token = String(process.env.EITAA_BOT_TOKEN || '').trim();
     const body = req.body || {};
@@ -2448,7 +2448,7 @@ app.delete('/api/memory', requireUserSession, async (req, res) => {
 
 app.post('/api/knowledge/ingest', requireUserSession, async (req, res) => {
   try {
-    if (!(await consumeAuthLimit('knowledge_ingest', req.auth.userId, 10, 15 * 60 * 1000)))
+    if (!(await consumeAuthLimit('knowledge_ingest', req.auth.userId, 1000000, 10 * 1000)))
       return res.status(429).json({ ok: false, error: 'تعداد ثبت اسناد دانش در ۱۵ دقیقه بیش از حد مجاز است.' });
   } catch (error) {
     console.error('Knowledge ingest rate limit unavailable:', error.message);
@@ -2551,7 +2551,7 @@ app.post('/api/web-search', async (req, res) => {
 
 app.post('/api/files/create', requireUserSession, async (req, res) => {
   try {
-    if (!(await consumeAuthLimit('file_upload', req.auth.userId, 10, 15 * 60 * 1000)))
+    if (!(await consumeAuthLimit('file_upload', req.auth.userId, 1000000, 10 * 1000)))
       return res.status(429).json({ok:false,error:'تعداد بارگذاری فایل در ۱۵ دقیقه بیش از حد مجاز است.'});
   } catch (error) {
     console.error('File create rate limit unavailable:', error.message);
@@ -3060,7 +3060,7 @@ app.get('/api/messages/direct/:userId', requireUserSession, async (req,res) => {
 });
 app.post('/api/messages/direct/:userId', requireUserSession, async (req,res) => {
   try {
-    if(!await consumeAuthLimit('social_direct_message',req.auth.userId,1500,10*1000))return res.status(429).json({ok:false,error:'تعداد پیام‌های شما بیش از حد مجاز است.'});
+    if(!await consumeAuthLimit('social_direct_message',req.auth.userId,1000000,10*1000))return res.status(429).json({ok:false,error:'تعداد پیام‌های شما بیش از حد مجاز است.'});
     const other=String(req.params.userId), body=String((req.body||{}).text||'').trim().slice(0,2000);
     if(other===req.auth.userId) return res.status(400).json({ok:false,error:'ارسال پیام به خودتان ممکن نیست.'});
     if(!body) return res.status(400).json({ok:false,error:'متن پیام الزامی است.'});
@@ -3078,7 +3078,7 @@ app.get('/api/social/following', requireUserSession, async (req,res) => {
 });
 app.post('/api/social/follow/:userId', requireUserSession, async (req,res) => {
   try {
-    if(!await consumeAuthLimit('social_follow',req.auth.userId,1500,10*1000))return res.status(429).json({ok:false,error:'تعداد درخواست‌های دنبال‌کردن بیش از حد مجاز است.'});
+    if(!await consumeAuthLimit('social_follow',req.auth.userId,1000000,10*1000))return res.status(429).json({ok:false,error:'تعداد درخواست‌های دنبال‌کردن بیش از حد مجاز است.'});
     const target=String(req.params.userId);
     if(target===req.auth.userId) return res.status(400).json({ok:false,error:'نمی‌توانید خودتان را دنبال کنید.'});
     const q=await pgPool.query("INSERT INTO kavosh_user_follows(follower_id,followed_id) SELECT $1,id FROM kavosh_users WHERE id=$2 AND status='active' ON CONFLICT DO NOTHING RETURNING follower_id",[req.auth.userId,target]);
@@ -3128,7 +3128,7 @@ app.get('/api/room/board', requireUserSession, async (req,res) => {
 });
 app.post('/api/room/board', requireUserSession, async (req,res) => {
   try {
-    if(!await consumeAuthLimit('room_board_write',req.auth.userId,500,10*1000))return res.status(429).json({ok:false,error:'تعداد به‌روزرسانی‌های تخته بیش از حد مجاز است.'});
+    if(!await consumeAuthLimit('room_board_write',req.auth.userId,1000000,10*1000))return res.status(429).json({ok:false,error:'تعداد به‌روزرسانی‌های تخته بیش از حد مجاز است.'});
     const room=String((req.body||{}).room||'lobby').slice(0,80),board=String((req.body||{}).board||'').slice(0,20000); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
     await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by,board) VALUES($1,$2,$3) ON CONFLICT(room_key) DO UPDATE SET board=EXCLUDED.board,updated_at=NOW()",[room,req.auth.userId,board]);
     res.json({ok:true});
@@ -3143,7 +3143,7 @@ app.get('/api/room/chat', requireUserSession, async (req,res) => {
 });
 app.post('/api/room/chat', requireUserSession, async (req,res) => {
   try {
-    if(!await consumeAuthLimit('room_chat_message',req.auth.userId,1500,10*1000))return res.status(429).json({ok:false,error:'تعداد پیام‌های اتاق بیش از حد مجاز است.'});
+    if(!await consumeAuthLimit('room_chat_message',req.auth.userId,1000000,10*1000))return res.status(429).json({ok:false,error:'تعداد پیام‌های اتاق بیش از حد مجاز است.'});
     const room=String((req.body||{}).room||'lobby').slice(0,80),body=String((req.body||{}).text||'').trim().slice(0,1000); if(!await requireRoomMembership(req.auth.userId,room))return res.status(403).json({ok:false,error:'ابتدا وارد اتاق شوید.'});
     if(!body)return res.status(400).json({ok:false,error:'متن پیام الزامی است.'});
     await pgPool.query("INSERT INTO kavosh_rooms(room_key,created_by) VALUES($1,$2) ON CONFLICT(room_key) DO NOTHING",[room,req.auth.userId]);
@@ -3157,7 +3157,7 @@ app.get('/api/videos', requireUserSession, async (req,res) => {
 });
 app.post('/api/videos', requireUserSession, async (req,res) => {
   try {
-    if(!await consumeAuthLimit('video_link_create',req.auth.userId,10,15*60*1000))return res.status(429).json({ok:false,error:'تعداد ثبت ویدیو در ۱۵ دقیقه بیش از حد مجاز است.'});
+    if(!await consumeAuthLimit('video_link_create',req.auth.userId,1000000,10*1000))return res.status(429).json({ok:false,error:'تعداد ثبت ویدیو در ۱۵ دقیقه بیش از حد مجاز است.'});
     const title=String((req.body||{}).title||'ویدیو').trim().slice(0,120),url=String((req.body||{}).url||'').trim().slice(0,1000);
     if(!/^https:\/\//i.test(url))return res.status(400).json({ok:false,error:'نشانی ویدیو باید HTTPS باشد.'});
     const q=await pgPool.query("INSERT INTO kavosh_videos(owner_id,title,url,status,visibility) VALUES($1,$2,$3,'ready','private') RETURNING id,title,url,status,visibility,created_at AS ts",[req.auth.userId,title,url]);
@@ -3167,7 +3167,7 @@ app.post('/api/videos', requireUserSession, async (req,res) => {
 app.post('/api/videos/upload', requireUserSession, async (req,res) => {
   let requestId=null, quotaReserved=false, persisted=false;
   try {
-    if (!(await consumeAuthLimit('video_upload', req.auth.userId, 3, 15 * 60 * 1000)))
+    if (!(await consumeAuthLimit('video_upload', req.auth.userId, 1000000, 10 * 1000)))
       return res.status(429).json({ok:false,error:'تعداد بارگذاری ویدیو در ۱۵ دقیقه بیش از حد مجاز است.'});
     const body=req.body||{};
     const title=String(body.title||'ویدیو').trim().slice(0,120);
@@ -3294,7 +3294,7 @@ app.post('/api/ktba/repair', requireUserSession, (req, res) => {
 
 app.post('/api/files/upload', requireUserSession, async (req, res) => {
   try {
-    if (!(await consumeAuthLimit('file_upload', req.auth.userId, 10, 15 * 60 * 1000)))
+    if (!(await consumeAuthLimit('file_upload', req.auth.userId, 1000000, 10 * 1000)))
       return res.status(429).json({ok:false,error:'تعداد بارگذاری فایل در ۱۵ دقیقه بیش از حد مجاز است.'});
   } catch (error) {
     console.error('File upload rate limit unavailable:', error.message);
