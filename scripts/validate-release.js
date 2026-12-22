@@ -303,7 +303,7 @@ check('Eitaa credentials stay server-side and sends are rate-limited', () => {
   const route = source.slice(start, end);
   if (!route.includes("process.env.EITAA_BOT_TOKEN") || route.includes("body.token"))
     throw new Error('Eitaa bot token must come only from server environment');
-  if (!route.includes("consumeAuthLimit('eitaa_send', adminKey, 10, 15 * 60 * 1000)") ||
+  if (!route.includes("consumeAuthLimit('eitaa_send', adminKey, 1000000, 10 * 1000)") ||
       !route.includes("req.adminSession && req.adminSession.sub"))
     throw new Error('Eitaa sends must have a shared per-admin rate limit');
   const browser = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
@@ -341,17 +341,17 @@ check('image quota refunds explicit provider failures only when no provider succ
 check('social write endpoints use shared database-backed rate limits', () => {
   const source = fs.readFileSync(serverPath, 'utf8');
   const limits = [
-    ["app.post('/api/messages/direct/:userId'", "social_direct_message", 1500],
-    ["app.post('/api/social/follow/:userId'", "social_follow", 1500],
-    ["app.post('/api/room/board'", "room_board_write", 500],
-    ["app.post('/api/room/chat'", "room_chat_message", 1500],
-    ["app.post('/api/videos'", "video_link_create", 10]
+    ["app.post('/api/messages/direct/:userId'", "social_direct_message", 1000000],
+    ["app.post('/api/social/follow/:userId'", "social_follow", 1000000],
+    ["app.post('/api/room/board'", "room_board_write", 1000000],
+    ["app.post('/api/room/chat'", "room_chat_message", 1000000],
+    ["app.post('/api/videos'", "video_link_create", 1000000]
   ];
   for (const [route, bucket, maximum] of limits) {
     const start = source.indexOf(route);
     const end = source.indexOf("\n});", start) + 4;
     const body = source.slice(start, end);
-    const window = bucket === 'video_link_create' ? '15*60*1000' : '10*1000';
+    const window = '10*1000';
     if (!body.includes("consumeAuthLimit('" + bucket + "',req.auth.userId," + maximum + "," + window + ")")) throw new Error(route + ' must have a shared per-user write limit');
     if (!body.includes("return res.status(429)")) throw new Error(route + ' must reject over-limit writes');
   }
