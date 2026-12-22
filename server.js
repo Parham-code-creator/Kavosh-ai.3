@@ -17,6 +17,8 @@ const pgPool = process.env.DATABASE_URL ? new Pool({
 }) : null;
 let dbReady = false;
 let persistQueue = Promise.resolve();
+let adminConfig = null;
+let runtimeAuthSecret = '';
 
 app.set('trust proxy', 1);
 
@@ -81,13 +83,14 @@ function safeEqualText(a, b) {
 function signAdminPayload(payload) {
   const crypto = require('crypto');
   const body = Buffer.from(JSON.stringify(payload)).toString('base64url');
-  const sig = crypto.createHmac('sha256', process.env.KAVOSH_SESSION_SECRET).update(body).digest('base64url');
+  if (runtimeAuthSecret.length < 32) throw new Error('Persistent authentication secret is unavailable');
+  const sig = crypto.createHmac('sha256', runtimeAuthSecret).update(body).digest('base64url');
   return body + '.' + sig;
 }
 async function readAdminSession(req) {
   const token=readCookieValue(req,ADMIN_COOKIE);
-  const secret=String(process.env.KAVOSH_SESSION_SECRET||'');
-  if(!token||token.length>2048||secret.length<32||!pgPool||!dbReady)return null;
+  const secret=runtimeAuthSecret;
+  if(!token||token.length>2048||secret.length<32||!pgPool||!dbReady||!adminConfig)return null;
   try {
     const parts=token.split('.');
     if(parts.length!==2||!parts[0]||!parts[1])return null;
@@ -95,8 +98,8 @@ async function readAdminSession(req) {
     const expected=crypto.createHmac('sha256',secret).update(parts[0]).digest('base64url');
     if(!safeEqualText(parts[1],expected))return null;
     const payload=JSON.parse(Buffer.from(parts[0],'base64url').toString('utf8'));
-    const configuredUser=String(process.env.KAVOSH_ADMIN_USERNAME||'');
-    const configuredRole=process.env.KAVOSH_ADMIN_ROLE==='admin'?'admin':'owner';
+    const configuredUser=adminConfig.username;
+    const configuredRole='owner';
     if(!payload||payload.sub!==configuredUser||!Number.isSafeInteger(payload.exp)||
        payload.exp<=Date.now()||payload.role!==configuredRole)return null;
     const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
@@ -128,30 +131,27 @@ async function requireOwnerSession(req,res,next) {
   });
 }
 app.post('/api/admin/login', async (req, res) => {
-  const configuredUser=process.env.KAVOSH_ADMIN_USERNAME||'';
-  const configuredPassword=process.env.KAVOSH_ADMIN_PASSWORD||'';
-  const secret=process.env.KAVOSH_SESSION_SECRET||'';
-  if(!configuredUser||configuredPassword.length<16||secret.length<32||!pgPool||!dbReady)
-    return res.status(503).json({ok:false,error:'ورود مدیر هنوز در تنظیمات امن سرور پیکربندی نشده است.'});
+  if(!adminConfig||runtimeAuthSecret.length<32||!pgPool||!dbReady)
+    return res.status(503).json({ok:false,error:'ورود مدیر هنوز آماده نیست؛ اتصال پایگاه‌داده را بررسی کنید.'});
   try {
     const ip=String(req.ip||req.socket.remoteAddress||'unknown');
     if(!(await consumeAuthLimit('admin_login',ip,10,15*60*1000)))
       return res.status(429).json({ok:false,error:'تعداد تلاش‌های ورود زیاد است؛ ۱۵ دقیقه دیگر دوباره تلاش کنید.'});
     const username=String((req.body&&req.body.username)||'');
     const password=String((req.body&&req.body.password)||'');
-    if(!safeEqualText(username,configuredUser)||!safeEqualText(password,configuredPassword))
+    if(!safeEqualText(username,adminConfig.username)||!(await verifyLocalPassword(password,adminConfig.password_hash)))
       return res.status(401).json({ok:false,error:'نام کاربری یا رمز عبور مدیر نادرست است.'});
-    const role=process.env.KAVOSH_ADMIN_ROLE==='admin'?'admin':'owner';
+    const role='owner';
     const expiresAt=Date.now()+8*60*60*1000;
-    const payload={sub:configuredUser,role,exp:expiresAt};
+    const payload={sub:adminConfig.username,role,exp:expiresAt};
     const token=signAdminPayload(payload);
     const tokenHash=require('crypto').createHash('sha256').update(token).digest('hex');
     await pgPool.query(
       "INSERT INTO kavosh_admin_sessions(token_hash,username,role,expires_at) VALUES($1,$2,$3,to_timestamp($4::double precision/1000))",
-      [tokenHash,configuredUser,role,expiresAt]
+      [tokenHash,adminConfig.username,role,expiresAt]
     );
     res.setHeader('Set-Cookie',ADMIN_COOKIE+'='+encodeURIComponent(token)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
-    return res.json({ok:true,user:{username:configuredUser,displayName:configuredUser,uid:'SERVER-ADMIN',role,tier:role==='owner'?'Owner':'Admin',plan:role==='owner'?'Owner':'Admin',isAdmin:true,isOwner:role==='owner'}});
+    return res.json({ok:true,user:{username:adminConfig.username,displayName:adminConfig.username,uid:'SERVER-ADMIN',role,tier:'Owner',plan:'Owner',isAdmin:true,isOwner:true}});
   } catch(error) {
     console.error('Admin login security check failed:',error.message);
     return res.status(503).json({ok:false,error:'بررسی امنیتی ورود مدیر موقتاً در دسترس نیست.'});
@@ -204,7 +204,7 @@ function otpDestinationHash(destination) {
   return require('crypto').createHash('sha256').update(String(destination)).digest('hex');
 }
 function otpCodeHash(destinationHash, code) {
-  const secret = process.env.KAVOSH_OTP_SECRET || process.env.KAVOSH_SESSION_SECRET || '';
+  const secret = process.env.KAVOSH_OTP_SECRET || runtimeAuthSecret;
   if (secret.length < 32) throw new Error('OTP signing secret is not configured');
   return require('crypto').createHmac('sha256', secret).update(destinationHash + ':' + String(code)).digest('hex');
 }
@@ -297,8 +297,8 @@ const scryptAsync = require('util').promisify(require('crypto').scrypt);
 
 async function consumeAuthLimit(bucket, key, max, windowMs) {
   if (!pgPool || !dbReady) throw new Error('Database-backed authentication limits are unavailable');
-  const secret = String(process.env.KAVOSH_SESSION_SECRET || '');
-  if (secret.length < 32) throw new Error('KAVOSH_SESSION_SECRET is unavailable for authentication limits');
+  const secret = runtimeAuthSecret;
+  if (secret.length < 32) throw new Error('Persistent authentication secret is unavailable for authentication limits');
   const keyHash = require('crypto').createHmac('sha256', secret).update(String(key)).digest('hex');
   const result = await pgPool.query(
     `INSERT INTO kavosh_auth_rate_limits (bucket,key_hash,attempts,reset_at)
@@ -344,7 +344,7 @@ app.post('/api/auth/password/register', async (req, res) => {
     const phone = String((req.body && req.body.phone) || '').replace(/\D/g, '');
     const password = String((req.body && req.body.password) || '');
     if (!/^[\p{L}\p{N}_.-]{3,40}$/u.test(username)) return res.status(400).json({ok:false,error:'نام کاربری باید ۳ تا ۴۰ نویسه معتبر باشد.'});
-    if (['parham','radin'].includes(username) || username === String(process.env.KAVOSH_ADMIN_USERNAME || '').toLowerCase()) return res.status(409).json({ok:false,error:'این نام کاربری رزرو شده است.'});
+    if (['parham','radin'].includes(username) || false) return res.status(409).json({ok:false,error:'این نام کاربری رزرو شده است.'});
     if (!/^\d{10,15}$/.test(phone)) return res.status(400).json({ok:false,error:'شماره تلفن معتبر نیست.'});
     if (password.length < 8 || password.length > 72 || !/[A-Za-z]/.test(password) || !/\d/.test(password) || !/[@#$%!&*]/.test(password)) return res.status(400).json({ok:false,error:'رمز باید ۸ تا ۷۲ نویسه و شامل حرف، عدد و علامت مجاز باشد.'});
     const passwordHash = await hashLocalPassword(password);
@@ -1348,7 +1348,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
             }
           }
           // Bind the provider job to its creator with a signed, stateless token.
-          const jobSecret = String(process.env.KAVOSH_SESSION_SECRET || '');
+          const jobSecret = runtimeAuthSecret;
           if (jobSecret.length < 32) throw new Error('Image job signing secret is unavailable');
           const jobPayload = Buffer.from(JSON.stringify({ h: String(submitData.id), u: String(req.auth.userId) })).toString('base64url');
           const jobSignature = require('crypto').createHmac('sha256', jobSecret).update(jobPayload).digest('base64url');
@@ -1476,7 +1476,7 @@ app.get('/api/image/job/:id', requireUserSession, async (req, res) => {
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
     const tokenMatch = id.match(/^horde_([A-Za-z0-9_-]{8,2048})\.([A-Za-z0-9_-]{40,64})$/);
     if (!tokenMatch) return res.status(404).json({ status: 'error', error: 'job not found — دوباره ساخت تصویر را بزنید' });
-    const jobSecret = String(process.env.KAVOSH_SESSION_SECRET || '');
+    const jobSecret = runtimeAuthSecret;
     if (jobSecret.length < 32) return res.status(503).json({status:'error',error:'بررسی مالکیت پردازش تصویر موقتاً ممکن نیست.'});
     const expectedSignature = require('crypto').createHmac('sha256', jobSecret).update(tokenMatch[1]).digest('base64url');
     if (!safeEqualText(expectedSignature, tokenMatch[2]))
@@ -3474,6 +3474,38 @@ async function initializePostgres() {
     return;
   }
   await runDatabaseMigrations();
+  // Admin credentials and signing key are initialized once and persisted in PostgreSQL.
+  await pgPool.query(`CREATE TABLE IF NOT EXISTS kavosh_admin_config (
+    singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton = TRUE),
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    session_secret TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  let adminRow = await pgPool.query('SELECT username,password_hash,session_secret FROM kavosh_admin_config WHERE singleton=TRUE');
+  if (!adminRow.rows.length) {
+    const crypto = require('crypto');
+    const username = String(process.env.KAVOSH_ADMIN_USERNAME || 'parham').trim();
+    const legacyPassword = String(process.env.KAVOSH_ADMIN_PASSWORD || '');
+    const initialPassword = legacyPassword.length >= 16 ? legacyPassword : crypto.randomBytes(24).toString('base64url');
+    const passwordHash = await hashLocalPassword(initialPassword);
+    const sessionSecret = String(process.env.KAVOSH_SESSION_SECRET || '');
+    const durableSecret = sessionSecret.length >= 32 ? sessionSecret : crypto.randomBytes(48).toString('hex');
+    await pgPool.query(
+      'INSERT INTO kavosh_admin_config(singleton,username,password_hash,session_secret) VALUES(TRUE,$1,$2,$3) ON CONFLICT(singleton) DO NOTHING',
+      [username,passwordHash,durableSecret]
+    );
+    adminRow = await pgPool.query('SELECT username,password_hash,session_secret FROM kavosh_admin_config WHERE singleton=TRUE');
+    if (adminRow.rows.length && !legacyPassword) {
+      console.log('INITIAL KAVOSH ADMIN LOGIN — username: ' + username + ' — password: ' + initialPassword);
+      console.log('Save this password now. It is generated once and will not be printed again.');
+    }
+  }
+  if (!adminRow.rows.length) throw new Error('Persistent admin account could not be initialized');
+  adminConfig = { username: adminRow.rows[0].username, password_hash: adminRow.rows[0].password_hash };
+  runtimeAuthSecret = String(adminRow.rows[0].session_secret || '');
+  if (runtimeAuthSecret.length < 32) throw new Error('Persistent admin signing secret is invalid');
   await pgPool.query(`CREATE TABLE IF NOT EXISTS kavosh_app_state (
     state_key TEXT PRIMARY KEY,
     state_value JSONB NOT NULL,
