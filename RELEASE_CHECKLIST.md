@@ -18,7 +18,7 @@ This checklist separates offline repository checks from tests that require deplo
 
 ## Live checks after deployment
 - [ ] Confirm health and database status endpoints report successful connection.
-- [ ] Confirm all migrations 001–012 are recorded in `kavosh_schema_migrations`.
+- [ ] Confirm all migrations 001–015 are recorded in `kavosh_schema_migrations`.
 - [ ] Register/login, OTP verification, session refresh and logout.
 - [ ] Verify user A cannot read or modify user B's chats, files, receipts, messages or room resources.
 - [ ] Verify quota limits and idempotency under concurrent requests.
