@@ -42,9 +42,9 @@ function ensureUI() {
   #kavosh-online-overlay .koc-footer{color:#71809e;font-size:11px;text-align:center;margin:24px 0 5px}
   @media(max-width:680px){#kavosh-online-overlay .koc-cards{grid-template-columns:1fr}#kavosh-online-overlay .koc-top{align-items:flex-start}#kavosh-online-overlay .koc-control{flex:1 1 42%;}}
   
-  #kavosh-online-overlay .koc-class-layout{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:stretch;padding-bottom:82px}
+  #kavosh-online-overlay .koc-class-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;align-items:stretch;padding-bottom:12px}
   #kavosh-online-overlay .koc-main-stage{min-width:0}
-  #kavosh-online-overlay .koc-sidebar{display:flex;flex-direction:column;min-height:520px;max-height:calc(100vh - 220px);background:#111b30;border:1px solid #a5b4fc24;border-radius:18px;overflow:hidden;padding:10px}
+  #kavosh-online-overlay .koc-sidebar{display:flex;flex-direction:column;gap:10px;min-height:520px;max-height:calc(100vh - 180px);overflow:auto;background:#111b30;border:1px solid #a5b4fc24;border-radius:18px;padding:10px}
   #kavosh-online-overlay .koc-side-title{font-size:13px;font-weight:900;color:#c4b5fd;padding:5px 10px 8px;margin:0;border-bottom:1px solid #ffffff18}#kavosh-online-overlay .koc-side-users{display:flex;flex-direction:column;min-height:0;height:42%;border-bottom:1px solid #ffffff20}#kavosh-online-overlay .koc-side-users .koc-users-list{flex:1;min-height:0}
   #kavosh-online-overlay .koc-users-list{overflow:auto;padding:10px;flex:1}
   #kavosh-online-overlay .koc-user-row{padding:10px;border-bottom:1px solid #ffffff12;font-size:13px;display:flex;gap:8px;align-items:center}
@@ -56,13 +56,13 @@ function ensureUI() {
   #kavosh-online-overlay .koc-chat-form{display:flex;gap:7px;padding:10px;border-top:1px solid #ffffff18}
   #kavosh-online-overlay .koc-chat-form input{min-width:0;flex:1;background:#080f20;border:1px solid #33415d;color:#fff;border-radius:10px;padding:10px}
   #kavosh-online-overlay .koc-chat-form button{background:#4f46e5;color:white;border-radius:10px;padding:0 13px}
-  #kavosh-online-overlay .koc-bottom-bar{position:fixed;z-index:5;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 14px;background:#111b30ed;border:1px solid #a5b4fc38;border-radius:22px;box-shadow:0 12px 45px #0009;backdrop-filter:blur(16px);max-width:calc(100vw - 24px)}
+  #kavosh-online-overlay .koc-bottom-bar{position:static;z-index:5;transform:none;display:flex;align-items:center;justify-content:center;gap:7px;padding:9px;background:#111b30ed;border:1px solid #a5b4fc38;border-radius:16px;box-shadow:0 12px 35px #0006;max-width:100%;flex-wrap:wrap}
   #kavosh-online-overlay .koc-icon-btn{width:46px;height:46px;border-radius:15px;background:#26344d;color:#e5edff;font-size:20px;display:grid;place-items:center}
   #kavosh-online-overlay .koc-icon-btn.active{background:#3730a3;border-color:#818cf8}
   #kavosh-online-overlay .koc-icon-btn.hand-raised{background:#92400e;border-color:#fbbf24}
   #kavosh-online-overlay .koc-icon-btn.danger{background:#7f1d1d;color:#fee2e2}
-  #kavosh-online-overlay .koc-host-panel{margin-top:14px}
-  @media(max-width:760px){#kavosh-online-overlay .koc-class-layout{grid-template-columns:1fr;gap:12px}#kavosh-online-overlay .koc-sidebar{max-height:520px;min-height:460px;grid-row:2}#kavosh-online-overlay .koc-bottom-bar{bottom:8px;gap:6px;padding:7px}#kavosh-online-overlay .koc-icon-btn{width:42px;height:42px;border-radius:13px}}
+  #kavosh-online-overlay .koc-host-panel{margin-top:0;order:0}#kavosh-online-overlay .koc-side-users{order:1;flex:0 0 170px;height:auto}#kavosh-online-overlay .koc-chat-panel{order:2;flex:1 0 230px;height:auto}#kavosh-online-overlay .koc-icon-btn{flex:1 1 40px;min-width:40px}#kavosh-online-overlay .koc-stage-asset{display:none;margin:0 auto 16px;max-width:100%;padding:12px;border:1px solid #818cf855;border-radius:18px;background:#111b30;text-align:center}#kavosh-online-overlay .koc-stage-asset.show{display:block}#kavosh-online-overlay .koc-stage-asset img,#kavosh-online-overlay .koc-stage-asset video{max-width:100%;max-height:65vh;border-radius:12px}#kavosh-online-overlay .koc-stage-asset iframe{max-width:100%;border-radius:12px}#kavosh-online-overlay .koc-asset-tools{display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:8px}#kavosh-online-overlay .koc-asset-tools button,#kavosh-online-overlay .koc-asset-tools a{padding:8px 12px;border-radius:10px;background:#26344d;color:#fff;text-decoration:none}
+  @media(max-width:760px){#kavosh-online-overlay .koc-class-layout{grid-template-columns:1fr;gap:12px}#kavosh-online-overlay .koc-sidebar{max-height:none;min-height:0;grid-row:2}#kavosh-online-overlay .koc-bottom-bar{gap:6px;padding:7px}#kavosh-online-overlay .koc-icon-btn{width:42px;height:42px;border-radius:13px}}
 
   </style>
   <div class="koc-wrap">
@@ -76,8 +76,7 @@ function ensureUI() {
    </section>
    <div id="koc-status" class="koc-status" role="status" aria-live="polite"></div>
    <section id="koc-live" style="display:none"><div class="koc-livehead"><div><div style="font-weight:900;font-size:20px">اتاق کلاس</div><div id="koc-roomlabel" class="koc-roomlabel"></div></div><span class="koc-pill">● پخش زنده</span></div>
-    <div class="koc-class-layout"><div class="koc-main-stage"><div id="koc-hands" class="koc-hands" role="status" aria-live="polite"></div><div id="koc-videos" class="koc-videos"></div><section id="koc-host-panel" class="koc-host-panel"><h3>مدیریت دسترسی شرکت‌کنندگان</h3><div id="koc-participants">در حال دریافت فهرست…</div></section></div><aside class="koc-sidebar"><section id="koc-users-panel" class="koc-side-users"><h3 class="koc-side-title">کاربران حاضر</h3><div id="koc-users-list" class="koc-users-list">در حال دریافت کاربران…</div></section><section id="koc-chat-panel" class="koc-chat-panel"><h3 class="koc-side-title">گفت‌وگوی کلاس</h3><div id="koc-chat-messages" class="koc-chat-messages" aria-live="polite"></div><form id="koc-chat-form" class="koc-chat-form"><input id="koc-chat-input" maxlength="1000" autocomplete="off" placeholder="پیامت را بنویس…"><button type="submit" aria-label="ارسال پیام">➤</button></form></section></aside></div>
-    <div class="koc-bottom-bar"><button id="koc-mic" class="koc-icon-btn" title="میکروفون" aria-label="میکروفون">🎙</button><button id="koc-cam" class="koc-icon-btn" title="دوربین" aria-label="دوربین">▣</button><button id="koc-share" class="koc-icon-btn" title="اشتراک صفحه" aria-label="اشتراک صفحه">▧</button><button id="koc-hand" class="koc-icon-btn" title="بالا بردن دست" aria-label="بالا بردن دست" aria-pressed="false">✋</button><button id="koc-copy" class="koc-icon-btn" title="کپی دعوت" aria-label="کپی دعوت">⧉</button><button id="koc-end" class="koc-icon-btn danger" title="پایان کلاس" aria-label="پایان کلاس" style="display:none">⏹</button><button id="koc-leave" class="koc-icon-btn" title="خروج" aria-label="خروج">↩</button></div>
+    <div class="koc-class-layout"><div class="koc-main-stage"><div id="koc-stage-asset" class="koc-stage-asset"></div><div id="koc-hands" class="koc-hands" role="status" aria-live="polite"></div><div id="koc-videos" class="koc-videos"></div></div><aside class="koc-sidebar"><section id="koc-host-panel" class="koc-host-panel"><h3>مدیریت کلاس و دسترسی‌ها</h3><div id="koc-participants">در حال دریافت فهرست…</div><div id="koc-host-upload" style="display:none"><input id="koc-file-input" class="koc-field" type="file" accept="image/*,video/*,.pdf,.ppt,.pptx,.doc,.docx,.txt"><button id="koc-upload-btn" class="koc-primary" type="button">ارسال فایل به صحنه کلاس</button></div></section><section id="koc-users-panel" class="koc-side-users"><h3 class="koc-side-title">کاربران حاضر</h3><div id="koc-users-list" class="koc-users-list">در حال دریافت کاربران…</div></section><section id="koc-chat-panel" class="koc-chat-panel"><h3 class="koc-side-title">گفت‌وگوی کلاس</h3><div id="koc-chat-messages" class="koc-chat-messages" aria-live="polite"></div><form id="koc-chat-form" class="koc-chat-form"><input id="koc-chat-input" maxlength="1000" autocomplete="off" placeholder="پیامت را بنویس…"><button type="submit" aria-label="ارسال پیام">➤</button></form></section><div class="koc-bottom-bar"><button id="koc-mic" class="koc-icon-btn" title="روشن/خاموش‌کردن میکروفون" aria-label="روشن/خاموش‌کردن میکروفون">🎙️</button><button id="koc-cam" class="koc-icon-btn" title="روشن/خاموش‌کردن دوربین" aria-label="روشن/خاموش‌کردن دوربین">📷</button><button id="koc-share" class="koc-icon-btn" title="اشتراک صفحه" aria-label="اشتراک صفحه">🖥️</button><button id="koc-hand" class="koc-icon-btn" title="بالا بردن دست" aria-label="بالا بردن دست" aria-pressed="false">✋</button><button id="koc-copy" class="koc-icon-btn" title="کپی دعوت" aria-label="کپی دعوت">🔗</button><button id="koc-end" class="koc-icon-btn danger" title="پایان کلاس" aria-label="پایان کلاس" style="display:none">⏹️</button><button id="koc-leave" class="koc-icon-btn" title="خروج" aria-label="خروج">🚪</button></div></aside></div>
    </section>
    <div class="koc-footer">Kavosh AI · کلاس آنلاین</div>
   </div>`;
@@ -105,7 +104,7 @@ async function loadLiveKit(){try{return await import('https://cdn.jsdelivr.net/n
 async function connect(data,host){
  isHost=host;roomName=data.room||roomFromInput($('koc-room').value);ownerKey=data.ownerKey||null;inviteUrl=data.inviteUrl||inviteUrl||location.origin+'/?class='+encodeURIComponent(roomName);
  if(ownerKey)sessionStorage.setItem('koc-owner-'+roomName,ownerKey);
- $('koc-entry').style.display='none';$('koc-live').style.display='block';$('koc-end').style.display=host?'inline-flex':'none';$('koc-host-panel').classList.toggle('show',host);$('koc-roomlabel').textContent='کد کلاس: '+roomName;status('در حال اتصال به اتاق…');
+ $('koc-entry').style.display='none';$('koc-live').style.display='block';$('koc-end').style.display=host?'inline-flex':'none';$('koc-host-panel').classList.toggle('show',host);$('koc-host-upload').style.display=host?'block':'none';$('koc-roomlabel').textContent='کد کلاس: '+roomName;status('در حال اتصال به اتاق…');
  try{
   const mod=await loadLiveKit();lkRoom=new mod.Room({adaptiveStream:true,dynacast:true});
   lkRoom.on(mod.RoomEvent.TrackSubscribed,(track,publication,participant)=>attachTrack(track,participant.identity,participant.name));
@@ -113,6 +112,10 @@ async function connect(data,host){
   lkRoom.on(mod.RoomEvent.ParticipantDisconnected,p=>{removeTile(p.identity);raisedHands.delete(p.identity);renderRaisedHands();});
   lkRoom.on(mod.RoomEvent.DataReceived,(payload,participant)=>handleRoomData(payload,participant));
   lkRoom.on(mod.RoomEvent.ParticipantConnected,()=>renderUsers());
+  lkRoom.on(mod.RoomEvent.TrackMuted,()=>renderUsers());
+  lkRoom.on(mod.RoomEvent.TrackUnmuted,()=>renderUsers());
+  lkRoom.on(mod.RoomEvent.LocalTrackPublished,()=>renderUsers());
+  lkRoom.on(mod.RoomEvent.LocalTrackUnpublished,()=>renderUsers());
   lkRoom.on(mod.RoomEvent.ParticipantDisconnected,()=>renderUsers());
   await lkRoom.connect(data.serverUrl,data.token,{autoSubscribe:true});
   status('اتصال برقرار شد. کنترل‌ها در نوار پایین و کاربران و چت در نوار کناری هستند.','good');
@@ -148,9 +151,60 @@ function updateHandButton(){
  btn.setAttribute('aria-pressed',String(handRaised));
  btn.textContent='✋';btn.title=handRaised?'لغو درخواست صحبت':'بالا بردن دست';
 }
+const incomingFiles = new Map();
+let currentAssetUrl = null, assetRotation = 0;
+function showClassAsset(file,name,mime){
+ if(currentAssetUrl)URL.revokeObjectURL(currentAssetUrl);
+ currentAssetUrl=URL.createObjectURL(file);assetRotation=0;
+ const box=$('koc-stage-asset');if(!box)return;
+ box.innerHTML='';
+ const title=document.createElement('div');title.className='koc-tile-name';title.textContent=name;box.appendChild(title);
+ let view;
+ if(mime.startsWith('image/')){view=document.createElement('img');view.alt=name;view.src=currentAssetUrl;view.id='koc-shared-asset-view';}
+ else if(mime.startsWith('video/')){view=document.createElement('video');view.controls=true;view.autoplay=false;view.src=currentAssetUrl;view.id='koc-shared-asset-view';}
+ else if(mime==='application/pdf'){view=document.createElement('iframe');view.src=currentAssetUrl;view.style.cssText='width:100%;height:65vh;border:0;background:white';}
+ else {view=document.createElement('a');view.href=currentAssetUrl;view.download=name;view.textContent='دریافت فایل '+name;view.style.cssText='display:inline-block;padding:20px;color:#c4b5fd';}
+ box.appendChild(view);
+ const tools=document.createElement('div');tools.className='koc-asset-tools';
+ const download=document.createElement('a');download.href=currentAssetUrl;download.download=name;download.textContent='دریافت فایل';download.className='koc-control';tools.appendChild(download);
+ if(mime.startsWith('image/')){const rotate=document.createElement('button');rotate.textContent='چرخاندن تصویر';rotate.onclick=()=>{assetRotation=(assetRotation+90)%360;view.style.transform='rotate('+assetRotation+'deg)';};tools.appendChild(rotate);const zoomIn=document.createElement('button');zoomIn.textContent='بزرگ‌نمایی +';zoomIn.onclick=()=>{const z=Number(view.dataset.zoom||1)+.1;view.dataset.zoom=z;view.style.scale=String(z);};tools.appendChild(zoomIn);const zoomOut=document.createElement('button');zoomOut.textContent='کوچک‌نمایی −';zoomOut.onclick=()=>{const z=Math.max(.5,Number(view.dataset.zoom||1)-.1);view.dataset.zoom=z;view.style.scale=String(z);};tools.appendChild(zoomOut);}
+ if(isHost){const remove=document.createElement('button');remove.textContent='برداشتن از صحنه';remove.onclick=()=>{box.classList.remove('show');box.innerHTML='';if(currentAssetUrl)URL.revokeObjectURL(currentAssetUrl);currentAssetUrl=null;};tools.appendChild(remove);}
+ box.appendChild(tools);box.classList.add('show');
+}
+async function uploadClassFile(){
+ if(!isHost||!lkRoom)return;
+ const input=$('koc-file-input'),file=input&&input.files&&input.files[0];if(!file)return status('ابتدا یک فایل انتخاب کن.','bad');
+ if(file.size>5*1024*1024)return status('حداکثر حجم فایل ۸ مگابایت است.','bad');
+ try{
+  const bytes=new Uint8Array(await file.arrayBuffer());const id='f'+Date.now()+Math.random().toString(36).slice(2);
+  const chunkSize=8000,total=Math.ceil(bytes.length/chunkSize);
+  await sendRoomSignal({type:'koc-file-start',id,name:file.name,mime:file.type||'application/octet-stream',size:file.size,total});
+  for(let i=0;i<total;i++){
+   const part=bytes.subarray(i*chunkSize,Math.min(bytes.length,(i+1)*chunkSize));
+   let binary='';for(let j=0;j<part.length;j++)binary+=String.fromCharCode(part[j]);
+   await sendRoomSignal({type:'koc-file-chunk',id,index:i,data:btoa(binary)});
+  }
+  showClassAsset(file,file.name,file.type||'application/octet-stream');status('فایل برای همهٔ افراد حاضر ارسال شد.','good');input.value='';
+ }catch(e){status('ارسال فایل ناموفق بود: '+e.message,'bad');}
+}
+async function receiveClassFile(data){
+ if(data.type==='koc-file-start'){
+  if(!data.id||!Number.isInteger(data.total)||data.total<1||data.total>700||data.size>5*1024*1024)return;
+  incomingFiles.set(data.id,{name:String(data.name||'file').slice(0,160),mime:String(data.mime||'application/octet-stream'),size:data.size,total:data.total,chunks:[]});return;
+ }
+ if(data.type==='koc-file-chunk'){
+  const item=incomingFiles.get(data.id);if(!item||!Number.isInteger(data.index)||data.index<0||data.index>=item.total)return;
+  try{const raw=atob(data.data);const bytes=new Uint8Array(raw.length);for(let i=0;i<raw.length;i++)bytes[i]=raw.charCodeAt(i);item.chunks[data.index]=bytes;}catch(_){return;}
+  if(item.chunks.filter(Boolean).length===item.total){
+   const blob=new Blob(item.chunks,{type:item.mime});if(blob.size===item.size)showClassAsset(blob,item.name,item.mime);
+   incomingFiles.delete(data.id);
+  }
+ }
+}
 function handleRoomData(payload,participant){
  let data;try{data=JSON.parse(new TextDecoder().decode(payload));}catch(_){return;}
  if(!data||!participant)return;
+ if(data.type==='koc-file-start'||data.type==='koc-file-chunk'){receiveClassFile(data);return;}
  if(data.type==='koc-hand'){
   if(data.raised)raisedHands.set(participant.identity,{name:data.name||participant.name||participant.identity});
   else raisedHands.delete(participant.identity);
@@ -251,8 +305,8 @@ async function sendChatMessage(event){
 
 async function createClass(){const btn=$('koc-create');btn.disabled=true;try{status('در حال ساخت کلاس…');const d=await api('create',{name:$('koc-host-name').value.trim()});inviteUrl=d.inviteUrl;$('koc-room').value=d.room;await connect(d,true);}catch(e){status(e.message,'bad');}finally{btn.disabled=false;}}
 async function joinClass(){const btn=$('koc-join');btn.disabled=true;try{const code=roomFromInput($('koc-room').value);if(!code)throw new Error('کد یا لینک کلاس را وارد کن.');const d=await api('join',{room:code,name:$('koc-guest-name').value.trim()});d.room=code;inviteUrl=location.origin+'/?class='+encodeURIComponent(code);await connect(d,false);}catch(e){status(e.message,'bad');}finally{btn.disabled=false;}}
-async function toggleMic(force){if(!lkRoom)return;const enabled=force===true?true:!lkRoom.localParticipant.isMicrophoneEnabled;await lkRoom.localParticipant.setMicrophoneEnabled(enabled);$('koc-mic').classList.toggle('active',enabled);$('koc-mic').textContent=enabled?'🎙':'🔇';$('koc-mic').title=enabled?'خاموش‌کردن میکروفون':'روشن‌کردن میکروفون';}
-async function toggleCam(force){if(!lkRoom)return;const enabled=force===true?true:!lkRoom.localParticipant.isCameraEnabled;await lkRoom.localParticipant.setCameraEnabled(enabled);$('koc-cam').classList.toggle('active',enabled);$('koc-cam').textContent=enabled?'▣':'▧';$('koc-cam').title=enabled?'خاموش‌کردن دوربین':'روشن‌کردن دوربین';}
+async function toggleMic(force){if(!lkRoom)return;const enabled=force===true?true:!lkRoom.localParticipant.isMicrophoneEnabled;await lkRoom.localParticipant.setMicrophoneEnabled(enabled);$('koc-mic').classList.toggle('active',enabled);$('koc-mic').textContent=enabled?'🎙️':'🔇';$('koc-mic').title=enabled?'خاموش‌کردن میکروفون':'روشن‌کردن میکروفون';$('koc-mic').title=enabled?'خاموش‌کردن میکروفون':'روشن‌کردن میکروفون';}
+async function toggleCam(force){if(!lkRoom)return;const enabled=force===true?true:!lkRoom.localParticipant.isCameraEnabled;await lkRoom.localParticipant.setCameraEnabled(enabled);$('koc-cam').classList.toggle('active',enabled);$('koc-cam').textContent=enabled?'📷':'🚫';$('koc-cam').title=enabled?'خاموش‌کردن دوربین':'روشن‌کردن دوربین';$('koc-cam').title=enabled?'خاموش‌کردن دوربین':'روشن‌کردن دوربین';}
 async function shareScreen(){if(!lkRoom)return;try{await lkRoom.localParticipant.setScreenShareEnabled(true);status('اشتراک‌گذاری صفحه فعال شد.','good');}catch(e){status('اشتراک صفحه در این مرورگر/دستگاه پشتیبانی نشد یا اجازه داده نشد: '+e.message,'bad');}}
 async function copyInvite(){const u=inviteUrl||location.href;try{await navigator.clipboard.writeText(u);status('لینک دعوت کپی شد.','good');}catch(_){status('لینک دعوت: '+u,'good');}}
 async function endClass(){if(!isHost||!roomName)return;try{await api('end',{room:roomName,ownerKey:ownerKey||sessionStorage.getItem('koc-owner-'+roomName)});status('کلاس با موفقیت پایان یافت.','good');await leave();}catch(e){status(e.message,'bad');}}

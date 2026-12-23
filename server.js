@@ -272,22 +272,26 @@ async function upsertOtpUser(destination) {
   if (!result.rows.length || result.rows[0].status !== 'active') throw new Error('User account is unavailable');
   return result.rows[0];
 }
+const KAVOSH_EITAA_OWNER_ID = '139595';
+
 async function upsertEitaaUser(user) {
   const id = require('crypto').randomUUID();
   const eitaaId = String(user.eitaaId);
+  const isConfiguredOwner = eitaaId === KAVOSH_EITAA_OWNER_ID;
   const email = user.email ? String(user.email).trim().toLowerCase() : null;
   const phone = user.phone ? String(user.phone).replace(/\\D/g, '') : null;
   const result = await pgPool.query(
-    `INSERT INTO kavosh_users (id,eitaa_id,email,phone,username,display_name,profile)
-     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb)
+    `INSERT INTO kavosh_users (id,eitaa_id,email,phone,username,display_name,profile,role)
+     VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,CASE WHEN $8 THEN 'owner' ELSE 'user' END)
      ON CONFLICT (eitaa_id) DO UPDATE SET
        email=COALESCE(EXCLUDED.email,kavosh_users.email),
        phone=COALESCE(EXCLUDED.phone,kavosh_users.phone),
        username=COALESCE(kavosh_users.username,EXCLUDED.username),
-       display_name=COALESCE(NULLIF(EXCLUDED.display_name,''),kavosh_users.display_name),
+       display_name=CASE WHEN $8 THEN 'Parham Khanahmadi' ELSE COALESCE(NULLIF(EXCLUDED.display_name,''),kavosh_users.display_name) END,
+       role=CASE WHEN $8 THEN 'owner' ELSE kavosh_users.role END,
        updated_at=NOW()
      RETURNING id,username,eitaa_id,email,phone,display_name,role,tier,status,profile`,
-    [id,eitaaId,email,phone,user.username || null,user.displayName || '',JSON.stringify({fromEitaa:true})]
+    [id,eitaaId,email,phone,user.username || null,isConfiguredOwner?'Parham Khanahmadi':(user.displayName || ''),JSON.stringify({fromEitaa:true}),isConfiguredOwner]
   );
   if (!result.rows.length || result.rows[0].status !== 'active') throw new Error('Eitaa account is unavailable');
   return result.rows[0];
@@ -2377,6 +2381,19 @@ app.post('/api/eitaa-auth', async (req, res) => {
     const dbUser = await upsertEitaaUser(userPayload);
     const session = await createUserSession(dbUser, 'eitaa');
     setUserSessionCookie(res, session.token, session.expiresIn);
+    if (String(userPayload.eitaaId) === KAVOSH_EITAA_OWNER_ID && adminConfig && runtimeAuthSecret.length >= 32) {
+      const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+      const adminToken = signAdminPayload({ sub: adminConfig.username, role: 'owner', exp: expiresAt });
+      const tokenHash = require('crypto').createHash('sha256').update(adminToken).digest('hex');
+      await pgPool.query(
+        "INSERT INTO kavosh_admin_sessions(token_hash,username,role,expires_at) VALUES($1,$2,'owner',to_timestamp($3::double precision/1000))",
+        [tokenHash,adminConfig.username,expiresAt]
+      );
+      res.setHeader('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(adminToken) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
+      userPayload.role = 'owner';
+      userPayload.isAdmin = true;
+      userPayload.isOwner = true;
+    }
     return res.json({ ok:true, verified:true, warning:null, authenticated:true, user:userPayload });
   } catch (e) {
     console.error('eitaa-auth', e);
