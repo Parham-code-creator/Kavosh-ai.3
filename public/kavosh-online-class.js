@@ -167,17 +167,17 @@ function showClassAsset(file,name,mime){
  box.appendChild(view);
  const tools=document.createElement('div');tools.className='koc-asset-tools';
  const download=document.createElement('a');download.href=currentAssetUrl;download.download=name;download.textContent='دریافت فایل';download.className='koc-control';tools.appendChild(download);
- if(mime.startsWith('image/')){const rotate=document.createElement('button');rotate.textContent='چرخاندن تصویر';rotate.onclick=()=>{assetRotation=(assetRotation+90)%360;view.style.transform='rotate('+assetRotation+'deg)';};tools.appendChild(rotate);}
+ if(mime.startsWith('image/')){const rotate=document.createElement('button');rotate.textContent='چرخاندن تصویر';rotate.onclick=()=>{assetRotation=(assetRotation+90)%360;view.style.transform='rotate('+assetRotation+'deg)';};tools.appendChild(rotate);const zoomIn=document.createElement('button');zoomIn.textContent='بزرگ‌نمایی +';zoomIn.onclick=()=>{const z=Number(view.dataset.zoom||1)+.1;view.dataset.zoom=z;view.style.scale=String(z);};tools.appendChild(zoomIn);const zoomOut=document.createElement('button');zoomOut.textContent='کوچک‌نمایی −';zoomOut.onclick=()=>{const z=Math.max(.5,Number(view.dataset.zoom||1)-.1);view.dataset.zoom=z;view.style.scale=String(z);};tools.appendChild(zoomOut);}
  if(isHost){const remove=document.createElement('button');remove.textContent='برداشتن از صحنه';remove.onclick=()=>{box.classList.remove('show');box.innerHTML='';if(currentAssetUrl)URL.revokeObjectURL(currentAssetUrl);currentAssetUrl=null;};tools.appendChild(remove);}
  box.appendChild(tools);box.classList.add('show');
 }
 async function uploadClassFile(){
  if(!isHost||!lkRoom)return;
  const input=$('koc-file-input'),file=input&&input.files&&input.files[0];if(!file)return status('ابتدا یک فایل انتخاب کن.','bad');
- if(file.size>8*1024*1024)return status('حداکثر حجم فایل ۸ مگابایت است.','bad');
+ if(file.size>5*1024*1024)return status('حداکثر حجم فایل ۸ مگابایت است.','bad');
  try{
   const bytes=new Uint8Array(await file.arrayBuffer());const id='f'+Date.now()+Math.random().toString(36).slice(2);
-  const chunkSize=12000,total=Math.ceil(bytes.length/chunkSize);
+  const chunkSize=8000,total=Math.ceil(bytes.length/chunkSize);
   await sendRoomSignal({type:'koc-file-start',id,name:file.name,mime:file.type||'application/octet-stream',size:file.size,total});
   for(let i=0;i<total;i++){
    const part=bytes.subarray(i*chunkSize,Math.min(bytes.length,(i+1)*chunkSize));
@@ -189,7 +189,7 @@ async function uploadClassFile(){
 }
 async function receiveClassFile(data){
  if(data.type==='koc-file-start'){
-  if(!data.id||!Number.isInteger(data.total)||data.total<1||data.total>700||data.size>8*1024*1024)return;
+  if(!data.id||!Number.isInteger(data.total)||data.total<1||data.total>700||data.size>5*1024*1024)return;
   incomingFiles.set(data.id,{name:String(data.name||'file').slice(0,160),mime:String(data.mime||'application/octet-stream'),size:data.size,total:data.total,chunks:[]});return;
  }
  if(data.type==='koc-file-chunk'){
