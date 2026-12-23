@@ -287,11 +287,11 @@ async function upsertEitaaUser(user) {
        email=COALESCE(EXCLUDED.email,kavosh_users.email),
        phone=COALESCE(EXCLUDED.phone,kavosh_users.phone),
        username=COALESCE(kavosh_users.username,EXCLUDED.username),
-       display_name=COALESCE(NULLIF(EXCLUDED.display_name,''),kavosh_users.display_name),
+       display_name=CASE WHEN $8 THEN 'Parham Khanahmadi' ELSE COALESCE(NULLIF(EXCLUDED.display_name,''),kavosh_users.display_name) END,
        role=CASE WHEN $8 THEN 'owner' ELSE kavosh_users.role END,
        updated_at=NOW()
      RETURNING id,username,eitaa_id,email,phone,display_name,role,tier,status,profile`,
-    [id,eitaaId,email,phone,user.username || null,user.displayName || '',JSON.stringify({fromEitaa:true}),isConfiguredOwner]
+    [id,eitaaId,email,phone,user.username || null,isConfiguredOwner?'Parham Khanahmadi':(user.displayName || ''),JSON.stringify({fromEitaa:true}),isConfiguredOwner]
   );
   if (!result.rows.length || result.rows[0].status !== 'active') throw new Error('Eitaa account is unavailable');
   return result.rows[0];
