@@ -2576,6 +2576,34 @@
         });
 
 
+        let kavoshPdfJsPromise = null;
+        async function readPdfAsText(file) {
+            if (!kavoshPdfJsPromise) {
+                kavoshPdfJsPromise = new Promise((resolve, reject) => {
+                    if (window.pdfjsLib) { resolve(window.pdfjsLib); return; }
+                    const script = document.createElement('script');
+                    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+                    script.onload = () => window.pdfjsLib ? resolve(window.pdfjsLib) : reject(new Error('کتابخانه PDF بارگذاری نشد.'));
+                    script.onerror = () => reject(new Error('بارگذاری ابزار خواندن PDF ناموفق بود.'));
+                    document.head.appendChild(script);
+                });
+            }
+            const pdfjs = await kavoshPdfJsPromise;
+            pdfjs.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+            const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+            const pages = Math.min(pdf.numPages, 30), chunks = [];
+            let total = 0;
+            for (let pageNo = 1; pageNo <= pages && total < 30000; pageNo++) {
+                const page = await pdf.getPage(pageNo);
+                const content = await page.getTextContent();
+                const text = content.items.map(item => item.str || '').join(' ').replace(/\\s+/g, ' ').trim();
+                if (text) { chunks.push('صفحه ' + pageNo + ': ' + text); total += text.length; }
+            }
+            const extracted = chunks.join('\\n\\n').slice(0, 30000);
+            if (!extracted.trim()) throw new Error('متنی از PDF استخراج نشد؛ احتمالاً فایل اسکن‌شده است و OCR لازم دارد.');
+            return extracted + (pdf.numPages > pages ? '\\n\\n[فقط ' + pages + ' صفحه اول از ' + pdf.numPages + ' صفحه خوانده شد.]' : '');
+        }
+
         async function handleFileAttach(ev) {
             const files = Array.from(ev.target.files || []);
             if (!files.length) return;
@@ -2587,11 +2615,18 @@
                 if (f.type.startsWith('image/')) {
                     let dataUrl = await readFileAsDataURL(f);
                     try {
-                        if (typeof compressReceiptImage === 'function') {
-                            dataUrl = await compressReceiptImage(dataUrl, 512, 0.5);
-                        }
+                        if (typeof compressReceiptImage === 'function') dataUrl = await compressReceiptImage(dataUrl, 512, 0.5);
                     } catch (e) {}
                     attachedFiles.push({ name: f.name, type: 'image/jpeg', dataUrl: dataUrl, isImage: true });
+                } else if (f.type === 'application/pdf' || /\\.pdf$/i.test(f.name)) {
+                    try {
+                        showToast('در حال استخراج متن PDF: ' + f.name, 'info');
+                        const textContent = await readPdfAsText(f);
+                        attachedFiles.push({ name: f.name, type: 'application/pdf', text: textContent });
+                        showToast('متن PDF آماده شد؛ می‌توانید درباره آن سؤال کنید.', 'success');
+                    } catch (error) {
+                        showToast(error.message || 'خواندن PDF ناموفق بود.', 'error');
+                    }
                 } else {
                     const textContent = await readFileAsText(f);
                     attachedFiles.push({ name: f.name, type: f.type || 'text', text: textContent.slice(0, 30000) });
