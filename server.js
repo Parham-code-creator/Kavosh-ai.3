@@ -2193,6 +2193,8 @@ app.post('/api/activate-subscription', requireAdminSession, async (req, res) => 
 });
 
 app.post('/api/review-coupon/redeem', requireUserSession, async (req,res) => {
+  if (!(await consumeAuthLimit('review_coupon_redeem', req.auth.userId, 5, 15 * 60 * 1000)))
+    return res.status(429).json({ok:false,error:'تعداد تلاش برای استفاده از کد ارزیابی بیش از حد مجاز است.'});
   const code=String(req.body&&req.body.code||'').trim().toUpperCase();
   if(code!=='KAVOSH-ETAA-REVIEW-100') return res.status(400).json({ok:false,error:'کد ارزیابی معتبر نیست.'});
   if(!pgPool||!dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
