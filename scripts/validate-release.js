@@ -383,6 +383,7 @@ check('OpenAI Responses API is preferred for chat and vision with safe Gemini fa
     "choices: [{ message: { role: 'assistant', content: answer } }]"
   ]) if(!route.includes(token)) throw new Error('OpenAI chat integration missing '+token);
   if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-')) throw new Error('OpenAI chat key must never be hardcoded');
+  if(route.indexOf('GEMINI_API_KEY is not set')>=0 && route.indexOf('const openaiKey')>route.indexOf('GEMINI_API_KEY is not set')) throw new Error('Gemini key must not block OpenAI before provider selection');
 });
 check('image generation sends the defined prompt and has no undefined safePrompt reference', () => {
   const browser=fs.readFileSync(htmlPath,'utf8');
