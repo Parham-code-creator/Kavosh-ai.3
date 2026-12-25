@@ -376,11 +376,12 @@ check('admin can publish announcements and image-backed news only through owner 
 check('daily video edit quota increases by five from free through paid plans', () => {
   const migration=fs.readFileSync(path.join(migrationDir,'019_admin_news_daily_video_quotas.sql'),'utf8');
   const browser=fs.readFileSync(htmlPath,'utf8');
+  const videoEditor=fs.readFileSync(path.join(root,'public','kavosh-new-tools.js'),'utf8');
   for(const [id,count] of [['free',5],['premium',10],['pro',15],['pro_premium',20],['pro_max',25],['advanced',30],['professional',35],['ultra',40]]) {
     const row=migration.match(new RegExp("\\('"+id+"'[^\\n]*"));
     if(!row||!row[0].includes('"video_edit":'+count))throw new Error('daily video edit quota mismatch for '+id);
   }
-  if(!browser.includes("metric:'video_edit'")||!browser.includes('p.videoEdit'))throw new Error('video editor must meter usage and plan cards must display it');
+  if(!videoEditor.includes("metric:'video_edit'")||!browser.includes('p.videoEdit'))throw new Error('video editor must meter usage and plan cards must display it');
   if(!sourceHasDailyQuotaWindow())throw new Error('daily video edit window is missing');
   function sourceHasDailyQuotaWindow(){return fs.readFileSync(serverPath,'utf8').includes("date_trunc('day',NOW())");}
 });
