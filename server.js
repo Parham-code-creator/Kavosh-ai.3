@@ -2294,7 +2294,7 @@ app.post('/api/usage/consume', requireUserSession, async (req,res) => {
   const quantity=rawQuantity;
   const idempotencyKey=normalizeUsageRequestId(body.idempotencyKey);
   if(!idempotencyKey)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
-  if(!['chat','image','file','audio'].includes(metric)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10)
+  if(!['chat','image','file','audio','video_edit'].includes(metric)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10)
     return res.status(400).json({ok:false,error:'شاخص یا مقدار مصرف معتبر نیست.'});
   try {
     const metered=await consumeUserQuota(req.auth.userId,metric,quantity,idempotencyKey);
@@ -3104,7 +3104,7 @@ app.post('/api/admin/news', requireOwnerSession, async (req,res) => {
       if(!bytes.subarray(0,signatures[mime].length/2).equals(Buffer.from(signatures[mime],'hex')))return res.status(400).json({ok:false,error:'محتوای فایل با نوع تصویر هم‌خوانی ندارد.'});
     }
     const saved=await pgPool.query('INSERT INTO kavosh_admin_news(title,body,image_data,image_mime,author) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[title,body,bytes,mime,req.adminSession.sub]);
-    return res.json({ok:true,item:{id:saved.rows[0].id}});
+    newsCache.at=0; return res.json({ok:true,item:{id:saved.rows[0].id}});
   }catch(error){console.error('Admin news publish failed:',error.message);return res.status(503).json({ok:false,error:'ذخیره خبر انجام نشد؛ اتصال پایگاه‌داده را بررسی کنید.'});}
 });
 
