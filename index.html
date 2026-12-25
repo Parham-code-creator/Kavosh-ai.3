@@ -975,7 +975,7 @@
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-5xl w-full p-7 shadow-2xl relative space-y-6 max-h-[90vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 class="text-lg font-bold text-amber-400 flex items-center gap-2.5"><i class="fa-solid fa-crown"></i> <span id="ui-plans-title">خرید اشتراک ویژه</span></h3>
-                <button onclick="closePlansModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button onclick="closePlansModal()" class="text-slate-300 hover:text-white px-3 py-2.5 rounded-xl hover:bg-slate-700/80 transition min-h-[40px] flex items-center justify-center gap-2" title="بازگشت"><i class="fa-solid fa-arrow-right text-base"></i><span class="text-xs">بازگشت</span></button>
             </div>
             <div class="flex items-center justify-center gap-2 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-700/50 max-w-md mx-auto">
                 <button onclick="changeDuration('1')" id="dur-1" class="flex-1 py-2 rounded-xl text-xs font-bold transition bg-gradient-to-r from-sky-600 to-violet-600 text-white shadow-md">۱ ماهه</button>
@@ -4327,6 +4327,10 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 if (selectedPlan && !planMatchesDiscount(selectedPlan.name, c.allowedPlans)) return false;
                 return true;
             });
+            if (document.body.classList.contains('eitaa-webapp') &&
+                !list.some(c => c.code === 'KAVOSH-ETAA-REVIEW-100')) {
+                list.push({ code: 'KAVOSH-ETAA-REVIEW-100', percent: 100, active: true, description: 'دسترسی آزمایشی ویژه کارشناسان ایتا' });
+            }
             if (!list.length) {
                 box.innerHTML = '<span class="text-slate-500">کد فعالی برای این پلن نیست — اگر کدی دارید وارد کنید</span>';
                 return;
