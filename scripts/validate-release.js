@@ -354,6 +354,20 @@ check('light theme includes readable dark text shades', () => {
 });
 
 
+
+check('OpenAI image provider is server-side, enabled in health, and falls back safely', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  if(!source.includes("process.env.OPENAI_API_KEY")||
+     !source.includes("process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare'")||
+     !source.includes("https://api.openai.com/v1/images/generations")||
+     !source.includes("openai: !!(process.env.OPENAI_API_KEY")||
+     !source.includes("provider: 'openai:gpt-image-2.6-flare'")||
+     !source.includes("OPENAI_API_KEY یا GEMINI_API_KEY")) {
+    throw new Error('OpenAI image provider integration is incomplete');
+  }
+  if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-'))throw new Error('API key must never be hardcoded');
+});
+
 check('image generation sends the defined prompt and has no undefined safePrompt reference', () => {
   const browser=fs.readFileSync(htmlPath,'utf8');
   const start=browser.indexOf('async function fetchGeneratedImageUrl');
