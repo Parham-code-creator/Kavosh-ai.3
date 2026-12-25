@@ -400,7 +400,7 @@ check('paid checkout fails closed until SEP merchant configuration is ready', ()
   const source = fs.readFileSync(serverPath, 'utf8');
   const browser = fs.readFileSync(htmlPath, 'utf8');
   if (!source.includes('SEP_TERMINAL_ID') ||
-      !source.includes('Payment integration is not configured') ||
+      !source.includes('payment integration is not configured') ||
       !browser.includes('برای خرید اشتراک فقط درگاه رسمی سپ مجاز است.'))
     throw new Error('paid checkout must not fall back to manual bank transfer while SEP is unavailable');
 });
