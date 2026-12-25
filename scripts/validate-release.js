@@ -313,6 +313,46 @@ check('Eitaa credentials stay server-side and sends are rate-limited', () => {
 const required = ['DATABASE_URL','GEMINI_API_KEY','LIVEKIT_URL','LIVEKIT_API_KEY','LIVEKIT_API_SECRET'];
 const missing = required.filter(k => !process.env[k]);
 console.log(missing.length ? 'CONFIG WARN missing env names: ' + missing.join(', ') : 'PASS deployment env names present');
+
+check('Eitaa back button closes the active in-app view before leaving the mini-app', () => {
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  if (!browser.includes('wa.__kavoshBackButtonBound') ||
+      !browser.includes("['plans-modal', 'closePlansModal']") ||
+      !browser.includes("['library-view', 'closeLibraryView']") ||
+      !browser.includes("window.goBack()"))
+    throw new Error('Eitaa back button must navigate the app view stack before closing the mini-app');
+});
+check('paid checkout never falls back to manual receipt mode', () => {
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  const start = browser.indexOf('function setPayMode(mode)');
+  const end = browser.indexOf('function selectPlan(', start);
+  const paymentMode = browser.slice(start, end);
+  if (!paymentMode.includes("currentPayMode = 'sep'") ||
+      !paymentMode.includes("پرداخت دستی و ارسال رسید مجاز نیست"))
+    throw new Error('manual receipt mode must remain blocked');
+  if (browser.includes('درگاه پرداخت در دسترس نیست — از «ارسال رسید» استفاده کنید'))
+    throw new Error('payment failure must not direct reviewers to manual receipt payment');
+});
+check('Eitaa coupon supports all seven UI paid plan identifiers', () => {
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  const migration = fs.readFileSync(path.join(migrationDir, '018_eitaa_coupon_all_paid_plans.sql'), 'utf8');
+  for (const id of ['premium','pro','pro_premium','pro_max','advanced','professional','ultra']) {
+    if (!browser.includes("planId: '" + id + "'") && !browser.includes("planId:'" + id + "'"))
+      throw new Error('UI plan id missing: ' + id);
+    if (id !== 'premium' && id !== 'pro' && !migration.includes("'" + id + "'"))
+      throw new Error('paid plan catalog migration missing: ' + id);
+  }
+  if (!migration.includes('ALTER COLUMN plan_id DROP NOT NULL') || !migration.includes('SET plan_id = NULL'))
+    throw new Error('review coupon must not be restricted to one paid plan');
+});
+check('light theme includes readable dark text shades', () => {
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  for (const shade of ['text-slate-600','text-slate-700','text-slate-800']) {
+    if (!browser.includes('body.day-mode .' + shade))
+      throw new Error('light theme contrast override missing for ' + shade);
+  }
+});
+
 if (failures.length) { console.error('\n' + failures.join('\n')); process.exitCode = 1; }
 else console.log('\nOffline checks passed. Live DB/provider/browser tests are not performed by this script.');
 
@@ -393,10 +433,16 @@ check('Eitaa reviewer coupon is server-authoritative, one-time per account, and 
 });
 check('Eitaa mini-app hides manual login and phone collection', () => {
   const browser = fs.readFileSync(htmlPath, 'utf8');
-  if (!browser.includes('body.eitaa-webapp #auth-modal') ||
+  if (!browser.includes('body.eitaa-authenticated #auth-modal') ||
       !browser.includes("document.body.classList.add('eitaa-webapp')") ||
+      !browser.includes("document.body.classList.add('eitaa-authenticated')") ||
       !browser.includes("closeAuthModal();"))
-    throw new Error('Eitaa mini-app must rely on Eitaa identity instead of the manual auth form');
+    throw new Error('Eitaa mini-app must hide manual auth only after signed identity is accepted');
+  const bootStart = browser.indexOf('function initEitaaWebApp()');
+  const authStart = browser.indexOf('let eitaaAuthDone = false;', bootStart);
+  const boot = browser.slice(bootStart, authStart);
+  if (boot.includes("authModal.style.display = 'none'"))
+    throw new Error('Eitaa boot must not hide login before server-side initData verification');
 });
 check('paid checkout fails closed until SEP merchant configuration is ready', () => {
   const source = fs.readFileSync(serverPath, 'utf8');

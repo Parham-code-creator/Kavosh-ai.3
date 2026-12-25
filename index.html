@@ -496,7 +496,8 @@
     </style>
     <style id="eitaa-publishing-readiness">
         /* In the Eitaa Mini App, identity comes from the signed Eitaa initData. */
-        body.eitaa-webapp #auth-modal { display: none !important; }
+        /* Hide manual authentication only after signed initData is accepted by the server. */
+        body.eitaa-authenticated #auth-modal { display: none !important; }
         body.eitaa-webapp #eitaa-contact-box,
         body.eitaa-webapp #profile-phone { display: none !important; }
         /* Manual transfer/receipt is not an allowed substitute for the payment gateway. */
@@ -506,6 +507,9 @@
         body.day-mode .text-slate-300 { color: #172033 !important; }
         body.day-mode .text-slate-400,
         body.day-mode .text-slate-500 { color: #46536a !important; }
+        body.day-mode .text-slate-600 { color: #334155 !important; }
+        body.day-mode .text-slate-700 { color: #1e293b !important; }
+        body.day-mode .text-slate-800 { color: #0f172a !important; }
         body.day-mode .bg-slate-950,
         body.day-mode .bg-slate-950\/60,
         body.day-mode .bg-slate-950\/80,
@@ -522,7 +526,7 @@
         body.day-mode select { color: #172033 !important; }
         body.day-mode input::placeholder,
         body.day-mode textarea::placeholder { color: #64748b !important; opacity: 1; }
-        body.eitaa-webapp #auth-modal { visibility: hidden !important; }
+        body.eitaa-authenticated #auth-modal { visibility: hidden !important; }
     </style>
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen flex overflow-hidden relative">
@@ -1636,8 +1640,6 @@
                 try {
                     const phoneField = document.getElementById('profile-phone');
                     if (phoneField && phoneField.parentElement) phoneField.parentElement.style.display = 'none';
-                    const authModal = document.getElementById('auth-modal');
-                    if (authModal) authModal.style.display = 'none';
                 } catch (_) {}
 
                 try { if (typeof wa.ready === 'function') wa.ready(); } catch (e) {}
@@ -1651,10 +1653,28 @@
                 if (wa.BackButton) {
                     try {
                         wa.BackButton.show();
-                        wa.BackButton.onClick(function () {
-                            if (window.history.length > 1) window.history.back();
-                            else if (typeof wa.close === 'function') wa.close();
-                        });
+                        if (!wa.__kavoshBackButtonBound) {
+                            wa.BackButton.onClick(function () {
+                                const views = [
+                                    ['plans-modal', 'closePlansModal'],
+                                    ['profile-modal', 'closeProfileModal'],
+                                    ['library-view', 'closeLibraryView'],
+                                    ['admin-modal', 'closeAdminModal'],
+                                    ['auth-modal', 'closeAuthModal']
+                                ];
+                                for (const [id, closeName] of views) {
+                                    const view = document.getElementById(id);
+                                    if (view && getComputedStyle(view).display !== 'none') {
+                                        if (typeof window[closeName] === 'function') window[closeName]();
+                                        else view.style.display = 'none';
+                                        return;
+                                    }
+                                }
+                                if (typeof window.goBack === 'function') { window.goBack(); return; }
+                                if (typeof wa.close === 'function') wa.close();
+                            });
+                            wa.__kavoshBackButtonBound = true;
+                        }
                     } catch (e) {}
                 }
 
@@ -1881,6 +1901,7 @@
                 }
             }
             currentUser = existing;
+            document.body.classList.add('eitaa-authenticated');
             currentUser.fromEitaa = true;
             try { closeAuthModal(); } catch (_) {}
             try {
@@ -4277,7 +4298,10 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         function setPayMode(mode) {
-            currentPayMode = mode === 'receipt' ? 'receipt' : 'sep';
+            if (mode === 'receipt') {
+                showToast('پرداخت دستی و ارسال رسید مجاز نیست؛ فقط درگاه رسمی سپ قابل استفاده است.', 'error');
+            }
+            currentPayMode = 'sep';
             const sep = document.getElementById('pay-sep-box');
             const rec = document.getElementById('pay-receipt-box');
             const b1 = document.getElementById('pay-mode-sep');
@@ -4438,8 +4462,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 startSepPayment(selectedPlan.name, finalPrice);
                 return;
             }
-            showToast('درگاه پرداخت در دسترس نیست — از «ارسال رسید» استفاده کنید', 'error');
-            setPayMode('receipt');
+            showToast('درگاه رسمی سپ هنوز آماده نیست. تا زمان فعال‌شدن و تأیید امن درگاه، خرید اشتراک غیرفعال است.', 'error');
+            setPayMode('sep');
         }
 
         function activatePlanForUser(username, planName, months) {
