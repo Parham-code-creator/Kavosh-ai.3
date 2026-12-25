@@ -382,9 +382,11 @@ check('Eitaa reviewer coupon is server-authoritative, one-time per account, and 
     if (!route.includes(token)) throw new Error('coupon redemption is missing ' + token);
   }
   if (!route.includes("code!=='KAVOSH-ETAA-REVIEW-100'") ||
+      !route.includes('requestedPlanId') ||
+      !route.includes("plan_id=$1 AND plan_id<>'free' AND active=TRUE") ||
       !route.includes("INSERT INTO kavosh_user_entitlements") ||
       !route.includes("UPDATE kavosh_review_coupons SET redeemed_count=redeemed_count+1"))
-    throw new Error('review coupon must be checked and redeemed atomically on the server');
+    throw new Error('review coupon must validate the selected paid plan and redeem atomically on the server');
   const browser = fs.readFileSync(htmlPath, 'utf8');
   if (!browser.includes("fetch('/api/review-coupon/redeem'") || !browser.includes('EITAA_REVIEW_COUPON'))
     throw new Error('browser must redeem reviewer access through the authenticated server endpoint');
