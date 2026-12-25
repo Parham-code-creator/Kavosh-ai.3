@@ -383,6 +383,7 @@ check('Eitaa reviewer coupon is server-authoritative, one-time per account, and 
   }
   if (!route.includes("code!=='KAVOSH-ETAA-REVIEW-100'") ||
       !route.includes("INSERT INTO kavosh_user_entitlements") ||
+      !route.includes("WHERE name=$1 AND plan_id<>'free' AND active=TRUE") ||
       !route.includes("UPDATE kavosh_review_coupons SET redeemed_count=redeemed_count+1"))
     throw new Error('review coupon must be checked and redeemed atomically on the server');
   const browser = fs.readFileSync(htmlPath, 'utf8');
