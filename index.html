@@ -1805,8 +1805,12 @@
 
         function loginFromEitaaUser(user) {
             if (!user) return;
-            // اول با eitaaId پیدا کن تا نام‌کاربری ثابت بماند
-            let existing = (usersDB || []).find(u => user.eitaaId && u.eitaaId === user.eitaaId);
+            // هویت و مجوز مدیر فقط از پاسخ تأییدشده سرور پذیرفته می‌شود.
+            const verifiedRole = String(user.role || '').toLowerCase();
+            const verifiedIsAdmin = !!user.isAdmin && ['admin', 'owner'].includes(verifiedRole);
+            const verifiedIsOwner = !!user.isOwner && verifiedRole === 'owner';
+            // اول با شناسه ایتا (به‌صورت رشته) پیدا کن تا حساب تکراری ساخته نشود.
+            let existing = (usersDB || []).find(u => user.eitaaId && String(u.eitaaId) === String(user.eitaaId));
             if (!existing) {
                 const uname = user.username || buildEitaaUsername(user.eitaaId, user.displayName, user.eitaaUsername);
                 existing = {
@@ -1841,6 +1845,13 @@
             }
             currentUser = existing;
             currentUser.fromEitaa = true;
+            // نقش مدیر/مالک از پاسخ endpoint اعتبارسنجی‌شده ایتا به نشست محلی منتقل می‌شود.
+            currentUser.role = verifiedRole || 'user';
+            currentUser.isAdmin = verifiedIsAdmin;
+            currentUser.isOwner = verifiedIsOwner;
+            if (user.tier) currentUser.tier = user.tier;
+            if (user.plan) currentUser.plan = user.plan;
+            if (user.displayName) currentUser.displayName = user.displayName;
             eitaaAuthDone = true;
             // حذف الگوی user_53676 اگر قبلاً ساخته شده
             if (currentUser.username && /^user[_-]?\d/i.test(currentUser.username)) {
