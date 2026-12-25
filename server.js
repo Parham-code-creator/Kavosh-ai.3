@@ -831,6 +831,7 @@ const GEMINI_VISION_MODELS = [
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
+    openai: !!(process.env.OPENAI_API_KEY && String(process.env.OPENAI_API_KEY).length > 20),
     gemini: !!(process.env.GEMINI_API_KEY && String(process.env.GEMINI_API_KEY).length > 10),
     horde: !!(process.env.AI_HORDE_API_KEY && String(process.env.AI_HORDE_API_KEY).length > 5 && process.env.AI_HORDE_API_KEY !== '0000000000'),
     hf: !!(process.env.HF_TOKEN && String(process.env.HF_TOKEN).length > 5)
@@ -1281,9 +1282,10 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
     const hfToken = process.env.HF_TOKEN || '';
     const geminiKey = process.env.GEMINI_API_KEY || '';
+    const openaiKey = process.env.OPENAI_API_KEY || '';
 
-    if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey) {
-      return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
+    if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey && !openaiKey) {
+      return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'OPENAI_API_KEY یا GEMINI_API_KEY یا AI_HORDE_API_KEY' });
     }
     requestId=normalizeUsageRequestId(req.body&&req.body.requestId);
     if(!requestId)return res.status(400).json({error:'شناسه درخواست معتبر نیست.'});
@@ -1301,7 +1303,47 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
-    // ===== 1) AI Horde اول (کلید شما فعال است) =====
+    // ===== 1) OpenAI GPT Image (اولویت اول در صورت تنظیم کلید) =====
+    if (openaiKey) {
+      try {
+        const openaiResponse = await fetch('https://api.openai.com/v1/images/generations', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + openaiKey,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare',
+            prompt: finalPrompt,
+            n: 1,
+            size: '1024x1024',
+            quality: 'medium',
+            output_format: 'png'
+          }),
+          signal: withTimeout(90000)
+        });
+        providerResponded = true;
+        const openaiData = await openaiResponse.json().catch(() => ({}));
+        if (!openaiResponse.ok) {
+          const message = openaiData.error && openaiData.error.message || ('HTTP ' + openaiResponse.status);
+          errors.push('OpenAI: ' + String(message).slice(0, 220));
+        } else {
+          const encoded = openaiData.data && openaiData.data[0] && openaiData.data[0].b64_json;
+          if (typeof encoded === 'string' && encoded.length <= Math.ceil(12 * 1024 * 1024 / 3) * 4 + 4 &&
+              /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+            const imageBytes = Buffer.from(encoded, 'base64');
+            if (imageBytes.toString('base64') === encoded && isGeneratedImageValid(imageBytes, 'image/png')) {
+              return res.json({ url: 'data:image/png;base64,' + encoded, provider: 'openai:gpt-image-2.6-flare' });
+            }
+          }
+          errors.push('OpenAI: پاسخ موفق بود اما تصویر PNG معتبر دریافت نشد.');
+        }
+      } catch (error) {
+        errors.push('OpenAI: ' + String(error.message || error).slice(0, 180));
+      }
+    }
+
+    // ===== 2) AI Horde =====
     if (hordeKey && hordeKey !== '0000000000') {
       try {
         const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
@@ -1377,7 +1419,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
       }
     }
 
-    // ===== 2) Hugging Face =====
+    // ===== 3) Hugging Face =====
     if (hfToken) {
       const hfModels = [
         'black-forest-labs/FLUX.1-schnell',
@@ -1426,7 +1468,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
       }
     }
 
-    // ===== 3) Gemini image (فقط مدل‌های معتبرتر) =====
+    // ===== 4) Gemini image (فقط مدل‌های معتبرتر) =====
     if (geminiKey) {
       const geminiModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp'];
       for (const model of geminiModels) {
