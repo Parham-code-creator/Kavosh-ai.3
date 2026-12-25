@@ -2389,7 +2389,8 @@ app.post('/api/eitaa-auth', async (req, res) => {
         "INSERT INTO kavosh_admin_sessions(token_hash,username,role,expires_at) VALUES($1,$2,'owner',to_timestamp($3::double precision/1000))",
         [tokenHash,adminConfig.username,expiresAt]
       );
-      res.setHeader('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(adminToken) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
+      // Preserve the regular Eitaa user-session cookie; this response must set BOTH cookies.
+      res.append('Set-Cookie', ADMIN_COOKIE + '=' + encodeURIComponent(adminToken) + '; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
       userPayload.role = 'owner';
       userPayload.isAdmin = true;
       userPayload.isOwner = true;
