@@ -883,7 +883,7 @@ async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
     const free=await client.query("SELECT quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
     const quotas=(ent.rows[0]||free.rows[0]||{}).quotas||{};
     const limit=Number(quotas[metric]||0);
-    const usedQ=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[userId,metric]);
+    const usedQ=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=CASE WHEN metric IN ('chat','image','video_edit') THEN date_trunc('day',NOW()) ELSE date_trunc('month',NOW()) END",[userId,metric]);
     const used=Number(usedQ.rows[0].used);
     if(duplicate){
       await client.query('COMMIT');
@@ -3072,6 +3072,40 @@ app.post('/api/admin/shop/orders/update', requireAdminSession, async (req,res) =
     await client.query('COMMIT');res.json({ok:true,id,status});
   }catch(error){await client.query('ROLLBACK').catch(()=>{});res.status(503).json({ok:false,error:'به‌روزرسانی سفارش انجام نشد.'});}
   finally{client.release();}
+});
+
+app.post('/api/admin/notifications', requireOwnerSession, async (req,res) => {
+  try {
+    const text=String((req.body&&req.body.text)||'').trim().slice(0,500);
+    const target=String((req.body&&req.body.user)||'').trim().slice(0,80);
+    if(!text)return res.status(400).json({ok:false,error:'متن اعلان الزامی است.'});
+    if(target){
+      const user=await pgPool.query('SELECT id FROM kavosh_users WHERE username=$1 LIMIT 1',[target]);
+      if(!user.rowCount)return res.status(404).json({ok:false,error:'کاربر گیرنده پیدا نشد.'});
+      v2db.notifications.push({id:uid('nt'),user:user.rows[0].id,text,ts:Date.now()});
+    } else v2db.notifications.push({id:uid('nt'),user:'',text,ts:Date.now()});
+    return res.json({ok:true});
+  }catch(error){console.error('Admin notification failed:',error.message);return res.status(503).json({ok:false,error:'ثبت اعلان مدیر انجام نشد.'});}
+});
+
+app.post('/api/admin/news', requireOwnerSession, async (req,res) => {
+  try {
+    const title=String((req.body&&req.body.title)||'').trim().slice(0,140);
+    const body=String((req.body&&req.body.body)||'').trim().slice(0,5000);
+    const data=String((req.body&&req.body.imageData)||'');
+    if(!title||!body)return res.status(400).json({ok:false,error:'عنوان و متن خبر الزامی است.'});
+    let mime=null, bytes=null;
+    if(data){
+      const match=data.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
+      if(!match)return res.status(400).json({ok:false,error:'فرمت تصویر معتبر نیست.'});
+      mime=match[1];bytes=Buffer.from(match[2],'base64');
+      if(bytes.length>5*1024*1024)return res.status(413).json({ok:false,error:'حجم تصویر نباید بیشتر از ۵ مگابایت باشد.'});
+      const signatures={'image/png':'89504e470d0a1a0a','image/jpeg':'ffd8ff','image/webp':'52494646'};
+      if(!bytes.subarray(0,signatures[mime].length/2).equals(Buffer.from(signatures[mime],'hex')))return res.status(400).json({ok:false,error:'محتوای فایل با نوع تصویر هم‌خوانی ندارد.'});
+    }
+    const saved=await pgPool.query('INSERT INTO kavosh_admin_news(title,body,image_data,image_mime,author) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[title,body,bytes,mime,req.adminSession.sub]);
+    return res.json({ok:true,item:{id:saved.rows[0].id}});
+  }catch(error){console.error('Admin news publish failed:',error.message);return res.status(503).json({ok:false,error:'ذخیره خبر انجام نشد؛ اتصال پایگاه‌داده را بررسی کنید.'});}
 });
 
 app.get('/api/notifications', requireUserSession, (req, res) => {
