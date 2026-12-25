@@ -2602,6 +2602,18 @@ app.get('/api/news', async (req, res) => {
   }
 });
 
+app.get('/api/news/:id/image', async (req,res) => {
+  try {
+    if(!/^\\d+$/.test(String(req.params.id||'')))return res.status(400).end();
+    const result=await pgPool.query('SELECT image_data,image_mime FROM kavosh_admin_news WHERE id=$1 LIMIT 1',[req.params.id]);
+    if(!result.rowCount||!result.rows[0].image_data||!result.rows[0].image_mime)return res.status(404).end();
+    res.setHeader('Content-Type',result.rows[0].image_mime);
+    res.setHeader('Cache-Control','public, max-age=3600');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    return res.send(result.rows[0].image_data);
+  }catch(error){return res.status(503).end();}
+});
+
 app.post('/api/web-search', async (req, res) => {
   try {
     const q = String((req.body && req.body.q) || req.query.q || '').trim().slice(0, 200);
@@ -3080,7 +3092,7 @@ app.post('/api/admin/notifications', requireOwnerSession, async (req,res) => {
     const target=String((req.body&&req.body.user)||'').trim().slice(0,80);
     if(!text)return res.status(400).json({ok:false,error:'متن اعلان الزامی است.'});
     if(target){
-      const user=await pgPool.query('SELECT id FROM kavosh_users WHERE username=$1 LIMIT 1',[target]);
+      const user=await pgPool.query('SELECT id FROM kavosh_users WHERE lower(username)=lower($1) LIMIT 1',[target]);
       if(!user.rowCount)return res.status(404).json({ok:false,error:'کاربر گیرنده پیدا نشد.'});
       v2db.notifications.push({id:uid('nt'),user:user.rows[0].id,text,ts:Date.now()});
     } else v2db.notifications.push({id:uid('nt'),user:'',text,ts:Date.now()});
