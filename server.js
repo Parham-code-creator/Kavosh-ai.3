@@ -1036,6 +1036,91 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
     const hasVision = bodyImages.length > 0 || contents.some(c =>
       (c.parts || []).some(p => p.inline_data || p.inlineData)
     );
+    // Prefer OpenAI for chat (including vision) when a server-side key is configured.
+    // If OpenAI is unavailable or rejects the request, continue through the existing Gemini fallback.
+    const openaiKey = process.env.OPENAI_API_KEY;
+    if (openaiKey) {
+      try {
+        const openaiInput = messages.map((message) => {
+          const content = [];
+          const addImage = (image) => {
+            if (!image) return;
+            let data = image.data || image.base64 || '';
+            let mime = String(image.mime || image.mimeType || image.mime_type || 'image/jpeg').toLowerCase().split(';')[0];
+            if (typeof data !== 'string' || !data) return;
+            if (data.startsWith('data:')) {
+              const match = data.match(/^data:([^;]+);base64,(.+)$/s);
+              if (!match) return;
+              mime = match[1].toLowerCase();
+              data = match[2];
+            }
+            content.push({ type: 'input_image', image_url: 'data:' + mime + ';base64,' + data });
+          };
+          if (typeof message.content === 'string' && message.content) {
+            content.push({ type: 'input_text', text: message.content });
+          } else if (Array.isArray(message.content)) {
+            for (const part of message.content) {
+              if (typeof part === 'string') content.push({ type: 'input_text', text: part });
+              else if (part && (part.text || part.type === 'text')) {
+                content.push({ type: 'input_text', text: String(part.text || '') });
+              } else if (part && (part.inline_data || part.inlineData)) {
+                const inline = part.inline_data || part.inlineData;
+                addImage({ data: inline.data, mime: inline.mime_type || inline.mimeType });
+              }
+            }
+          }
+          if (Array.isArray(message.images)) message.images.forEach(addImage);
+          if (!content.length) content.push({ type: 'input_text', text: '' });
+          return { role: message.role === 'assistant' ? 'assistant' : message.role === 'system' ? 'developer' : 'user', content };
+        });
+        if (bodyImages.length) {
+          let lastUserInput = null;
+          for (let i = openaiInput.length - 1; i >= 0; i--) {
+            if (openaiInput[i].role === 'user') { lastUserInput = openaiInput[i]; break; }
+          }
+          if (lastUserInput) {
+            for (const image of bodyImages) {
+              let data = image.data || image.base64 || '';
+              let mime = image.mime || image.mimeType || image.mime_type || 'image/jpeg';
+              if (typeof data === 'string' && data.startsWith('data:')) {
+                const match = data.match(/^data:([^;]+);base64,(.+)$/s);
+                if (match) { mime = match[1]; data = match[2]; }
+              }
+              if (data) lastUserInput.content.push({ type: 'input_image', image_url: 'data:' + mime + ';base64,' + data });
+            }
+          }
+        }
+        const openaiInstructions = messages.filter(m => m.role === 'system')
+          .map(m => typeof m.content === 'string' ? m.content : '')
+          .filter(Boolean).join('\n\n');
+        const openaiResponse = await fetch('https://api.openai.com/v1/responses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + openaiKey },
+          body: JSON.stringify({
+            model: process.env.OPENAI_CHAT_MODEL || 'gpt-6.3-astra',
+            instructions: (openaiInstructions ? openaiInstructions + '\n\n' : '') +
+              'پروتکل کیفیت پاسخ کاوش: به زبان کاربر پاسخ بده؛ واقعیت، حدس و نظر را جدا کن؛ اطلاعات نساز و در صورت نداشتن اطمینان صریح بگو. در موضوعات پزشکی، حقوقی و مالی محتاط باش.',
+            input: openaiInput.filter(m => m.role !== 'developer'),
+            max_output_tokens: Math.min(Number(req.body.max_tokens || req.body.maxOutputTokens || 4096), 16384)
+          }),
+          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(120000) : undefined
+        });
+        const openaiData = await openaiResponse.json().catch(() => ({}));
+        if (openaiResponse.ok) {
+          const answer = openaiData.output_text || (openaiData.output || [])
+            .flatMap(item => item.content || [])
+            .filter(part => part.type === 'output_text' && part.text)
+            .map(part => part.text).join('\n');
+          if (answer) return res.json({ choices: [{ message: { role: 'assistant', content: answer } }] });
+          console.warn('OpenAI chat returned an empty response; falling back to Gemini.');
+        } else {
+          console.warn('OpenAI chat request failed; falling back to Gemini. HTTP', openaiResponse.status);
+        }
+      } catch (openaiError) {
+        console.warn('OpenAI chat unavailable; falling back to Gemini:', openaiError.message);
+      }
+    }
+
     const requested = (req.body.model || '').trim();
     const modelsToTry = [];
     if (hasVision) {
