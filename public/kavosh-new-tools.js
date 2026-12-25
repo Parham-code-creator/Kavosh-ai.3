@@ -233,6 +233,13 @@
     const sw=Math.round(video.videoWidth*factor), sh=Math.round(video.videoHeight*factor);
     canvas.width=rot%180?sh:sw;canvas.height=rot%180?sw:sh;
     const ctx=canvas.getContext('2d');if(!ctx){status.textContent='ساخت بوم پردازش ویدیو در این مرورگر ممکن نشد.';return;}
+    const usageKey='video-edit-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID():(Date.now()+'-'+Math.random().toString(36).slice(2)));
+    try {
+      const quotaResponse=await fetch('/api/usage/consume',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({metric:'video_edit',quantity:1,idempotencyKey:usageKey})});
+      const quotaData=await quotaResponse.json().catch(()=>({}));
+      if(!quotaResponse.ok||!quotaData.ok){status.textContent=quotaData.error||'سهمیه روزانه ویرایش ویدئو تمام شده یا ورود لازم است.';return;}
+      status.textContent='سهمیه ثبت شد ('+quotaData.remaining+' بار باقی‌مانده امروز).';
+    } catch(error){status.textContent='ثبت سهمیه ویرایش ویدئو ممکن نشد؛ اتصال را بررسی کنید.';return;}
     let stream;try{stream=canvas.captureStream(30);}catch(err){status.textContent='آغاز ضبط تصویر ممکن نشد: '+err.message;return;}
     let sourceStream=null;
     try{sourceStream=video.captureStream?video.captureStream():null;}catch(_){}
@@ -264,13 +271,6 @@
       status.textContent='خروجی آماده شد و دانلود آغاز شد.';
     };
     const finish=()=>{if(finishing)return;finishing=true;if(recorder.state!=='inactive')recorder.stop();else cleanup();};
-    const usageKey='video-edit-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID():(Date.now()+'-'+Math.random().toString(36).slice(2)));
-    try {
-      const quotaResponse=await fetch('/api/usage/consume',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({metric:'video_edit',quantity:1,idempotencyKey:usageKey})});
-      const quotaData=await quotaResponse.json().catch(()=>({}));
-      if(!quotaResponse.ok||!quotaData.ok){status.textContent=quotaData.error||'سهمیه روزانه ویرایش ویدئو تمام شده یا ورود لازم است.';return;}
-      status.textContent='سهمیه ثبت شد ('+quotaData.remaining+' بار باقی‌مانده امروز).';
-    } catch(error){status.textContent='ثبت سهمیه ویرایش ویدئو ممکن نشد؛ اتصال را بررسی کنید.';return;}
     exportBusy=true;$('#kn-export',root).disabled=true;
     status.textContent='در حال پردازش… تا پایان پخش صبر کنید.';
     video.muted=reverse||$('#kn-audio',root).value==='off';video.volume=Number($('#kn-volume',root).value)/100;video.playbackRate=speed;
