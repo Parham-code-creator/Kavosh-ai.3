@@ -1158,6 +1158,14 @@
                 </div>
             </section>
 
+            <section class="space-y-3 border border-violet-500/20 bg-violet-500/5 rounded-2xl p-4">
+                <div class="flex items-center gap-2 text-violet-300"><i class="fa-solid fa-newspaper"></i><h4 class="text-sm font-bold">انتشار خبر در اخبار کاوش</h4></div>
+                <input id="admin-news-title" maxlength="140" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm text-slate-100" placeholder="عنوان خبر">
+                <textarea id="admin-news-body" maxlength="5000" rows="4" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm text-slate-100" placeholder="متن خبر یا اعلان"></textarea>
+                <input id="admin-news-image" type="file" accept="image/png,image/jpeg,image/webp" class="w-full text-xs text-slate-300">
+                <div class="flex items-center justify-between gap-2 flex-wrap"><small id="admin-news-status" class="text-xs text-slate-400" aria-live="polite">تصویر PNG، JPG یا WebP تا ۵ مگابایت</small><button type="button" id="admin-news-publish" onclick="publishAdminNews()" class="bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl">انتشار خبر</button></div>
+            </section>
+
             <div class="space-y-3">
                 <h4 class="text-xs font-bold text-amber-400 uppercase tracking-wider" id="ui-admin-users-title">مدیریت کاربران و مسدودسازی</h4>
                 <div id="admin-users-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
@@ -2099,15 +2107,15 @@
                 12: 20   // ۲۰٪ تخفیف برای یک‌ساله
             }[months] || 0;
 
-            // تمام 7 پلن
+            // هفت پلن پولی؛ سهمیه‌های روزانه با کاتالوگ سمت سرور هم‌خوان هستند.
             const plans = [
-                { planId: 'premium', name: 'پریمیوم', msg: 50, img: 10 },
-                { planId: 'pro', name: 'پرو', msg: 100, img: 15 },
-                { planId: 'pro_premium', name: 'پرو پریمیوم', msg: 150, img: 20 },
-                { planId: 'pro_max', name: 'پرو مکس', msg: 200, img: 25 },
-                { planId: 'advanced', name: 'پیشرفته', msg: 250, img: 30 },
-                { planId: 'professional', name: 'حرفه‌ای', msg: 300, img: 35 },
-                { planId: 'ultra', name: 'اولترا', msg: 350, img: 40 }
+                { planId: 'premium', name: 'پریمیوم', msg: 50, img: 10, videoEdit: 10 },
+                { planId: 'pro', name: 'پرو', msg: 100, img: 15, videoEdit: 15 },
+                { planId: 'pro_premium', name: 'پرو پریمیوم', msg: 150, img: 20, videoEdit: 20 },
+                { planId: 'pro_max', name: 'پرو مکس', msg: 200, img: 25, videoEdit: 25 },
+                { planId: 'advanced', name: 'پیشرفته', msg: 250, img: 30, videoEdit: 30 },
+                { planId: 'professional', name: 'حرفه‌ای', msg: 300, img: 35, videoEdit: 35 },
+                { planId: 'ultra', name: 'اولترا', msg: 350, img: 40, videoEdit: 40 }
             ];
 
             container.innerHTML = plans.map(p => {
@@ -2137,6 +2145,7 @@
                         <ul class="text-xs text-slate-300 space-y-2.5 my-4 border-t border-slate-700/50 pt-4">
                             <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> ${currentLang === 'en' ? `${p.msg} text messages daily` : `روزانه ${p.msg} پیام متنی`}</li>
                             <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> ${currentLang === 'en' ? `${p.img} AI images daily` : `روزانه ${p.img} تصویر AI`}</li>
+                            <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> ${currentLang === 'en' ? `${p.videoEdit} video edits daily` : `روزانه ${p.videoEdit} ویرایش ویدئو`}</li>
                         </ul>
                     </div>
                     <button onclick="selectPlan('${displayName} (${durationText})', ${finalPrice}, '${p.planId}')" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-2.5 rounded-xl text-xs transition shadow-md shadow-sky-500/15">${currentLang === 'en' ? 'Select & Pay' : 'انتخاب و پرداخت'}</button>
@@ -2405,7 +2414,7 @@
                     imgRes = await fetch(origin + '/api/image', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ prompt: safePrompt, width: size, height: size }),
+                        body: JSON.stringify({ prompt: prompt, width: size, height: size }),
                         signal: localAbort.signal
                     });
                 } catch (e) {
@@ -2415,7 +2424,7 @@
                     imgRes = await fetch(origin + '/api/image', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ prompt: safePrompt, width: size, height: size }),
+                        body: JSON.stringify({ prompt: prompt, width: size, height: size }),
                         signal: localAbort.signal
                     });
                 }
@@ -6233,6 +6242,29 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             if (this.value !== 'user') field.value = '';
         });
 
+        async function publishAdminNews() {
+            if (!currentUser || !(currentUser.isAdmin || currentUser.isVice)) { showToast('فقط مدیر می‌تواند خبر منتشر کند','error'); return; }
+            const title=(document.getElementById('admin-news-title')?.value||'').trim();
+            const body=(document.getElementById('admin-news-body')?.value||'').trim();
+            const file=document.getElementById('admin-news-image')?.files?.[0]||null;
+            const status=document.getElementById('admin-news-status');
+            const button=document.getElementById('admin-news-publish');
+            if(!title||!body){status.textContent='عنوان و متن خبر الزامی است.';return;}
+            if(file && (!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>5*1024*1024)){status.textContent='فقط تصویر PNG، JPG یا WebP تا ۵ مگابایت مجاز است.';return;}
+            button.disabled=true; status.textContent='در حال انتشار…';
+            try {
+                let imageData='';
+                if(file) imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('خواندن تصویر ناموفق بود.'));reader.readAsDataURL(file);});
+                const response=await fetch('/api/admin/news',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,body,imageData})});
+                const data=await response.json().catch(()=>({}));
+                if(!response.ok||!data.ok)throw new Error(data.error||'انتشار خبر انجام نشد.');
+                document.getElementById('admin-news-title').value='';document.getElementById('admin-news-body').value='';document.getElementById('admin-news-image').value='';
+                status.textContent='خبر با موفقیت منتشر شد.';showToast('خبر منتشر شد');
+            } catch(error){status.textContent=error.message||'خطا در انتشار خبر';showToast(status.textContent,'error');}
+            finally{button.disabled=false;}
+        }
+        window.publishAdminNews=publishAdminNews;
+
         async function sendAdminNotification() {
             if (!currentUser || !(currentUser.isAdmin || currentUser.isVice)) {
                 showToast('فقط مدیر یا معاون می‌تواند اعلان ثبت کند', 'error');
@@ -6248,7 +6280,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             button.disabled = true;
             status.textContent = 'در حال ثبت اعلان…';
             try {
-                const response = await fetch('/api/notifications', {
+                const response = await fetch('/api/admin/notifications', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ user: target === 'all' ? '' : username, text })
@@ -6828,7 +6860,7 @@ async function v2LoadNews(){
   var out=document.getElementById('v2-news-out');
   try{
     var d=await (await fetch('/api/news')).json();
-    out.innerHTML=(d.items||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80">'+String(x.title||'').replace(/</g,'&lt;')+'</div>';}).join('')||'خالی';
+    out.innerHTML=(d.items||[]).map(function(x){var title=String(x.title||'').replace(/</g,'&lt;');var body=String(x.body||x.snippet||'').replace(/</g,'&lt;');var img=x.imageUrl?'<img loading="lazy" class="max-h-56 rounded-lg object-contain" src="'+String(x.imageUrl).replace(/"/g,'&quot;')+'" alt="">':'';return '<article class="p-3 rounded bg-slate-800/80 space-y-2">'+img+'<b>'+title+'</b><p class="text-xs whitespace-pre-wrap">'+body+'</p></article>';}).join('')||'خالی';
   }catch(e){ out.textContent='خطا'; }
 }
 async function v2KnowIngest(){

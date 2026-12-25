@@ -831,6 +831,7 @@ const GEMINI_VISION_MODELS = [
 app.get('/api/health', (req, res) => {
   res.json({
     ok: true,
+    openai: !!(process.env.OPENAI_API_KEY && String(process.env.OPENAI_API_KEY).length > 20),
     gemini: !!(process.env.GEMINI_API_KEY && String(process.env.GEMINI_API_KEY).length > 10),
     horde: !!(process.env.AI_HORDE_API_KEY && String(process.env.AI_HORDE_API_KEY).length > 5 && process.env.AI_HORDE_API_KEY !== '0000000000'),
     hf: !!(process.env.HF_TOKEN && String(process.env.HF_TOKEN).length > 5)
@@ -883,7 +884,7 @@ async function consumeUserQuota(userId, metric, quantity, idempotencyKey) {
     const free=await client.query("SELECT quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
     const quotas=(ent.rows[0]||free.rows[0]||{}).quotas||{};
     const limit=Number(quotas[metric]||0);
-    const usedQ=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=date_trunc('month',NOW())",[userId,metric]);
+    const usedQ=await client.query("SELECT COALESCE(SUM(quantity),0)::int AS used FROM kavosh_usage_events WHERE user_id=$1 AND metric=$2 AND created_at>=CASE WHEN metric IN ('chat','image','video_edit') THEN date_trunc('day',NOW()) ELSE date_trunc('month',NOW()) END",[userId,metric]);
     const used=Number(usedQ.rows[0].used);
     if(duplicate){
       await client.query('COMMIT');
@@ -1035,6 +1036,91 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
     const hasVision = bodyImages.length > 0 || contents.some(c =>
       (c.parts || []).some(p => p.inline_data || p.inlineData)
     );
+    // Prefer OpenAI for chat (including vision) when a server-side key is configured.
+    // If OpenAI is unavailable or rejects the request, continue through the existing Gemini fallback.
+    const openaiKey = process.env.OPENAI_API_KEY;
+    if (openaiKey) {
+      try {
+        const openaiInput = messages.map((message) => {
+          const content = [];
+          const addImage = (image) => {
+            if (!image) return;
+            let data = image.data || image.base64 || '';
+            let mime = String(image.mime || image.mimeType || image.mime_type || 'image/jpeg').toLowerCase().split(';')[0];
+            if (typeof data !== 'string' || !data) return;
+            if (data.startsWith('data:')) {
+              const match = data.match(/^data:([^;]+);base64,(.+)$/s);
+              if (!match) return;
+              mime = match[1].toLowerCase();
+              data = match[2];
+            }
+            content.push({ type: 'input_image', image_url: 'data:' + mime + ';base64,' + data });
+          };
+          if (typeof message.content === 'string' && message.content) {
+            content.push({ type: 'input_text', text: message.content });
+          } else if (Array.isArray(message.content)) {
+            for (const part of message.content) {
+              if (typeof part === 'string') content.push({ type: 'input_text', text: part });
+              else if (part && (part.text || part.type === 'text')) {
+                content.push({ type: 'input_text', text: String(part.text || '') });
+              } else if (part && (part.inline_data || part.inlineData)) {
+                const inline = part.inline_data || part.inlineData;
+                addImage({ data: inline.data, mime: inline.mime_type || inline.mimeType });
+              }
+            }
+          }
+          if (Array.isArray(message.images)) message.images.forEach(addImage);
+          if (!content.length) content.push({ type: 'input_text', text: '' });
+          return { role: message.role === 'assistant' ? 'assistant' : message.role === 'system' ? 'developer' : 'user', content };
+        });
+        if (bodyImages.length) {
+          let lastUserInput = null;
+          for (let i = openaiInput.length - 1; i >= 0; i--) {
+            if (openaiInput[i].role === 'user') { lastUserInput = openaiInput[i]; break; }
+          }
+          if (lastUserInput) {
+            for (const image of bodyImages) {
+              let data = image.data || image.base64 || '';
+              let mime = image.mime || image.mimeType || image.mime_type || 'image/jpeg';
+              if (typeof data === 'string' && data.startsWith('data:')) {
+                const match = data.match(/^data:([^;]+);base64,(.+)$/s);
+                if (match) { mime = match[1]; data = match[2]; }
+              }
+              if (data) lastUserInput.content.push({ type: 'input_image', image_url: 'data:' + mime + ';base64,' + data });
+            }
+          }
+        }
+        const openaiInstructions = messages.filter(m => m.role === 'system')
+          .map(m => typeof m.content === 'string' ? m.content : '')
+          .filter(Boolean).join('\n\n');
+        const openaiResponse = await fetch('https://api.openai.com/v1/responses', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + openaiKey },
+          body: JSON.stringify({
+            model: process.env.OPENAI_CHAT_MODEL || 'gpt-6.3-astra',
+            instructions: (openaiInstructions ? openaiInstructions + '\n\n' : '') +
+              'پروتکل کیفیت پاسخ کاوش: به زبان کاربر پاسخ بده؛ واقعیت، حدس و نظر را جدا کن؛ اطلاعات نساز و در صورت نداشتن اطمینان صریح بگو. در موضوعات پزشکی، حقوقی و مالی محتاط باش.',
+            input: openaiInput.filter(m => m.role !== 'developer'),
+            max_output_tokens: Math.min(Number(req.body.max_tokens || req.body.maxOutputTokens || 4096), 16384)
+          }),
+          signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(120000) : undefined
+        });
+        const openaiData = await openaiResponse.json().catch(() => ({}));
+        if (openaiResponse.ok) {
+          const answer = openaiData.output_text || (openaiData.output || [])
+            .flatMap(item => item.content || [])
+            .filter(part => part.type === 'output_text' && part.text)
+            .map(part => part.text).join('\n');
+          if (answer) return res.json({ choices: [{ message: { role: 'assistant', content: answer } }] });
+          console.warn('OpenAI chat returned an empty response; falling back to Gemini.');
+        } else {
+          console.warn('OpenAI chat request failed; falling back to Gemini. HTTP', openaiResponse.status);
+        }
+      } catch (openaiError) {
+        console.warn('OpenAI chat unavailable; falling back to Gemini:', openaiError.message);
+      }
+    }
+
     const requested = (req.body.model || '').trim();
     const modelsToTry = [];
     if (hasVision) {
@@ -1281,9 +1367,10 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     const hordeKey = process.env.AI_HORDE_API_KEY || process.env.HORDE_API_KEY || '';
     const hfToken = process.env.HF_TOKEN || '';
     const geminiKey = process.env.GEMINI_API_KEY || '';
+    const openaiKey = process.env.OPENAI_API_KEY || '';
 
-    if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey) {
-      return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'AI_HORDE_API_KEY یا HF_TOKEN' });
+    if ((!hordeKey || hordeKey === '0000000000') && !hfToken && !geminiKey && !openaiKey) {
+      return res.status(500).json({ error: 'هیچ کلید تصویرسازی تنظیم نشده', hint: 'OPENAI_API_KEY یا GEMINI_API_KEY یا AI_HORDE_API_KEY' });
     }
     requestId=normalizeUsageRequestId(req.body&&req.body.requestId);
     if(!requestId)return res.status(400).json({error:'شناسه درخواست معتبر نیست.'});
@@ -1301,7 +1388,47 @@ app.post('/api/image', requireUserSession, async (req, res) => {
     const withTimeout = (ms) =>
       (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(ms) : undefined;
 
-    // ===== 1) AI Horde اول (کلید شما فعال است) =====
+    // ===== 1) OpenAI GPT Image (اولویت اول در صورت تنظیم کلید) =====
+    if (openaiKey) {
+      try {
+        const openaiResponse = await fetch('https://api.openai.com/v1/images/generations', {
+          method: 'POST',
+          headers: {
+            'Authorization': 'Bearer ' + openaiKey,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            model: process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare',
+            prompt: finalPrompt,
+            n: 1,
+            size: '1024x1024',
+            quality: 'medium',
+            output_format: 'png'
+          }),
+          signal: withTimeout(90000)
+        });
+        providerResponded = true;
+        const openaiData = await openaiResponse.json().catch(() => ({}));
+        if (!openaiResponse.ok) {
+          const message = openaiData.error && openaiData.error.message || ('HTTP ' + openaiResponse.status);
+          errors.push('OpenAI: ' + String(message).slice(0, 220));
+        } else {
+          const encoded = openaiData.data && openaiData.data[0] && openaiData.data[0].b64_json;
+          if (typeof encoded === 'string' && encoded.length <= Math.ceil(12 * 1024 * 1024 / 3) * 4 + 4 &&
+              /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+            const imageBytes = Buffer.from(encoded, 'base64');
+            if (imageBytes.toString('base64') === encoded && isGeneratedImageValid(imageBytes, 'image/png')) {
+              return res.json({ url: 'data:image/png;base64,' + encoded, provider: 'openai:gpt-image-2.6-flare' });
+            }
+          }
+          errors.push('OpenAI: پاسخ موفق بود اما تصویر PNG معتبر دریافت نشد.');
+        }
+      } catch (error) {
+        errors.push('OpenAI: ' + String(error.message || error).slice(0, 180));
+      }
+    }
+
+    // ===== 2) AI Horde =====
     if (hordeKey && hordeKey !== '0000000000') {
       try {
         const submitRes = await fetch('https://stablehorde.net/api/v2/generate/async', {
@@ -1377,7 +1504,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
       }
     }
 
-    // ===== 2) Hugging Face =====
+    // ===== 3) Hugging Face =====
     if (hfToken) {
       const hfModels = [
         'black-forest-labs/FLUX.1-schnell',
@@ -1426,7 +1553,7 @@ app.post('/api/image', requireUserSession, async (req, res) => {
       }
     }
 
-    // ===== 3) Gemini image (فقط مدل‌های معتبرتر) =====
+    // ===== 4) Gemini image (فقط مدل‌های معتبرتر) =====
     if (geminiKey) {
       const geminiModels = ['gemini-2.5-flash-image', 'gemini-2.0-flash-exp'];
       for (const model of geminiModels) {
@@ -2294,7 +2421,7 @@ app.post('/api/usage/consume', requireUserSession, async (req,res) => {
   const quantity=rawQuantity;
   const idempotencyKey=normalizeUsageRequestId(body.idempotencyKey);
   if(!idempotencyKey)return res.status(400).json({ok:false,error:'شناسه درخواست معتبر نیست.'});
-  if(!['chat','image','file','audio'].includes(metric)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10)
+  if(!['chat','image','file','audio','video_edit'].includes(metric)||!Number.isSafeInteger(quantity)||quantity<1||quantity>10)
     return res.status(400).json({ok:false,error:'شاخص یا مقدار مصرف معتبر نیست.'});
   try {
     const metered=await consumeUserQuota(req.auth.userId,metric,quantity,idempotencyKey);
@@ -2600,6 +2727,18 @@ app.get('/api/news', async (req, res) => {
   } catch (e) {
     res.status(500).json({ ok: false, error: e.message });
   }
+});
+
+app.get('/api/news/:id/image', async (req,res) => {
+  try {
+    if(!/^\d+$/.test(String(req.params.id||'')))return res.status(400).end();
+    const result=await pgPool.query('SELECT image_data,image_mime FROM kavosh_admin_news WHERE id=$1 LIMIT 1',[req.params.id]);
+    if(!result.rowCount||!result.rows[0].image_data||!result.rows[0].image_mime)return res.status(404).end();
+    res.setHeader('Content-Type',result.rows[0].image_mime);
+    res.setHeader('Cache-Control','public, max-age=3600');
+    res.setHeader('X-Content-Type-Options','nosniff');
+    return res.send(result.rows[0].image_data);
+  }catch(error){return res.status(503).end();}
 });
 
 app.post('/api/web-search', async (req, res) => {
@@ -3072,6 +3211,40 @@ app.post('/api/admin/shop/orders/update', requireAdminSession, async (req,res) =
     await client.query('COMMIT');res.json({ok:true,id,status});
   }catch(error){await client.query('ROLLBACK').catch(()=>{});res.status(503).json({ok:false,error:'به‌روزرسانی سفارش انجام نشد.'});}
   finally{client.release();}
+});
+
+app.post('/api/admin/notifications', requireOwnerSession, async (req,res) => {
+  try {
+    const text=String((req.body&&req.body.text)||'').trim().slice(0,500);
+    const target=String((req.body&&req.body.user)||'').trim().slice(0,80);
+    if(!text)return res.status(400).json({ok:false,error:'متن اعلان الزامی است.'});
+    if(target){
+      const user=await pgPool.query('SELECT id FROM kavosh_users WHERE lower(username)=lower($1) LIMIT 1',[target]);
+      if(!user.rowCount)return res.status(404).json({ok:false,error:'کاربر گیرنده پیدا نشد.'});
+      v2db.notifications.push({id:uid('nt'),user:user.rows[0].id,text,ts:Date.now()});
+    } else v2db.notifications.push({id:uid('nt'),user:'',text,ts:Date.now()});
+    return res.json({ok:true});
+  }catch(error){console.error('Admin notification failed:',error.message);return res.status(503).json({ok:false,error:'ثبت اعلان مدیر انجام نشد.'});}
+});
+
+app.post('/api/admin/news', requireOwnerSession, async (req,res) => {
+  try {
+    const title=String((req.body&&req.body.title)||'').trim().slice(0,140);
+    const body=String((req.body&&req.body.body)||'').trim().slice(0,5000);
+    const data=String((req.body&&req.body.imageData)||'');
+    if(!title||!body)return res.status(400).json({ok:false,error:'عنوان و متن خبر الزامی است.'});
+    let mime=null, bytes=null;
+    if(data){
+      const match=data.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
+      if(!match)return res.status(400).json({ok:false,error:'فرمت تصویر معتبر نیست.'});
+      mime=match[1];bytes=Buffer.from(match[2],'base64');
+      if(bytes.length>5*1024*1024)return res.status(413).json({ok:false,error:'حجم تصویر نباید بیشتر از ۵ مگابایت باشد.'});
+      const signatures={'image/png':'89504e470d0a1a0a','image/jpeg':'ffd8ff','image/webp':'52494646'};
+      if(!bytes.subarray(0,signatures[mime].length/2).equals(Buffer.from(signatures[mime],'hex')) || (mime==='image/webp' && bytes.subarray(8,12).toString('ascii')!=='WEBP'))return res.status(400).json({ok:false,error:'محتوای فایل با نوع تصویر هم‌خوانی ندارد.'});
+    }
+    const saved=await pgPool.query('INSERT INTO kavosh_admin_news(title,body,image_data,image_mime,author) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[title,body,bytes,mime,req.adminSession.sub]);
+    newsCache.at=0; return res.json({ok:true,item:{id:saved.rows[0].id}});
+  }catch(error){console.error('Admin news publish failed:',error.message);return res.status(503).json({ok:false,error:'ذخیره خبر انجام نشد؛ اتصال پایگاه‌داده را بررسی کنید.'});}
 });
 
 app.get('/api/notifications', requireUserSession, (req, res) => {

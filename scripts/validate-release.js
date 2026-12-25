@@ -353,6 +353,69 @@ check('light theme includes readable dark text shades', () => {
   }
 });
 
+
+
+check('OpenAI image provider is server-side, enabled in health, and falls back safely', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  if(!source.includes("process.env.OPENAI_API_KEY")||
+     !source.includes("process.env.OPENAI_IMAGE_MODEL || 'gpt-image-2.6-flare'")||
+     !source.includes("https://api.openai.com/v1/images/generations")||
+     !source.includes("openai: !!(process.env.OPENAI_API_KEY")||
+     !source.includes("provider: 'openai:gpt-image-2.6-flare'")||
+     !source.includes("OPENAI_API_KEY یا GEMINI_API_KEY")) {
+    throw new Error('OpenAI image provider integration is incomplete');
+  }
+  if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-'))throw new Error('API key must never be hardcoded');
+});
+
+check('OpenAI Responses API is preferred for chat and vision with safe Gemini fallback', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  const start=source.indexOf("app.post('/api/groq'");
+  const end=source.indexOf("\napp.",start+10);
+  const route=source.slice(start,end<0?undefined:end);
+  for(const token of [
+    'process.env.OPENAI_API_KEY',
+    "https://api.openai.com/v1/responses",
+    "process.env.OPENAI_CHAT_MODEL || 'gpt-6.3-astra'",
+    "'Authorization': 'Bearer ' + openaiKey",
+    "type: 'input_image'",
+    "falling back to Gemini",
+    "choices: [{ message: { role: 'assistant', content: answer } }]"
+  ]) if(!route.includes(token)) throw new Error('OpenAI chat integration missing '+token);
+  if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-')) throw new Error('OpenAI chat key must never be hardcoded');
+});
+check('image generation sends the defined prompt and has no undefined safePrompt reference', () => {
+  const browser=fs.readFileSync(htmlPath,'utf8');
+  const start=browser.indexOf('async function fetchGeneratedImageUrl');
+  const end=browser.indexOf('function setProcessingState',start);
+  const fn=browser.slice(start,end);
+  if(fn.includes('safePrompt')||!fn.includes('JSON.stringify({ prompt: prompt, width: size, height: size })'))
+    throw new Error('image request must send the in-scope prompt variable');
+});
+check('admin can publish announcements and image-backed news only through owner session', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  const browser=fs.readFileSync(htmlPath,'utf8');
+  if(!source.includes("app.post('/api/admin/notifications', requireOwnerSession")||
+     !source.includes("app.post('/api/admin/news', requireOwnerSession")||
+     !source.includes('INSERT INTO kavosh_admin_news')||
+     !browser.includes("fetch('/api/admin/notifications'")||
+     !browser.includes("fetch('/api/admin/news'")) throw new Error('admin publishing must use owner-protected endpoints');
+  const migration=fs.readFileSync(path.join(migrationDir,'019_admin_news_daily_video_quotas.sql'),'utf8');
+  if(!migration.includes('CREATE TABLE IF NOT EXISTS kavosh_admin_news'))throw new Error('admin news table migration missing');
+});
+check('daily video edit quota increases by five from free through paid plans', () => {
+  const migration=fs.readFileSync(path.join(migrationDir,'019_admin_news_daily_video_quotas.sql'),'utf8');
+  const browser=fs.readFileSync(htmlPath,'utf8');
+  const videoEditor=fs.readFileSync(path.join(root,'public','kavosh-new-tools.js'),'utf8');
+  for(const [id,count] of [['free',5],['premium',10],['pro',15],['pro_premium',20],['pro_max',25],['advanced',30],['professional',35],['ultra',40]]) {
+    const row=migration.match(new RegExp("\\('"+id+"'[^\\n]*"));
+    if(!row||!row[0].includes('"video_edit":'+count))throw new Error('daily video edit quota mismatch for '+id);
+  }
+  if(!videoEditor.includes("metric:'video_edit'")||!browser.includes('p.videoEdit'))throw new Error('video editor must meter usage and plan cards must display it');
+  if(!sourceHasDailyQuotaWindow())throw new Error('daily video edit window is missing');
+  function sourceHasDailyQuotaWindow(){return fs.readFileSync(serverPath,'utf8').includes("date_trunc('day',NOW())");}
+});
+
 if (failures.length) { console.error('\n' + failures.join('\n')); process.exitCode = 1; }
 else console.log('\nOffline checks passed. Live DB/provider/browser tests are not performed by this script.');
 
