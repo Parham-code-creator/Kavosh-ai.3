@@ -379,7 +379,6 @@ check('Eitaa reviewer coupon is server-authoritative, one-time per account, and 
   const end = source.indexOf("app.get('/api/user-plan'", start);
   const route = source.slice(start, end);
   for (const token of ['FOR UPDATE','max_redemptions','kavosh_review_coupon_redemptions','consumeAuthLimit']) {
-    if (token === 'consumeAuthLimit') continue;
     if (!route.includes(token)) throw new Error('coupon redemption is missing ' + token);
   }
   if (!route.includes("code!=='KAVOSH-ETAA-REVIEW-100'") ||
