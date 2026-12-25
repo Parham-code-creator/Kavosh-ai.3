@@ -19,7 +19,7 @@ This checklist separates offline repository checks from tests that require deplo
 
 ## Live checks after deployment
 - [ ] Confirm health and database status endpoints report successful connection.
-- [ ] Confirm all migrations 001–017 are recorded in `kavosh_schema_migrations`.
+- [ ] Confirm all migrations 001–018 are recorded in `kavosh_schema_migrations`.
 - [ ] Register/login, OTP verification, session refresh and logout.
 - [ ] Verify user A cannot read or modify user B's chats, files, receipts, messages or room resources.
 - [ ] Verify quota limits and idempotency under concurrent requests.
@@ -27,7 +27,8 @@ This checklist separates offline repository checks from tests that require deplo
 - [ ] Verify Gemini chat, image and audio transcription with valid provider configuration.
 - [ ] Verify video upload, private/public access rules and playback.
 - [ ] Verify admin login throttling and every privileged endpoint rejects unauthenticated requests.
-- [ ] Redeem `KAVOSH-ETAA-REVIEW-100` from a signed-in Eitaa reviewer account; verify a 30-day Pro trial is granted once per account.\n- [ ] Verify expired and three-day-to-expiry subscription notices.\n- [ ] Verify paid checkout is unavailable until SEP terminal configuration and verified callback flow are enabled.\n- [ ] Verify manual bank-transfer/receipt checkout is not offered for paid plans.\n- [ ] Verify Eitaa mini-app uses signed Eitaa initData and hides manual login/registration/phone collection.
+- [ ] Redeem `KAVOSH-ETAA-REVIEW-100` from a signed-in Eitaa reviewer account for each paid plan ID; verify the selected plan is granted for 30 days once per account.\n- [ ] Verify expired and three-day-to-expiry subscription notices.\n- [ ] Verify paid checkout is unavailable until SEP terminal configuration and verified callback flow are enabled.\n- [ ] Verify manual bank-transfer/receipt checkout is not offered for paid plans.\n- [ ] Verify Eitaa mini-app accepts only server-verified signed initData before hiding manual login/registration; verify phone collection is not requested.
+- [ ] Verify Eitaa BackButton closes active modals/views before exiting the mini-app.
 
 ## Known release blockers / limitations
 - SEP checkout is intentionally disabled; payment is not production-ready until provider verification and callback replay protection are implemented and tested.
