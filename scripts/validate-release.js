@@ -371,7 +371,7 @@ check('OpenAI image provider is server-side, enabled in health, and falls back s
 check('OpenAI Responses API is preferred for chat and vision with safe Gemini fallback', () => {
   const source=fs.readFileSync(serverPath,'utf8');
   const start=source.indexOf("app.post('/api/groq'");
-  const end=source.indexOf("\\napp.",start+10);
+  const end=source.indexOf("\napp.",start+10);
   const route=source.slice(start,end<0?undefined:end);
   for(const token of [
     'process.env.OPENAI_API_KEY',
