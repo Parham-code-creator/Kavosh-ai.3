@@ -901,10 +901,7 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
   try {
     const requestId=normalizeUsageRequestId(req.body&&req.body.requestId);
     if(!requestId)return res.status(400).json({error:{message:'شناسه درخواست معتبر نیست.'}});
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      return res.status(500).json({ error: { message: 'GEMINI_API_KEY is not set on the server' } });
-    }
+    const apiKey = process.env.GEMINI_API_KEY || '';
 
     const messages = Array.isArray(req.body&&req.body.messages) ? req.body.messages.slice(-60) : [];
     if(!messages.length)return res.status(400).json({error:{message:'حداقل یک پیام لازم است.'}});
@@ -1151,6 +1148,11 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
           return ai - bi;
         });
       }
+    }
+
+    if (!apiKey) {
+      await refundUserQuotaReservation(req.auth.userId,'chat',requestId);
+      return res.status(503).json({ error: { message: 'OpenAI در دسترس نبود و GEMINI_API_KEY نیز برای سرویس پشتیبان تنظیم نشده است.' } });
     }
 
     let lastError = null;
