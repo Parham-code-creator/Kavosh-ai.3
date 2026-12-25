@@ -2080,13 +2080,13 @@
 
             // تمام 7 پلن
             const plans = [
-                { name: 'پریمیوم', msg: 50, img: 10 },
-                { name: 'پرو', msg: 100, img: 15 },
-                { name: 'پرو پریمیوم', msg: 150, img: 20 },
-                { name: 'پرو مکس', msg: 200, img: 25 },
-                { name: 'پیشرفته', msg: 250, img: 30 },
-                { name: 'حرفه‌ای', msg: 300, img: 35 },
-                { name: 'اولترا', msg: 350, img: 40 }
+                { planId: 'premium', name: 'پریمیوم', msg: 50, img: 10 },
+                { planId: 'pro', name: 'پرو', msg: 100, img: 15 },
+                { planId: 'pro_premium', name: 'پرو پریمیوم', msg: 150, img: 20 },
+                { planId: 'pro_max', name: 'پرو مکس', msg: 200, img: 25 },
+                { planId: 'advanced', name: 'پیشرفته', msg: 250, img: 30 },
+                { planId: 'professional', name: 'حرفه‌ای', msg: 300, img: 35 },
+                { planId: 'ultra', name: 'اولترا', msg: 350, img: 40 }
             ];
 
             container.innerHTML = plans.map(p => {
@@ -2118,7 +2118,7 @@
                             <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> ${currentLang === 'en' ? `${p.img} AI images daily` : `روزانه ${p.img} تصویر AI`}</li>
                         </ul>
                     </div>
-                    <button onclick="selectPlan('${displayName} (${durationText})', ${finalPrice})" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-2.5 rounded-xl text-xs transition shadow-md shadow-sky-500/15">${currentLang === 'en' ? 'Select & Pay' : 'انتخاب و پرداخت'}</button>
+                    <button onclick="selectPlan('${displayName} (${durationText})', ${finalPrice}, '${p.planId}')" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-2.5 rounded-xl text-xs transition shadow-md shadow-sky-500/15">${currentLang === 'en' ? 'Select & Pay' : 'انتخاب و پرداخت'}</button>
                 </div>`;
             }).join('');
         }
@@ -4292,9 +4292,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 : 'flex-1 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700/50';
         }
 
-        function selectPlan(name, price) {
+        function selectPlan(name, price, planId) {
             const rawPrice = typeof price === 'number' ? price : parsePriceNumber(price);
-            selectedPlan = { name, price: rawPrice, basePrice: rawPrice };
+            selectedPlan = { name, price: rawPrice, basePrice: rawPrice, planId: String(planId || '') };
             appliedDiscount = null;
             document.getElementById('selected-plan-name').innerText = name;
             document.getElementById('selected-plan-price').innerText = rawPrice.toLocaleString('fa-IR');
@@ -4389,7 +4389,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     const response = await fetch('/api/review-coupon/redeem', {
                         method: 'POST', credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ code: EITAA_REVIEW_COUPON })
+                        body: JSON.stringify({ code: EITAA_REVIEW_COUPON, planId: selectedPlan.planId })
                     });
                     const data = await response.json().catch(() => ({}));
                     if (!response.ok || !data.ok) { showToast(data.error || 'فعال‌سازی کد ارزیابی ناموفق بود', 'error'); return; }
