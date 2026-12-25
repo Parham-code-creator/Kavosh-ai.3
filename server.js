@@ -3501,7 +3501,31 @@ async function initializePostgres() {
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
   let adminRow = await pgPool.query('SELECT username,password_hash,session_secret FROM kavosh_admin_config WHERE singleton=TRUE');
-  if (!adminRow.rows.length) {
+  const configuredAdminUsername = String(process.env.ADMIN_USERNAME || '').trim();
+  const configuredAdminPassword = String(process.env.ADMIN_PASSWORD || '');
+  if (configuredAdminUsername || configuredAdminPassword) {
+    if (!configuredAdminUsername || !configuredAdminPassword) {
+      throw new Error('Set both ADMIN_USERNAME and ADMIN_PASSWORD in the service environment.');
+    }
+    if (configuredAdminUsername.length < 3 || configuredAdminPassword.length < 12) {
+      throw new Error('ADMIN_USERNAME must be at least 3 characters and ADMIN_PASSWORD at least 12 characters.');
+    }
+    const configuredPasswordHash = await hashLocalPassword(configuredAdminPassword);
+    if (adminRow.rows.length) {
+      await pgPool.query(
+        'UPDATE kavosh_admin_config SET username=$1,password_hash=$2,updated_at=NOW() WHERE singleton=TRUE',
+        [configuredAdminUsername, configuredPasswordHash]
+      );
+    } else {
+      const durableSecret = require('crypto').randomBytes(48).toString('hex');
+      await pgPool.query(
+        'INSERT INTO kavosh_admin_config(singleton,username,password_hash,session_secret) VALUES(TRUE,$1,$2,$3)',
+        [configuredAdminUsername, configuredPasswordHash, durableSecret]
+      );
+    }
+    console.log('Kavosh admin credentials synchronized from service environment.');
+    adminRow = await pgPool.query('SELECT username,password_hash,session_secret FROM kavosh_admin_config WHERE singleton=TRUE');
+  } else if (!adminRow.rows.length) {
     const crypto = require('crypto');
     const username = 'parham';
     const initialPassword = crypto.randomBytes(24).toString('base64url');
