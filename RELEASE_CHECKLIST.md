@@ -15,11 +15,11 @@ This checklist separates offline repository checks from tests that require deplo
 - `GEMINI_API_KEY` — AI and audio transcription provider.
 - `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` — real-time room token and media service.
 - `EITAA_BOT_TOKEN` — Eitaa bot token; keep it only in the hosting environment, never in browser storage.
-- `EITAA_CHAT_ID` — optional default Eitaa destination; an admin may choose a destination in the UI.
+- `EITAA_CHAT_ID` — optional default Eitaa destination; an admin may choose a destination in the UI.\n- `SEP_TERMINAL_ID` — merchant terminal assigned by SEP; payment stays disabled until it is issued and the complete server-side verification flow is enabled.
 
 ## Live checks after deployment
 - [ ] Confirm health and database status endpoints report successful connection.
-- [ ] Confirm all migrations 001–016 are recorded in `kavosh_schema_migrations`.
+- [ ] Confirm all migrations 001–017 are recorded in `kavosh_schema_migrations`.
 - [ ] Register/login, OTP verification, session refresh and logout.
 - [ ] Verify user A cannot read or modify user B's chats, files, receipts, messages or room resources.
 - [ ] Verify quota limits and idempotency under concurrent requests.
@@ -27,7 +27,7 @@ This checklist separates offline repository checks from tests that require deplo
 - [ ] Verify Gemini chat, image and audio transcription with valid provider configuration.
 - [ ] Verify video upload, private/public access rules and playback.
 - [ ] Verify admin login throttling and every privileged endpoint rejects unauthenticated requests.
-- [ ] Verify payment remains pending until a real provider callback is cryptographically verified.
+- [ ] Redeem `KAVOSH-ETAA-REVIEW-100` from a signed-in Eitaa reviewer account; verify a 30-day Pro trial is granted once per account.\n- [ ] Verify expired and three-day-to-expiry subscription notices.\n- [ ] Verify paid checkout is unavailable until SEP terminal configuration and verified callback flow are enabled.\n- [ ] Verify manual bank-transfer/receipt checkout is not offered for paid plans.\n- [ ] Verify Eitaa mini-app uses signed Eitaa initData and hides manual login/registration/phone collection.
 
 ## Known release blockers / limitations
 - SEP checkout is intentionally disabled; payment is not production-ready until provider verification and callback replay protection are implemented and tested.
