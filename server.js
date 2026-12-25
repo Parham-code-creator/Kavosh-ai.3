@@ -2604,7 +2604,7 @@ app.get('/api/news', async (req, res) => {
 
 app.get('/api/news/:id/image', async (req,res) => {
   try {
-    if(!/^\\d+$/.test(String(req.params.id||'')))return res.status(400).end();
+    if(!/^\d+$/.test(String(req.params.id||'')))return res.status(400).end();
     const result=await pgPool.query('SELECT image_data,image_mime FROM kavosh_admin_news WHERE id=$1 LIMIT 1',[req.params.id]);
     if(!result.rowCount||!result.rows[0].image_data||!result.rows[0].image_mime)return res.status(404).end();
     res.setHeader('Content-Type',result.rows[0].image_mime);
