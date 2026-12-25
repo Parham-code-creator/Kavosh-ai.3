@@ -3101,7 +3101,7 @@ app.post('/api/admin/news', requireOwnerSession, async (req,res) => {
       mime=match[1];bytes=Buffer.from(match[2],'base64');
       if(bytes.length>5*1024*1024)return res.status(413).json({ok:false,error:'حجم تصویر نباید بیشتر از ۵ مگابایت باشد.'});
       const signatures={'image/png':'89504e470d0a1a0a','image/jpeg':'ffd8ff','image/webp':'52494646'};
-      if(!bytes.subarray(0,signatures[mime].length/2).equals(Buffer.from(signatures[mime],'hex')))return res.status(400).json({ok:false,error:'محتوای فایل با نوع تصویر هم‌خوانی ندارد.'});
+      if(!bytes.subarray(0,signatures[mime].length/2).equals(Buffer.from(signatures[mime],'hex')) || (mime==='image/webp' && bytes.subarray(8,12).toString('ascii')!=='WEBP'))return res.status(400).json({ok:false,error:'محتوای فایل با نوع تصویر هم‌خوانی ندارد.'});
     }
     const saved=await pgPool.query('INSERT INTO kavosh_admin_news(title,body,image_data,image_mime,author) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[title,body,bytes,mime,req.adminSession.sub]);
     newsCache.at=0; return res.json({ok:true,item:{id:saved.rows[0].id}});
