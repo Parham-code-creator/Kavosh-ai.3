@@ -2226,7 +2226,7 @@ app.post('/api/review-coupon/redeem', requireUserSession, async (req,res) => {
     await client.query("UPDATE kavosh_review_coupons SET redeemed_count=redeemed_count+1 WHERE code=$1",[code]);
     await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'review_coupon.redeemed','entitlement',$2,$3::jsonb)",[req.auth.userId,entitlementId,JSON.stringify({code,planId:plan.rows[0].plan_id,durationDays:c.duration_days})]);
     await client.query('COMMIT');
-    return res.json({ok:true,plan:plan.rows[0].name,planId:c.plan_id,expiresAt:expiresAt.getTime(),durationDays:Number(c.duration_days)});
+    return res.json({ok:true,plan:plan.rows[0].name,planId:plan.rows[0].plan_id,expiresAt:expiresAt.getTime(),durationDays:Number(c.duration_days)});
   } catch(error) {
     await client.query('ROLLBACK').catch(()=>{});
     console.error('Review coupon redemption failed:',error.message);
