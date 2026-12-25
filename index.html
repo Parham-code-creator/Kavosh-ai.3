@@ -4389,7 +4389,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     const response = await fetch('/api/review-coupon/redeem', {
                         method: 'POST', credentials: 'same-origin',
                         headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ code: EITAA_REVIEW_COUPON })
+                        body: JSON.stringify({ code: EITAA_REVIEW_COUPON, planName: selectedPlan && selectedPlan.name })
                     });
                     const data = await response.json().catch(() => ({}));
                     if (!response.ok || !data.ok) { showToast(data.error || 'فعال‌سازی کد ارزیابی ناموفق بود', 'error'); return; }
@@ -4399,7 +4399,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     try { persistSession(currentUser, true); } catch (_) {}
                     try { localStorage.setItem('kavosh_tier_' + currentUser.username, JSON.stringify({tier:data.plan,plan:data.plan,planExpires:data.expiresAt,isAdmin:!!currentUser.isAdmin})); } catch (_) {}
                     closePlansModal();
-                    showToast('اشتراک آزمایشی کارشناسان ایتا برای ۳۰ روز فعال شد');
+                    showToast('اشتراک ' + data.plan + ' با تخفیف ۱۰۰٪ برای ۳۰ روز فعال شد');
                     try { await refreshMyPlanFromServer(); } catch (_) {}
                     try { renderProfileSubscription(); updateQuotaUI(); } catch (_) {}
                 } catch (error) {
