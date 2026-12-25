@@ -19,7 +19,7 @@ This checklist separates offline repository checks from tests that require deplo
 
 ## Live checks after deployment
 - [ ] Confirm health and database status endpoints report successful connection.
-- [ ] Confirm all migrations 001–018 are recorded in `kavosh_schema_migrations`.
+- [ ] Confirm all migrations 001–019 are recorded in `kavosh_schema_migrations`.
 - [ ] Register/login, OTP verification, session refresh and logout.
 - [ ] Verify user A cannot read or modify user B's chats, files, receipts, messages or room resources.
 - [ ] Verify quota limits and idempotency under concurrent requests.
@@ -29,6 +29,13 @@ This checklist separates offline repository checks from tests that require deplo
 - [ ] Verify admin login throttling and every privileged endpoint rejects unauthenticated requests.
 - [ ] Redeem `KAVOSH-ETAA-REVIEW-100` from a signed-in Eitaa reviewer account for each paid plan ID; verify the selected plan is granted for 30 days once per account.\n- [ ] Verify expired and three-day-to-expiry subscription notices.\n- [ ] Verify paid checkout is unavailable until SEP terminal configuration and verified callback flow are enabled.\n- [ ] Verify manual bank-transfer/receipt checkout is not offered for paid plans.\n- [ ] Verify Eitaa mini-app accepts only server-verified signed initData before hiding manual login/registration; verify phone collection is not requested.
 - [ ] Verify Eitaa BackButton closes active modals/views before exiting the mini-app.
+
+
+- [ ] Verify image generation request sends the in-scope prompt; test AI Horde and Gemini with valid provider credentials.
+- [ ] Verify an owner can publish a news post with and without a PNG/JPEG/WebP image; verify non-admin users receive 401/403.
+- [ ] Verify admin announcements target all users and a selected existing username, and persist after restart.
+- [ ] Verify chat/image quotas reset daily and video editor allows 5 daily exports on Free, then +5 per paid tier (10–40).
+- [ ] Verify plan cards display daily chat, image and video-edit allowances matching migration 019.
 
 ## Known release blockers / limitations
 - SEP checkout is intentionally disabled; payment is not production-ready until provider verification and callback replay protection are implemented and tested.
