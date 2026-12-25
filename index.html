@@ -2109,7 +2109,13 @@
 
             // تمام 7 پلن
             const plans = [
-                { planId: 'premium', name: 'پریمیوم', msg: 50, img: 10 },
+                { planId: 'premium', name: 'پریمیوم', msg: 50, img: 10, videoEdit: 10 },
+                { planId: 'pro', name: 'پرو', msg: 100, img: 15, videoEdit: 15 },
+                { planId: 'pro_premium', name: 'پرو پریمیوم', msg: 150, img: 20, videoEdit: 20 },
+                { planId: 'pro_max', name: 'پرو مکس', msg: 200, img: 25, videoEdit: 25 },
+                { planId: 'advanced', name: 'پیشرفته', msg: 250, img: 30, videoEdit: 30 },
+                { planId: 'professional', name: 'حرفه‌ای', msg: 300, img: 35, videoEdit: 35 },
+                { planId: 'ultra', name: 'اولترا', msg: 350, img: 40, videoEdit: 40 }
                 { planId: 'pro', name: 'پرو', msg: 100, img: 15 },
                 { planId: 'pro_premium', name: 'پرو پریمیوم', msg: 150, img: 20 },
                 { planId: 'pro_max', name: 'پرو مکس', msg: 200, img: 25 },
@@ -2145,6 +2151,7 @@
                         <ul class="text-xs text-slate-300 space-y-2.5 my-4 border-t border-slate-700/50 pt-4">
                             <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> ${currentLang === 'en' ? `${p.msg} text messages daily` : `روزانه ${p.msg} پیام متنی`}</li>
                             <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> ${currentLang === 'en' ? `${p.img} AI images daily` : `روزانه ${p.img} تصویر AI`}</li>
+                            <li class="flex items-center gap-2"><i class="fa-solid fa-check text-emerald-400 text-[10px]"></i> ${currentLang === 'en' ? `${p.videoEdit} video edits daily` : `روزانه ${p.videoEdit} ویرایش ویدئو`}</li>
                         </ul>
                     </div>
                     <button onclick="selectPlan('${displayName} (${durationText})', ${finalPrice}, '${p.planId}')" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-2.5 rounded-xl text-xs transition shadow-md shadow-sky-500/15">${currentLang === 'en' ? 'Select & Pay' : 'انتخاب و پرداخت'}</button>
