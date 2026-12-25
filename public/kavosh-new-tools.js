@@ -223,6 +223,13 @@
     const status=$('#kn-export-status',root);
     if(exportBusy){status.textContent='یک خروجی در حال پردازش است؛ لطفاً تا پایان صبر کنید.';return;}
     if(!video.src||video.readyState<2||!video.videoWidth){status.textContent='ابتدا یک ویدیوی قابل پخش انتخاب کنید و صبر کنید بارگذاری شود.';return;}
+    const usageKey='video-edit-'+(window.crypto&&crypto.randomUUID?crypto.randomUUID():(Date.now()+'-'+Math.random().toString(36).slice(2)));
+    try {
+      const quotaResponse=await fetch('/api/usage/consume',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({metric:'video_edit',quantity:1,idempotencyKey:usageKey})});
+      const quotaData=await quotaResponse.json().catch(()=>({}));
+      if(!quotaResponse.ok||!quotaData.ok){status.textContent=quotaData.error||'سهمیه روزانه ویرایش ویدئو تمام شده یا ورود لازم است.';return;}
+      status.textContent='سهمیه ثبت شد ('+quotaData.remaining+' بار باقی‌مانده امروز).';
+    } catch(error){status.textContent='ثبت سهمیه ویرایش ویدئو ممکن نشد؛ اتصال را بررسی کنید.';return;}
     if(!HTMLCanvasElement.prototype.captureStream||!window.MediaRecorder){status.textContent='مرورگر شما خروجی ویدیویی را پشتیبانی نمی‌کند.';return;}
     const start=Math.max(0,Number($('#kn-start',root).value)||0), enteredEnd=$('#kn-end',root).value.trim(), end=enteredEnd?Number(enteredEnd):video.duration;
     if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||start>=video.duration||end>video.duration){status.textContent='محدوده برش معتبر نیست؛ پایان باید بعد از شروع و حداکثر برابر مدت ویدیو باشد.';return;}
