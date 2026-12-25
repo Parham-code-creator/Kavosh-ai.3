@@ -353,6 +353,38 @@ check('light theme includes readable dark text shades', () => {
   }
 });
 
+
+check('image generation sends the defined prompt and has no undefined safePrompt reference', () => {
+  const browser=fs.readFileSync(htmlPath,'utf8');
+  const start=browser.indexOf('async function fetchGeneratedImageUrl');
+  const end=browser.indexOf('function setProcessingState',start);
+  const fn=browser.slice(start,end);
+  if(fn.includes('safePrompt')||!fn.includes('JSON.stringify({ prompt: prompt, width: size, height: size })'))
+    throw new Error('image request must send the in-scope prompt variable');
+});
+check('admin can publish announcements and image-backed news only through owner session', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  const browser=fs.readFileSync(htmlPath,'utf8');
+  if(!source.includes("app.post('/api/admin/notifications', requireOwnerSession")||
+     !source.includes("app.post('/api/admin/news', requireOwnerSession")||
+     !source.includes('INSERT INTO kavosh_admin_news')||
+     !browser.includes("fetch('/api/admin/notifications'")||
+     !browser.includes("fetch('/api/admin/news'")) throw new Error('admin publishing must use owner-protected endpoints');
+  const migration=fs.readFileSync(path.join(migrationDir,'019_admin_news_daily_video_quotas.sql'),'utf8');
+  if(!migration.includes('CREATE TABLE IF NOT EXISTS kavosh_admin_news'))throw new Error('admin news table migration missing');
+});
+check('daily video edit quota increases by five from free through paid plans', () => {
+  const migration=fs.readFileSync(path.join(migrationDir,'019_admin_news_daily_video_quotas.sql'),'utf8');
+  const browser=fs.readFileSync(htmlPath,'utf8');
+  for(const [id,count] of [['free',5],['premium',10],['pro',15],['pro_premium',20],['pro_max',25],['advanced',30],['professional',35],['ultra',40]]) {
+    const row=migration.match(new RegExp("\\('"+id+"'[^\\n]*"));
+    if(!row||!row[0].includes('"video_edit":'+count))throw new Error('daily video edit quota mismatch for '+id);
+  }
+  if(!browser.includes("metric:'video_edit'")||!browser.includes('p.videoEdit'))throw new Error('video editor must meter usage and plan cards must display it');
+  if(!sourceHasDailyQuotaWindow())throw new Error('daily video edit window is missing');
+  function sourceHasDailyQuotaWindow(){return fs.readFileSync(serverPath,'utf8').includes("date_trunc('day',NOW())");}
+});
+
 if (failures.length) { console.error('\n' + failures.join('\n')); process.exitCode = 1; }
 else console.log('\nOffline checks passed. Live DB/provider/browser tests are not performed by this script.');
 
