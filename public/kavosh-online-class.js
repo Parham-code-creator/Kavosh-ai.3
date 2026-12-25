@@ -116,7 +116,7 @@ async function loadLiveKit(){try{return await import('https://cdn.jsdelivr.net/n
 async function connect(data,host){
  isHost=host;roomName=data.room||roomFromInput($('koc-room').value);ownerKey=data.ownerKey||null;inviteUrl=data.inviteUrl||inviteUrl||location.origin+'/?class='+encodeURIComponent(roomName);
  if(ownerKey)sessionStorage.setItem('koc-owner-'+roomName,ownerKey);
- $('koc-entry').style.display='none';$('koc-live').style.display='block';$('koc-end').style.display=host?'inline-flex':'none';$('koc-host-panel').classList.toggle('show',host);$('koc-host-upload').style.display=host?'block':'none';$('koc-roomlabel').textContent='کد کلاس: '+roomName;status('در حال اتصال به اتاق…');
+ $('koc-entry').style.display='none';$('koc-live').style.display='block';requestAnimationFrame(()=>{if(window.kocResizeBoard)window.kocResizeBoard();});$('koc-end').style.display=host?'inline-flex':'none';$('koc-host-panel').classList.toggle('show',host);$('koc-host-upload').style.display=host?'block':'none';$('koc-roomlabel').textContent='کد کلاس: '+roomName;status('در حال اتصال به اتاق…');
  try{
   const mod=await loadLiveKit();lkRoom=new mod.Room({adaptiveStream:true,dynacast:true});
   lkRoom.on(mod.RoomEvent.TrackSubscribed,(track,publication,participant)=>attachTrack(track,participant.identity,participant.name));
@@ -234,7 +234,7 @@ function handleRoomData(payload,participant){
 function initBoard(){
  const canvas=$('koc-board-canvas');if(!canvas||canvas.dataset.ready)return;canvas.dataset.ready='1';
  const resize=()=>{const ratio=window.devicePixelRatio||1;const rect=canvas.getBoundingClientRect();const old=document.createElement('canvas');old.width=canvas.width;old.height=canvas.height;old.getContext('2d').drawImage(canvas,0,0);canvas.width=Math.max(1,Math.floor(rect.width*ratio));canvas.height=Math.max(1,Math.floor(360*ratio));const ctx=canvas.getContext('2d');ctx.scale(ratio,ratio);ctx.fillStyle='#fff';ctx.fillRect(0,0,rect.width,360);if(old.width&&old.height)ctx.drawImage(old,0,0,old.width,old.height,0,0,rect.width,360);};
- resize();window.addEventListener('resize',resize);
+ resize();window.kocResizeBoard=resize;window.addEventListener('resize',resize);
  const point=e=>{const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
  canvas.addEventListener('pointerdown',e=>{if(!lkRoom)return;boardDrawing=true;boardLastPoint=point(e);canvas.setPointerCapture(e.pointerId);});
  canvas.addEventListener('pointermove',e=>{if(!boardDrawing||!boardLastPoint)return;const next=point(e);drawBoardSegment(boardLastPoint,next,canvas.dataset.tool==='eraser');if(Date.now()-boardLastSentAt>35){sendRoomSignal({type:'koc-board-line',from:boardLastPoint,to:next,tool:canvas.dataset.tool||'pen'}).catch(()=>{});boardLastSentAt=Date.now();}boardLastPoint=next;});
@@ -271,6 +271,9 @@ async function refreshParticipants(){
  try{
   const data=await hostApi('participants',{});
   renderParticipants(data.participants||[]);
+  const active=new Set((data.participants||[]).map(p=>p.identity));
+  (data.participants||[]).forEach(p=>markAttendance(p));
+  attendance.forEach((entry,id)=>{if(!active.has(id)&&!entry.leftAt)markAttendance({identity:id,name:entry.name},true);});
  }catch(e){const box=$('koc-participants');if(box)box.textContent=e.message;}
 }
 function renderParticipants(items){
@@ -348,6 +351,6 @@ async function toggleCam(force){if(!lkRoom)return;const enabled=force===true?tru
 async function shareScreen(){if(!lkRoom)return;try{await lkRoom.localParticipant.setScreenShareEnabled(true);status('اشتراک‌گذاری صفحه فعال شد.','good');}catch(e){status('اشتراک صفحه در این مرورگر/دستگاه پشتیبانی نشد یا اجازه داده نشد: '+e.message,'bad');}}
 async function copyInvite(){const u=inviteUrl||location.href;try{await navigator.clipboard.writeText(u);status('لینک دعوت کپی شد.','good');}catch(_){status('لینک دعوت: '+u,'good');}}
 async function endClass(){if(!isHost||!roomName)return;try{await api('end',{room:roomName,ownerKey:ownerKey||sessionStorage.getItem('koc-owner-'+roomName)});status('کلاس با موفقیت پایان یافت.','good');await leave();}catch(e){status(e.message,'bad');}}
-async function leave(){window.clearInterval(window.kocRosterTimer);if(lkRoom){try{await lkRoom.disconnect();}catch(_){}lkRoom=null;}localTracks.forEach(t=>{try{t.stop()}catch(_){}});localTracks=[];$('koc-videos').innerHTML='';raisedHands.clear();renderRaisedHands();handRaised=false;updateHandButton();$('koc-live').style.display='none';$('koc-entry').style.display='';roomName='';ownerKey=null;isHost=false;}
+async function leave(){window.clearInterval(window.kocRosterTimer);if(classRecorder&&classRecorder.state==='recording')classRecorder.stop();if(lkRoom){try{await lkRoom.disconnect();}catch(_){}lkRoom=null;}localTracks.forEach(t=>{try{t.stop()}catch(_){}});localTracks=[];$('koc-videos').innerHTML='';raisedHands.clear();renderRaisedHands();handRaised=false;updateHandButton();$('koc-live').style.display='none';$('koc-entry').style.display='';roomName='';ownerKey=null;isHost=false;}
 window.openKavoshOnlineClass=open;
 })();
