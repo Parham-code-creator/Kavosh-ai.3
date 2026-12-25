@@ -2196,12 +2196,14 @@ app.post('/api/review-coupon/redeem', requireUserSession, async (req,res) => {
   if (!(await consumeAuthLimit('review_coupon_redeem', req.auth.userId, 5, 15 * 60 * 1000)))
     return res.status(429).json({ok:false,error:'تعداد تلاش برای استفاده از کد ارزیابی بیش از حد مجاز است.'});
   const code=String(req.body&&req.body.code||'').trim().toUpperCase();
+  const requestedPlanId=String(req.body&&req.body.planId||'').trim().toLowerCase();
   if(code!=='KAVOSH-ETAA-REVIEW-100') return res.status(400).json({ok:false,error:'کد ارزیابی معتبر نیست.'});
+  if(!/^[a-z0-9][a-z0-9_-]{1,63}$/.test(requestedPlanId)) return res.status(400).json({ok:false,error:'طرح اشتراک انتخاب‌شده معتبر نیست.'});
   if(!pgPool||!dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
   const client=await pgPool.connect();
   try {
     await client.query('BEGIN');
-    const coupon=await client.query("SELECT code,plan_id,duration_days,max_redemptions,redeemed_count,active,expires_at FROM kavosh_review_coupons WHERE code=$1 FOR UPDATE",[code]);
+    const coupon=await client.query("SELECT code,duration_days,max_redemptions,redeemed_count,active,expires_at FROM kavosh_review_coupons WHERE code=$1 FOR UPDATE",[code]);
     if(!coupon.rowCount||!coupon.rows[0].active||(coupon.rows[0].expires_at&&new Date(coupon.rows[0].expires_at).getTime()<=Date.now())) {
       await client.query('ROLLBACK'); return res.status(400).json({ok:false,error:'کد ارزیابی غیرفعال یا منقضی شده است.'});
     }
@@ -2211,18 +2213,18 @@ app.post('/api/review-coupon/redeem', requireUserSession, async (req,res) => {
     }
     const prior=await client.query('SELECT 1 FROM kavosh_review_coupon_redemptions WHERE code=$1 AND user_id=$2',[code,req.auth.userId]);
     if(prior.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ok:false,error:'این کد قبلاً برای این حساب استفاده شده است.'}); }
-    const plan=await client.query("SELECT plan_id,name FROM kavosh_plan_catalog WHERE plan_id=$1 AND active=TRUE",[c.plan_id]);
-    if(!plan.rowCount) { await client.query('ROLLBACK'); return res.status(503).json({ok:false,error:'طرح آزمایشی در دسترس نیست.'}); }
+    const plan=await client.query("SELECT plan_id,name FROM kavosh_plan_catalog WHERE plan_id=$1 AND plan_id<>'free' AND active=TRUE",[requestedPlanId]);
+    if(!plan.rowCount) { await client.query('ROLLBACK'); return res.status(400).json({ok:false,error:'این طرح پولی در حال حاضر برای فعال‌سازی آزمایشی در دسترس نیست.'}); }
     const user=await client.query("SELECT id,username FROM kavosh_users WHERE id=$1 AND status='active' FOR UPDATE",[req.auth.userId]);
     if(!user.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'حساب کاربری فعال پیدا نشد.'}); }
     const expiresAt=new Date(Date.now()+Number(c.duration_days)*24*60*60*1000);
     const entitlementId=require('crypto').randomUUID();
     await client.query("UPDATE kavosh_user_entitlements SET status='revoked' WHERE user_id=$1 AND status='active'",[req.auth.userId]);
-    await client.query("INSERT INTO kavosh_user_entitlements(id,user_id,plan_id,status,starts_at,expires_at,source,source_ref) VALUES($1,$2,$3,'active',NOW(),$4,'review_coupon',$5)",[entitlementId,req.auth.userId,c.plan_id,expiresAt,code]);
+    await client.query("INSERT INTO kavosh_user_entitlements(id,user_id,plan_id,status,starts_at,expires_at,source,source_ref) VALUES($1,$2,$3,'active',NOW(),$4,'review_coupon',$5)",[entitlementId,req.auth.userId,plan.rows[0].plan_id,expiresAt,code]);
     await client.query("UPDATE kavosh_users SET tier=$2,profile=COALESCE(profile,'{}'::jsonb)||$3::jsonb,updated_at=NOW() WHERE id=$1",[req.auth.userId,plan.rows[0].name,JSON.stringify({plan:plan.rows[0].name,planExpires:expiresAt.getTime()})]);
     await client.query("INSERT INTO kavosh_review_coupon_redemptions(code,user_id,entitlement_id) VALUES($1,$2,$3)",[code,req.auth.userId,entitlementId]);
     await client.query("UPDATE kavosh_review_coupons SET redeemed_count=redeemed_count+1 WHERE code=$1",[code]);
-    await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'review_coupon.redeemed','entitlement',$2,$3::jsonb)",[req.auth.userId,entitlementId,JSON.stringify({code,planId:c.plan_id,durationDays:c.duration_days})]);
+    await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'review_coupon.redeemed','entitlement',$2,$3::jsonb)",[req.auth.userId,entitlementId,JSON.stringify({code,planId:plan.rows[0].plan_id,durationDays:c.duration_days})]);
     await client.query('COMMIT');
     return res.json({ok:true,plan:plan.rows[0].name,planId:c.plan_id,expiresAt:expiresAt.getTime(),durationDays:Number(c.duration_days)});
   } catch(error) {
