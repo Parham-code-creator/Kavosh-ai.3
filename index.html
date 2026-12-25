@@ -2107,7 +2107,7 @@
                 12: 20   // ۲۰٪ تخفیف برای یک‌ساله
             }[months] || 0;
 
-            // تمام 7 پلن
+            // هفت پلن پولی؛ سهمیه‌های روزانه با کاتالوگ سمت سرور هم‌خوان هستند.
             const plans = [
                 { planId: 'premium', name: 'پریمیوم', msg: 50, img: 10, videoEdit: 10 },
                 { planId: 'pro', name: 'پرو', msg: 100, img: 15, videoEdit: 15 },
@@ -2116,12 +2116,6 @@
                 { planId: 'advanced', name: 'پیشرفته', msg: 250, img: 30, videoEdit: 30 },
                 { planId: 'professional', name: 'حرفه‌ای', msg: 300, img: 35, videoEdit: 35 },
                 { planId: 'ultra', name: 'اولترا', msg: 350, img: 40, videoEdit: 40 }
-                { planId: 'pro', name: 'پرو', msg: 100, img: 15 },
-                { planId: 'pro_premium', name: 'پرو پریمیوم', msg: 150, img: 20 },
-                { planId: 'pro_max', name: 'پرو مکس', msg: 200, img: 25 },
-                { planId: 'advanced', name: 'پیشرفته', msg: 250, img: 30 },
-                { planId: 'professional', name: 'حرفه‌ای', msg: 300, img: 35 },
-                { planId: 'ultra', name: 'اولترا', msg: 350, img: 40 }
             ];
 
             container.innerHTML = plans.map(p => {
