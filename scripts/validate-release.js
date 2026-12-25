@@ -384,6 +384,17 @@ check('OpenAI Responses API is preferred for chat and vision with safe Gemini fa
   ]) if(!route.includes(token)) throw new Error('OpenAI chat integration missing '+token);
   if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-')) throw new Error('OpenAI chat key must never be hardcoded');
 });
+check('OpenAI chat does not require Gemini key before trying OpenAI', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  const start=source.indexOf("app.post('/api/groq'");
+  const end=source.indexOf("\napp.",start+10);
+  const route=source.slice(start,end<0?undefined:end);
+  const openai=route.indexOf('const openaiKey = process.env.OPENAI_API_KEY');
+  const geminiGuard=route.indexOf('GEMINI_API_KEY is not set');
+  if(openai<0) throw new Error('OpenAI chat provider is missing');
+  if(geminiGuard>=0 && geminiGuard<openai) throw new Error('Gemini key blocks OpenAI provider');
+  if(!route.includes('OpenAI در دسترس نبود و GEMINI_API_KEY نیز')) throw new Error('Missing clear fallback error when neither provider is configured');
+});
 check('image generation sends the defined prompt and has no undefined safePrompt reference', () => {
   const browser=fs.readFileSync(htmlPath,'utf8');
   const start=browser.indexOf('async function fetchGeneratedImageUrl');
