@@ -384,6 +384,15 @@ check('OpenAI Responses API is preferred for chat and vision with safe Gemini fa
   ]) if(!route.includes(token)) throw new Error('OpenAI chat integration missing '+token);
   if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-')) throw new Error('OpenAI chat key must never be hardcoded');
 });
+check('chat client sends required requestId and uses provider-neutral error text', () => {
+  const html=fs.readFileSync(htmlPath,'utf8');
+  const start=html.indexOf('fetch("/api/groq"');
+  const end=html.indexOf('const data = await res.json()',start);
+  const route=html.slice(start,end<0?undefined:end);
+  if(!route.includes('requestId:')) throw new Error('chat requestId is not sent by browser');
+  if(!route.includes('window.crypto.randomUUID')) throw new Error('chat request ID generator is missing');
+  if(route.includes('Please check GEMINI_API_KEY') || route.includes('کلید GEMINI_API_KEY را در Render')) throw new Error('chat error still incorrectly blames Gemini key');
+});
 check('OpenAI chat does not require Gemini key before trying OpenAI', () => {
   const source=fs.readFileSync(serverPath,'utf8');
   const start=source.indexOf("app.post('/api/groq'");

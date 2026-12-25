@@ -3050,6 +3050,9 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     },
                     body: JSON.stringify({ 
                         model: 'gemini-3.5-flash-lite',
+                        requestId: (window.crypto && typeof window.crypto.randomUUID === 'function')
+                            ? window.crypto.randomUUID()
+                            : 'chat-' + Date.now() + '-' + Math.random().toString(36).slice(2),
                         messages: buildApiMessages(systemPrompt, text, sentFiles),
                         images: (sentFiles || []).filter(f => f.dataUrl).slice(0, 2).map(f => ({
                             mimeType: f.type || 'image/jpeg',
@@ -3069,8 +3072,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     isError = true;
                     const errMsg = data.error?.message || data.message || data.error || `خطای سرور (${res.status})`;
                     aiReply = currentLang === 'en' 
-                        ? `⚠️ API Error: ${errMsg}\n\nPlease check GEMINI_API_KEY or try again later (high demand).`
-                        : `⚠️ خطا در ارتباط با هوش مصنوعی:\n${errMsg}\n\nکلید GEMINI_API_KEY را در Render بررسی کنید (یا مدل موقتاً شلوغ است).`;
+                        ? `⚠️ API Error: ${errMsg}\n\nPlease check the OpenAI/Gemini provider configuration or try again later.`
+                        : `⚠️ خطا در ارتباط با هوش مصنوعی:\n${errMsg}\n\nتنظیمات سرویس هوش مصنوعی OpenAI/Gemini را بررسی کنید یا کمی بعد دوباره تلاش کنید.`;
                 } else if (data.choices && data.choices[0]?.message?.content) {
                     aiReply = data.choices[0].message.content.trim();
                     rememberAssistantReply(aiReply);
