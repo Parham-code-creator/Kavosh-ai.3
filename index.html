@@ -1046,8 +1046,8 @@
             </div>
             <form id="login-form" onsubmit="event.preventDefault();window.handleLogin&&window.handleLogin(event);return false;" class="space-y-4">
                 <input type="text" id="login-username" required placeholder="نام کاربری" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
-                <input type="password" id="login-password" required placeholder="رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition">
-                <input type="text" id="login-uid" required placeholder="شناسه حساب" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="off">
+                <div class="flex items-center gap-2"><input type="password" id="login-password" required placeholder="رمز عبور" class="flex-1 min-w-0 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition"><button type="button" class="px-3 py-3 rounded-xl border border-slate-700 text-slate-300 hover:text-white" aria-label="نمایش رمز عبور" aria-pressed="false" onclick="togglePasswordVisibility('login-password', this)"><i class="fa-solid fa-eye"></i></button></div>
+                <input type="text" id="login-uid" placeholder="شناسه حساب" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="off">
                 <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
                     <input type="checkbox" id="login-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
                     <span>مرا در این مرورگر به‌خاطر بسپار</span>
@@ -1075,7 +1075,7 @@
                     <p class="text-[11px] text-amber-300/90 leading-relaxed">نکته: شماره تلفن خودتان را وارد کنید؛ چون در بازیابی حساب به کار می‌آید.</p>
                 </div>
                 <div class="space-y-1.5">
-                    <input type="password" id="reg-password" required minlength="8" maxlength="30" placeholder="رمز عبور (۸ تا ۳۰ کاراکتر)" oninput="updatePasswordStrength(this.value)" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="new-password">
+                    <div class="flex items-center gap-2"><input type="password" id="reg-password" required minlength="8" maxlength="30" placeholder="رمز عبور (۸ تا ۳۰ کاراکتر)" oninput="updatePasswordStrength(this.value)" class="flex-1 min-w-0 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="new-password"><button type="button" class="px-3 py-3 rounded-xl border border-slate-700 text-slate-300 hover:text-white" aria-label="نمایش رمز عبور" aria-pressed="false" onclick="togglePasswordVisibility('reg-password', this)"><i class="fa-solid fa-eye"></i></button></div>
                     <div class="h-1.5 w-full bg-slate-800 rounded-full overflow-hidden">
                         <div id="pwd-strength-bar" class="h-full w-0 transition-all duration-300 rounded-full"></div>
                     </div>
@@ -1084,7 +1084,7 @@
                         <span class="text-slate-500">حروف + عدد + علامت (@#$%!&*)</span>
                     </div>
                 </div>
-                <input type="password" id="reg-confirm-password" required minlength="8" maxlength="30" placeholder="تکرار رمز عبور" class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="new-password">
+                <div class="flex items-center gap-2"><input type="password" id="reg-confirm-password" required minlength="8" maxlength="30" placeholder="تکرار رمز عبور" class="flex-1 min-w-0 bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-3 text-sm text-slate-100 focus:outline-none focus:border-sky-500 transition" dir="ltr" autocomplete="new-password"><button type="button" class="px-3 py-3 rounded-xl border border-slate-700 text-slate-300 hover:text-white" aria-label="نمایش تکرار رمز عبور" aria-pressed="false" onclick="togglePasswordVisibility('reg-confirm-password', this)"><i class="fa-solid fa-eye"></i></button></div>
                 <label class="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
                     <input type="checkbox" id="reg-remember" class="rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500">
                     <span>حساب را در این مرورگر ذخیره کن (با تأیید خودم)</span>
@@ -5332,6 +5332,17 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             }
         }
 
+        function togglePasswordVisibility(inputId, button) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            const show = input.type === 'password';
+            input.type = show ? 'text' : 'password';
+            button.setAttribute('aria-pressed', show ? 'true' : 'false');
+            button.setAttribute('aria-label', show ? 'مخفی کردن رمز عبور' : 'نمایش رمز عبور');
+            const icon = button.querySelector('i');
+            if (icon) icon.className = show ? 'fa-solid fa-eye-slash' : 'fa-solid fa-eye';
+        }
+
         async function handleLogin(e) {
             e.preventDefault();
             const username = document.getElementById('login-username').value.trim();
@@ -5339,18 +5350,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const uid = (document.getElementById('login-uid')?.value || '').trim();
             const remember = !!(document.getElementById('login-remember') && document.getElementById('login-remember').checked);
 
-            // مدیر فقط با endpoint و کوکی اختصاصی سرور وارد می‌شود.
-            if (username.toLowerCase() === 'parham' || username.toLowerCase() === 'radin') {
-                try {
-                    const adminRes = await fetch('/api/admin/login', {
-                        method: 'POST', credentials: 'same-origin',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ username, password })
-                    });
-                    const adminData = await adminRes.json().catch(() => ({}));
-                    if (!adminRes.ok || !adminData.ok || !adminData.user) {
-                        showToast(adminData.error || 'ورود مدیر انجام نشد', 'error'); return;
-                    }
+            // ابتدا ورود مدیر را برای هر نام کاربری بررسی می‌کنیم؛ نام مدیر از Environment می‌آید.
+            let adminLoginError = '';
+            try {
+                const adminRes = await fetch('/api/admin/login', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, password })
+                });
+                const adminData = await adminRes.json().catch(() => ({}));
+                if (adminRes.ok && adminData.ok && adminData.user) {
                     currentUser = normalizeSessionUser(adminData.user);
                     persistSession(currentUser, true);
                     updateUIForUser(currentUser.username, true, false);
@@ -5360,11 +5369,16 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     closeAuthModal();
                     showToast('ورود امن مدیر با موفقیت انجام شد');
                     return;
-                } catch (err) {
-                    showToast('ارتباط با سرویس ورود مدیر برقرار نشد', 'error'); return;
                 }
+                if (adminRes.status !== 401) {
+                    showToast(adminData.error || 'ورود مدیر در حال حاضر امکان‌پذیر نیست', 'error');
+                    return;
+                }
+                adminLoginError = adminData.error || 'نام کاربری یا رمز عبور مدیر نادرست است.';
+            } catch (err) {
+                showToast('ارتباط با سرویس ورود مدیر برقرار نشد', 'error'); return;
             }
-            if (!uid) { showToast('شناسه حساب را وارد کنید', 'error'); return; }
+            if (!uid) { showToast(adminLoginError, 'error'); return; }
             try {
                 const response = await fetch('/api/auth/password/login', {
                     method: 'POST', credentials: 'same-origin',
