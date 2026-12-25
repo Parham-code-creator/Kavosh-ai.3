@@ -1016,6 +1016,7 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
       }
     }
 
+    systemText += '\n\nپروتکل کیفیت پاسخ کاوش: پاسخ را به زبان کاربر و متناسب با سطح او بنویس. واقعیت، حدس و نظر را از هم جدا کن. اگر از پاسخ مطمئن نیستی صریح بگو و اطلاعات نساز. در پرسش‌های مبهم فقط یک سؤال روشن‌کننده ضروری بپرس. در موضوعات پزشکی، حقوقی و مالی با احتیاط و بدون ادعای تخصص پاسخ بده. اگر کاربر منبع، تاریخ یا داده به‌روز می‌خواهد و ابزار دسترسی نداری، محدودیت را روشن کن و وانمود نکن جست‌وجو کرده‌ای. برای محاسبات، مراحل و واحدها را کنترل کن. به فایل یا تصویر فقط بر اساس محتوایی که واقعاً دریافت کرده‌ای استناد کن.\n';
     if (systemText && contents.length && contents[0].role === 'user') {
       const firstText = contents[0].parts.find(p => p.text != null);
       if (firstText) firstText.text = systemText.trim() + '\n\n' + (firstText.text || '');
@@ -1131,19 +1132,25 @@ const SEP_PAYMENT_URL = process.env.SEP_PAYMENT_URL || 'https://sep.shaparak.ir/
 const SEP_VERIFY_URL = process.env.SEP_VERIFY_URL || 'https://sep.shaparak.ir/verifyTxnRandomSessionkey/ipg/VerifyTransaction';
 
 function sepPaymentsUnavailable(res) {
+  const hasTerminal = Boolean(String(process.env.SEP_TERMINAL_ID || '').trim());
   return res.status(503).json({
     ok: false,
-    error: 'پرداخت آنلاین موقتاً غیرفعال است؛ تا تکمیل اتصال امن و پایدار درگاه، پرداخت جدید پذیرفته نمی‌شود.'
+    configured: hasTerminal,
+    ready: false,
+    error: hasTerminal
+      ? 'تنظیمات ترمینال دریافت شده، اما اتصال نهایی و آزمون امن درگاه هنوز فعال نشده است.'
+      : 'درگاه سپ هنوز آماده نیست؛ پس از دریافت ترمینال آیدی از سپ، مقدار SEP_TERMINAL_ID را در Environment سرویس Render ثبت می‌کنیم.'
   });
 }
 
+// Fail closed until the merchant Terminal ID and the final SEP verification flow are configured.
+// Never accept client-side amounts or mark a transaction paid from a browser callback.
 app.post('/api/payment/sep/create', requireUserSession, (req, res) => {
   return sepPaymentsUnavailable(res);
 });
 
 app.all('/api/payment/sep/callback', (req, res) => {
-  // Do not mark an order as paid based on the legacy in-memory callback path.
-  return res.status(503).send('Payment callback temporarily unavailable');
+  return res.status(503).send('SEP payment integration is not configured');
 });
 
 app.get('/api/payment/sep/status', requireUserSession, (req, res) => {
@@ -2185,19 +2192,70 @@ app.post('/api/activate-subscription', requireAdminSession, async (req, res) => 
   } finally { client.release(); }
 });
 
+app.post('/api/review-coupon/redeem', requireUserSession, async (req,res) => {
+  if (!(await consumeAuthLimit('review_coupon_redeem', req.auth.userId, 5, 15 * 60 * 1000)))
+    return res.status(429).json({ok:false,error:'تعداد تلاش برای استفاده از کد ارزیابی بیش از حد مجاز است.'});
+  const code=String(req.body&&req.body.code||'').trim().toUpperCase();
+  if(code!=='KAVOSH-ETAA-REVIEW-100') return res.status(400).json({ok:false,error:'کد ارزیابی معتبر نیست.'});
+  if(!pgPool||!dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const coupon=await client.query("SELECT code,plan_id,duration_days,max_redemptions,redeemed_count,active,expires_at FROM kavosh_review_coupons WHERE code=$1 FOR UPDATE",[code]);
+    if(!coupon.rowCount||!coupon.rows[0].active||(coupon.rows[0].expires_at&&new Date(coupon.rows[0].expires_at).getTime()<=Date.now())) {
+      await client.query('ROLLBACK'); return res.status(400).json({ok:false,error:'کد ارزیابی غیرفعال یا منقضی شده است.'});
+    }
+    const c=coupon.rows[0];
+    if(Number(c.redeemed_count)>=Number(c.max_redemptions)) {
+      await client.query('ROLLBACK'); return res.status(409).json({ok:false,error:'ظرفیت استفاده از کد ارزیابی تکمیل شده است.'});
+    }
+    const prior=await client.query('SELECT 1 FROM kavosh_review_coupon_redemptions WHERE code=$1 AND user_id=$2',[code,req.auth.userId]);
+    if(prior.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ok:false,error:'این کد قبلاً برای این حساب استفاده شده است.'}); }
+    const plan=await client.query("SELECT plan_id,name FROM kavosh_plan_catalog WHERE plan_id=$1 AND active=TRUE",[c.plan_id]);
+    if(!plan.rowCount) { await client.query('ROLLBACK'); return res.status(503).json({ok:false,error:'طرح آزمایشی در دسترس نیست.'}); }
+    const user=await client.query("SELECT id,username FROM kavosh_users WHERE id=$1 AND status='active' FOR UPDATE",[req.auth.userId]);
+    if(!user.rowCount) { await client.query('ROLLBACK'); return res.status(404).json({ok:false,error:'حساب کاربری فعال پیدا نشد.'}); }
+    const expiresAt=new Date(Date.now()+Number(c.duration_days)*24*60*60*1000);
+    const entitlementId=require('crypto').randomUUID();
+    await client.query("UPDATE kavosh_user_entitlements SET status='revoked' WHERE user_id=$1 AND status='active'",[req.auth.userId]);
+    await client.query("INSERT INTO kavosh_user_entitlements(id,user_id,plan_id,status,starts_at,expires_at,source,source_ref) VALUES($1,$2,$3,'active',NOW(),$4,'review_coupon',$5)",[entitlementId,req.auth.userId,c.plan_id,expiresAt,code]);
+    await client.query("UPDATE kavosh_users SET tier=$2,profile=COALESCE(profile,'{}'::jsonb)||$3::jsonb,updated_at=NOW() WHERE id=$1",[req.auth.userId,plan.rows[0].name,JSON.stringify({plan:plan.rows[0].name,planExpires:expiresAt.getTime()})]);
+    await client.query("INSERT INTO kavosh_review_coupon_redemptions(code,user_id,entitlement_id) VALUES($1,$2,$3)",[code,req.auth.userId,entitlementId]);
+    await client.query("UPDATE kavosh_review_coupons SET redeemed_count=redeemed_count+1 WHERE code=$1",[code]);
+    await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'review_coupon.redeemed','entitlement',$2,$3::jsonb)",[req.auth.userId,entitlementId,JSON.stringify({code,planId:c.plan_id,durationDays:c.duration_days})]);
+    await client.query('COMMIT');
+    return res.json({ok:true,plan:plan.rows[0].name,planId:c.plan_id,expiresAt:expiresAt.getTime(),durationDays:Number(c.duration_days)});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Review coupon redemption failed:',error.message);
+    return res.status(500).json({ok:false,error:'فعال‌سازی کد ارزیابی انجام نشد.'});
+  } finally { client.release(); }
+});
+
 app.get('/api/user-plan', requireUserSession, async (req,res) => {
   try {
     const result=await pgPool.query(
-      `SELECT e.plan_id,p.name,p.quotas,e.expires_at
+      `SELECT e.plan_id,p.name,p.quotas,e.expires_at,e.status
        FROM kavosh_user_entitlements e JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
-       WHERE e.user_id=$1 AND e.status='active' AND e.starts_at<=NOW()
-         AND (e.expires_at IS NULL OR e.expires_at>NOW())
-       ORDER BY e.starts_at DESC LIMIT 1`,[req.auth.userId]);
-    const plan=result.rows[0];
+       WHERE e.user_id=$1 AND e.status IN ('active','expired') AND e.starts_at<=NOW()
+       ORDER BY e.starts_at DESC,e.created_at DESC LIMIT 1`,[req.auth.userId]);
+    const latest=result.rows[0] || null;
+    const now=Date.now();
+    const expiresAt=latest&&latest.expires_at?new Date(latest.expires_at).getTime():null;
+    const expired=!!latest&&(latest.status==='expired'||(expiresAt!==null&&expiresAt<=now));
+    if(expired&&latest.status!=='expired') {
+      await pgPool.query("UPDATE kavosh_user_entitlements SET status='expired' WHERE user_id=$1 AND plan_id=$2 AND status='active' AND expires_at<=NOW()",[req.auth.userId,latest.plan_id]);
+    }
+    const active=latest&&!expired?latest:null;
     const fallback=await pgPool.query("SELECT plan_id,name,quotas FROM kavosh_plan_catalog WHERE plan_id='free' AND active=TRUE");
-    const current=plan || fallback.rows[0];
+    const current=active||fallback.rows[0];
     if(!current)return res.status(503).json({ok:false,error:'فهرست طرح‌ها آماده نیست.'});
-    res.json({ok:true,plan:{planId:current.plan_id,plan:current.name,tier:current.name,quotas:current.quotas,planExpires:plan&&plan.expires_at?new Date(plan.expires_at).getTime():null,expired:false,active:true}});
+    const expiresSoon=!!active&&expiresAt!==null&&expiresAt>now&&expiresAt-now<=3*24*60*60*1000;
+    res.json({ok:true,plan:{
+      planId:current.plan_id,plan:current.name,tier:current.name,quotas:current.quotas,
+      planExpires:expiresAt,expired,expiresSoon,active:!!active,
+      expiredPlan:expired?latest.name:null
+    }});
   } catch(error) {
     console.error('User plan lookup failed:',error.message);
     res.status(503).json({ok:false,error:'دریافت وضعیت اشتراک ممکن نیست.'});

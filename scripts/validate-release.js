@@ -367,3 +367,50 @@ check('generated image provider outputs are signature-checked and size-bounded',
   if (!route.includes('imageBytes.toString(\'base64\')!==b64')) throw new Error('Gemini image base64 must be canonical');
   if (!route.includes('encodeURIComponent(geminiKey)')) throw new Error('Gemini API key must be URL-encoded');
 });
+
+check('Eitaa reviewer coupon is server-authoritative, one-time per account, and capped', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const migration = fs.readFileSync(path.join(migrationDir, '017_review_coupons.sql'), 'utf8');
+  if (!/CREATE TABLE IF NOT EXISTS kavosh_review_coupons/i.test(migration) ||
+      !/CREATE TABLE IF NOT EXISTS kavosh_review_coupon_redemptions/i.test(migration) ||
+      !/PRIMARY KEY \(code, user_id\)/i.test(migration) ||
+      !/KAVOSH-ETAA-REVIEW-100/.test(migration)) throw new Error('review coupon schema or seed is missing');
+  const start = source.indexOf("app.post('/api/review-coupon/redeem'");
+  const end = source.indexOf("app.get('/api/user-plan'", start);
+  const route = source.slice(start, end);
+  for (const token of ['FOR UPDATE','max_redemptions','kavosh_review_coupon_redemptions','consumeAuthLimit']) {
+    if (!route.includes(token)) throw new Error('coupon redemption is missing ' + token);
+  }
+  if (!route.includes("code!=='KAVOSH-ETAA-REVIEW-100'") ||
+      !route.includes("INSERT INTO kavosh_user_entitlements") ||
+      !route.includes("UPDATE kavosh_review_coupons SET redeemed_count=redeemed_count+1"))
+    throw new Error('review coupon must be checked and redeemed atomically on the server');
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  if (!browser.includes("fetch('/api/review-coupon/redeem'") || !browser.includes('EITAA_REVIEW_COUPON'))
+    throw new Error('browser must redeem reviewer access through the authenticated server endpoint');
+});
+check('Eitaa mini-app hides manual login and phone collection', () => {
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  if (!browser.includes('body.eitaa-webapp #auth-modal') ||
+      !browser.includes("document.body.classList.add('eitaa-webapp')") ||
+      !browser.includes("closeAuthModal();"))
+    throw new Error('Eitaa mini-app must rely on Eitaa identity instead of the manual auth form');
+});
+check('paid checkout fails closed until SEP merchant configuration is ready', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  if (!source.includes('SEP_TERMINAL_ID') ||
+      !source.includes('payment integration is not configured') ||
+      !browser.includes('برای خرید اشتراک فقط درگاه رسمی سپ مجاز است.'))
+    throw new Error('paid checkout must not fall back to manual bank transfer while SEP is unavailable');
+});
+check('subscription endpoint reports expiry and upcoming renewal warnings', () => {
+  const source = fs.readFileSync(serverPath, 'utf8');
+  const browser = fs.readFileSync(htmlPath, 'utf8');
+  const start = source.indexOf("app.get('/api/user-plan'");
+  const end = source.indexOf("app.get('/api/usage'", start);
+  const route = source.slice(start, end);
+  if (!route.includes('expiresSoon') || !route.includes('expiredPlan') ||
+      !browser.includes('kavosh_expiry_notice_') || !browser.includes('kavosh_expiry_soon_'))
+    throw new Error('expiry state must reach the client and trigger user notifications');
+});

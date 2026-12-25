@@ -494,6 +494,36 @@
             }
         }
     </style>
+    <style id="eitaa-publishing-readiness">
+        /* In the Eitaa Mini App, identity comes from the signed Eitaa initData. */
+        body.eitaa-webapp #auth-modal { display: none !important; }
+        body.eitaa-webapp #eitaa-contact-box,
+        body.eitaa-webapp #profile-phone { display: none !important; }
+        /* Manual transfer/receipt is not an allowed substitute for the payment gateway. */
+        #pay-mode-receipt, #pay-receipt-box { display: none !important; }
+        body.day-mode .text-slate-100,
+        body.day-mode .text-slate-200,
+        body.day-mode .text-slate-300 { color: #172033 !important; }
+        body.day-mode .text-slate-400,
+        body.day-mode .text-slate-500 { color: #46536a !important; }
+        body.day-mode .bg-slate-950,
+        body.day-mode .bg-slate-950\/60,
+        body.day-mode .bg-slate-950\/80,
+        body.day-mode .bg-slate-900,
+        body.day-mode .bg-slate-900\/60,
+        body.day-mode .bg-slate-900\/70,
+        body.day-mode .bg-slate-900\/80 { background-color: #f1f5f9 !important; }
+        body.day-mode .border-slate-700,
+        body.day-mode .border-slate-700\/40,
+        body.day-mode .border-slate-700\/50,
+        body.day-mode .border-slate-700\/60 { border-color: #cbd5e1 !important; }
+        body.day-mode input,
+        body.day-mode textarea,
+        body.day-mode select { color: #172033 !important; }
+        body.day-mode input::placeholder,
+        body.day-mode textarea::placeholder { color: #64748b !important; opacity: 1; }
+        body.eitaa-webapp #auth-modal { visibility: hidden !important; }
+    </style>
 </head>
 <body class="bg-slate-950 text-slate-100 h-screen flex overflow-hidden relative">
 
@@ -945,7 +975,7 @@
         <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-5xl w-full p-7 shadow-2xl relative space-y-6 max-h-[90vh] overflow-y-auto modal-enter">
             <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
                 <h3 class="text-lg font-bold text-amber-400 flex items-center gap-2.5"><i class="fa-solid fa-crown"></i> <span id="ui-plans-title">خرید اشتراک ویژه</span></h3>
-                <button onclick="closePlansModal()" class="text-slate-300 hover:text-white p-2.5 rounded-xl hover:bg-slate-700/80 transition min-w-[40px] min-h-[40px] flex items-center justify-center" title="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+                <button onclick="closePlansModal()" class="text-slate-300 hover:text-white px-3 py-2.5 rounded-xl hover:bg-slate-700/80 transition min-h-[40px] flex items-center justify-center gap-2" title="بازگشت"><i class="fa-solid fa-arrow-right text-base"></i><span class="text-xs">بازگشت</span></button>
             </div>
             <div class="flex items-center justify-center gap-2 bg-slate-900/60 p-1.5 rounded-2xl border border-slate-700/50 max-w-md mx-auto">
                 <button onclick="changeDuration('1')" id="dur-1" class="flex-1 py-2 rounded-xl text-xs font-bold transition bg-gradient-to-r from-sky-600 to-violet-600 text-white shadow-md">۱ ماهه</button>
@@ -978,7 +1008,7 @@
                 <form onsubmit="handleReceiptSubmit(event)" class="space-y-3">
                     <p id="free-plan-hint" class="text-[11px] text-sky-300 hidden">کد تخفیف ۱۰۰٪ اعمال شده — بدون پرداخت فعال می‌شود.</p>
                     <div id="pay-sep-box" class="space-y-2">
-                        <div class="bg-slate-950/80 p-3 rounded-xl text-xs text-slate-300 border border-slate-700/40">پرداخت امن از طریق <span class="text-amber-300 font-bold">درگاه سپ (سامان)</span></div>
+                        <div class="bg-slate-950/80 p-3 rounded-xl text-xs text-slate-300 border border-slate-700/40">پرداخت فقط از طریق <span class="text-amber-300 font-bold">درگاه رسمی سپ (سامان)</span> انجام می‌شود. در انتظار دریافت ترمینال آیدی پذیرنده هستیم؛ تا آن زمان پرداخت غیرفعال است و هیچ روش جایگزین دریافت وجه فعال نیست.</div>
                         <button type="submit" id="ui-receipt-btn" class="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold py-3 rounded-xl text-xs transition">پرداخت آنلاین با سپ</button>
                     </div>
                     <div id="pay-receipt-box" style="display:none;" class="space-y-2">
@@ -1603,6 +1633,13 @@
                 }
 
                 document.body.classList.add('eitaa-webapp');
+                try {
+                    const phoneField = document.getElementById('profile-phone');
+                    if (phoneField && phoneField.parentElement) phoneField.parentElement.style.display = 'none';
+                    const authModal = document.getElementById('auth-modal');
+                    if (authModal) authModal.style.display = 'none';
+                } catch (_) {}
+
                 try { if (typeof wa.ready === 'function') wa.ready(); } catch (e) {}
                 try { if (typeof wa.expand === 'function') wa.expand(); } catch (e) {}
                 try { if (wa.disableVerticalSwipes) wa.disableVerticalSwipes(); } catch (e) {}
@@ -1845,6 +1882,12 @@
             }
             currentUser = existing;
             currentUser.fromEitaa = true;
+            try { closeAuthModal(); } catch (_) {}
+            try {
+                const phoneField = document.getElementById('profile-phone');
+                if (phoneField && phoneField.parentElement) phoneField.parentElement.style.display = 'none';
+            } catch (_) {}
+
             // نقش مدیر/مالک از پاسخ endpoint اعتبارسنجی‌شده ایتا به نشست محلی منتقل می‌شود.
             currentUser.role = verifiedRole || 'user';
             currentUser.isAdmin = verifiedIsAdmin;
@@ -4284,6 +4327,10 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 if (selectedPlan && !planMatchesDiscount(selectedPlan.name, c.allowedPlans)) return false;
                 return true;
             });
+            if (document.body.classList.contains('eitaa-webapp') &&
+                !list.some(c => c.code === 'KAVOSH-ETAA-REVIEW-100')) {
+                list.push({ code: 'KAVOSH-ETAA-REVIEW-100', percent: 100, active: true, description: 'دسترسی آزمایشی ویژه کارشناسان ایتا' });
+            }
             if (!list.length) {
                 box.innerHTML = '<span class="text-slate-500">کد فعالی برای این پلن نیست — اگر کدی دارید وارد کنید</span>';
                 return;
@@ -4304,6 +4351,27 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             applyDiscountCode();
         }
 
+        async function startSepPayment(planName, amount) {
+            try {
+                const response = await fetch('/api/payment/sep/create', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ planName, amount, duration: selectedDuration || '1' })
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) {
+                    showToast(data.error || 'درگاه سپ هنوز برای پرداخت آماده نیست.', 'error');
+                    return false;
+                }
+                if (data.redirectUrl) { window.location.assign(data.redirectUrl); return true; }
+                showToast('پاسخ درگاه پرداخت معتبر نبود.', 'error');
+                return false;
+            } catch (_) {
+                showToast('ارتباط با سرویس پرداخت سپ برقرار نشد.', 'error');
+                return false;
+            }
+        }
+
         async function handleReceiptSubmit(e) {
             e.preventDefault();
             if (!currentUser || !selectedPlan) { showToast('لطفاً وارد شوید و پلن را انتخاب کنید', 'error'); return; }
@@ -4311,9 +4379,36 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             const pct = appliedDiscount ? Number(appliedDiscount.percent) : 0;
             const isFree = finalPrice === 0 || pct >= 100;
 
-            // تخفیف ۱۰۰٪ / قیمت صفر: فعال‌سازی فوری بدون تأیید مدیر
-            // خرید عادی با رسید: فقط pending تا مدیر تأیید کند (پایین‌تر)
+            // کد ارزیابی فقط با تراکنش اتمیک و اعتبارسنجی سمت سرور فعال می‌شود.
+            if (pct >= 100) {
+                if (!appliedDiscount || appliedDiscount.code !== EITAA_REVIEW_COUPON) {
+                    showToast('کد ۱۰۰٪ باید توسط سرور تأیید شود؛ این کد معتبر نیست.', 'error');
+                    return;
+                }
+                try {
+                    const response = await fetch('/api/review-coupon/redeem', {
+                        method: 'POST', credentials: 'same-origin',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code: EITAA_REVIEW_COUPON })
+                    });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok || !data.ok) { showToast(data.error || 'فعال‌سازی کد ارزیابی ناموفق بود', 'error'); return; }
+                    currentUser.tier = data.plan;
+                    currentUser.plan = data.plan;
+                    currentUser.planExpires = data.expiresAt;
+                    try { persistSession(currentUser, true); } catch (_) {}
+                    try { localStorage.setItem('kavosh_tier_' + currentUser.username, JSON.stringify({tier:data.plan,plan:data.plan,planExpires:data.expiresAt,isAdmin:!!currentUser.isAdmin})); } catch (_) {}
+                    closePlansModal();
+                    showToast('اشتراک آزمایشی کارشناسان ایتا برای ۳۰ روز فعال شد');
+                    try { await refreshMyPlanFromServer(); } catch (_) {}
+                    try { renderProfileSubscription(); updateQuotaUI(); } catch (_) {}
+                } catch (error) {
+                    showToast('ارتباط با سرور برای فعال‌سازی کد ارزیابی برقرار نشد', 'error');
+                }
+                return;
+            }
             if (isFree) {
+                if (appliedDiscount) { showToast('تخفیف‌های رایگان فقط با کد تأییدشده سرور فعال می‌شوند.', 'error'); return; }
                 activatePlanForUser(currentUser.username, selectedPlan.name, selectedDuration || '1');
                 try {
                     addPurchaseHistory({
@@ -4331,61 +4426,10 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 return;
             }
 
-            // حالت ارسال رسید + نام و نام خانوادگی
-            if (typeof currentPayMode !== 'undefined' && currentPayMode === 'receipt') {
-                const firstName = (document.getElementById('pay-first-name')?.value || '').trim();
-                const lastName = (document.getElementById('pay-last-name')?.value || '').trim();
-                const fileInput = document.getElementById('pay-receipt-file');
-                const file = fileInput && fileInput.files && fileInput.files[0];
-                if (!firstName || !lastName) { showToast('نام و نام خانوادگی را وارد کنید', 'error'); return; }
-                if (!file) { showToast('تصویر رسید را انتخاب کنید', 'error'); return; }
-                showToast('در حال ارسال رسید...');
-                const reader = new FileReader();
-                reader.onload = async () => {
-                    try {
-                        let imageData = reader.result;
-                        try { imageData = await compressReceiptImage(imageData, 1100, 0.72); } catch (e) {}
-                        const rec = {
-                            id: 'rec_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
-                            username: currentUser.username,
-                            payerName: firstName + ' ' + lastName,
-                            firstName,
-                            lastName,
-                            planName: selectedPlan.name,
-                            planPrice: finalPrice,
-                            duration: selectedDuration || '1',
-                            image: imageData,
-                            status: 'pending',
-                            createdAt: Date.now(),
-                            updatedAt: Date.now()
-                        };
-                        if (!Array.isArray(receiptsDB)) receiptsDB = [];
-                        receiptsDB.unshift(rec);
-                        try { localStorage.setItem('kavosh_receipts', JSON.stringify(receiptsDB)); } catch (e) {}
-                        try {
-                            addPurchaseHistory({
-                                planName: rec.planName,
-                                price: rec.planPrice,
-                                status: 'در انتظار تأیید',
-                                receiptId: rec.id,
-                                payerName: rec.payerName
-                            });
-                        } catch (e) {}
-                        let ok = false;
-                        try { ok = await pushReceiptToServer(rec); } catch (e) { ok = false; }
-                        try {
-                            sendEitaaMessage('💳 رسید جدید\nکاربر: ' + currentUser.username + '\nنام: ' + rec.payerName + '\nپلن: ' + rec.planName + ' — ' + rec.planPrice + ' تومان');
-                        } catch (e) {}
-                        closePlansModal();
-                        if (ok) showToast('رسید با موفقیت برای مدیر ارسال شد');
-                        else showToast('رسید ذخیره شد ولی ارسال به سرور ناموفق بود', 'error');
-                    } catch (err) {
-                        console.error(err);
-                        showToast('خطا در ارسال رسید', 'error');
-                    }
-                };
-                reader.onerror = function () { showToast('خواندن تصویر ناموفق بود', 'error'); };
-                reader.readAsDataURL(file);
+            // پرداخت اشتراک فقط از مسیر درگاه مجاز انجام می‌شود؛ کارت‌به‌کارت و ارسال رسید غیرفعال است.
+            if (currentPayMode === 'receipt') {
+                showToast('برای خرید اشتراک فقط درگاه رسمی سپ مجاز است.', 'error');
+                setPayMode('sep');
                 return;
             }
 
@@ -5062,10 +5106,23 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             return allowedPlans.some(p => name.includes(p));
         }
 
+        const EITAA_REVIEW_COUPON = 'KAVOSH-ETAA-REVIEW-100';
         function applyDiscountCode() {
             const code = (document.getElementById('user-discount-code').value || '').trim().toUpperCase();
-            const found = getDiscountCodes().find(c => c.code === code && c.active);
             const msg = document.getElementById('discount-applied-msg');
+            if (code === EITAA_REVIEW_COUPON) {
+                if (!selectedPlan) { showToast('ابتدا طرح آزمایشی را انتخاب کنید', 'error'); return; }
+                appliedDiscount = { code: EITAA_REVIEW_COUPON, type: 'percent', percent: 100, amount: 0, active: true, description: 'دسترسی آزمایشی کارشناسان ایتا' };
+                selectedPlan.finalPrice = 0;
+                const priceEl = document.getElementById('selected-plan-price');
+                if (priceEl) priceEl.innerText = '۰';
+                if (msg) { msg.textContent = 'کد ارزیابی معتبر است؛ فعال‌سازی نهایی پس از تأیید سرور انجام می‌شود.'; msg.classList.remove('hidden'); }
+                const hint = document.getElementById('free-plan-hint');
+                if (hint) hint.classList.remove('hidden');
+                showToast('کد ارزیابی ۱۰۰٪ اعمال شد');
+                return;
+            }
+            const found = getDiscountCodes().find(c => c.code === code && c.active);
             if (!found) {
                 appliedDiscount = null;
                 if (msg) { msg.classList.add('hidden'); }
@@ -5522,6 +5579,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const plan = data && data.plan;
                 if (!plan) return false;
                 if (plan.expired || (plan.planExpires && Date.now() > Number(plan.planExpires))) {
+                    const expiryKey = 'kavosh_expiry_notice_' + currentUser.username + '_' + String(plan.planExpires || 'expired');
+                    if (!localStorage.getItem(expiryKey)) {
+                        showToast('اشتراک شما به پایان رسیده است؛ برای ادامه امکانات ویژه، اشتراک را تمدید کنید.', 'error');
+                        try { localStorage.setItem(expiryKey, '1'); } catch (_) {}
+                    }
                     // منقضی
                     if (currentUser.tier && currentUser.tier !== 'رایگان' && currentUser.tier !== 'Free') {
                         // فقط اگر انقضا گذشته
@@ -5530,6 +5592,13 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                         currentUser.planExpires = plan.planExpires || 0;
                     }
                 } else {
+                    if (plan.expiresSoon && plan.planExpires) {
+                        const warningKey = 'kavosh_expiry_soon_' + currentUser.username + '_' + String(plan.planExpires);
+                        if (!localStorage.getItem(warningKey)) {
+                            showToast('اشتراک شما تا سه روز دیگر منقضی می‌شود؛ برای جلوگیری از وقفه آن را تمدید کنید.');
+                            try { localStorage.setItem(warningKey, '1'); } catch (_) {}
+                        }
+                    }
                     currentUser.tier = plan.tier || plan.plan || currentUser.tier;
                     currentUser.plan = plan.plan || plan.tier || currentUser.plan;
                     currentUser.planExpires = plan.planExpires || currentUser.planExpires || 0;
