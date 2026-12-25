@@ -368,6 +368,22 @@ check('OpenAI image provider is server-side, enabled in health, and falls back s
   if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-'))throw new Error('API key must never be hardcoded');
 });
 
+check('OpenAI Responses API is preferred for chat and vision with safe Gemini fallback', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  const start=source.indexOf("app.post('/api/groq'");
+  const end=source.indexOf("\\napp.",start+10);
+  const route=source.slice(start,end<0?undefined:end);
+  for(const token of [
+    'process.env.OPENAI_API_KEY',
+    "https://api.openai.com/v1/responses",
+    "process.env.OPENAI_CHAT_MODEL || 'gpt-6.3-astra'",
+    "'Authorization': 'Bearer ' + openaiKey",
+    "type: 'input_image'",
+    "falling back to Gemini",
+    "choices: [{ message: { role: 'assistant', content: answer } }]"
+  ]) if(!route.includes(token)) throw new Error('OpenAI chat integration missing '+token);
+  if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-')) throw new Error('OpenAI chat key must never be hardcoded');
+});
 check('image generation sends the defined prompt and has no undefined safePrompt reference', () => {
   const browser=fs.readFileSync(htmlPath,'utf8');
   const start=browser.indexOf('async function fetchGeneratedImageUrl');
