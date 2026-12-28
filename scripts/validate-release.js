@@ -384,6 +384,16 @@ check('OpenAI Responses API is preferred for chat and vision with safe Gemini fa
   ]) if(!route.includes(token)) throw new Error('OpenAI chat integration missing '+token);
   if(source.includes('OPENAI_API_KEY = \'')||source.includes('sk-proj-')) throw new Error('OpenAI chat key must never be hardcoded');
 });
+check('chat handles 401 session errors and defines a clipboard fallback', () => {
+  const html=fs.readFileSync(htmlPath,'utf8');
+  const start=html.indexOf('async function sendMessage()');
+  const end=html.indexOf('function ',start+40);
+  const route=html.slice(start,end<0?undefined:end);
+  if(!route.includes('credentials: \'same-origin\'')) throw new Error('chat request does not explicitly send same-origin cookies');
+  if(!route.includes('res.status === 401')) throw new Error('chat 401 session error is not handled separately');
+  if(!html.includes('async function copyText(encodedText)')) throw new Error('message copy handler is missing');
+  if(!html.includes('document.execCommand(\'copy\')')) throw new Error('clipboard fallback for embedded browsers is missing');
+});
 check('chat client sends required requestId and uses provider-neutral error text', () => {
   const html=fs.readFileSync(htmlPath,'utf8');
   const start=html.indexOf('fetch("/api/groq"');
