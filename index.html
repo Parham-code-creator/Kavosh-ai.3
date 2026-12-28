@@ -829,14 +829,14 @@
                             <i class="fa-solid fa-plus text-base"></i>
                         </button>
                         <div id="kavosh-plus-menu" class="hidden absolute bottom-14 left-0 z-[100] w-[min(360px,calc(100vw-32px))] rounded-2xl border border-slate-200/10 bg-[#171717] shadow-2xl overflow-hidden text-left" dir="ltr">
-                            <button type="button" onclick="kavoshPlusAction('upload')" class="kavosh-plus-item"><i class="fa-solid fa-paperclip text-slate-300"></i><span class="kavosh-plus-copy"><b>Add photos &amp; files</b><small>Upload from computer</small></span><kbd>Ctrl+U</kbd></button>
-                            <button type="button" onclick="kavoshPlusAction('library')" class="kavosh-plus-item"><i class="fa-solid fa-folder-open text-slate-300"></i><span class="kavosh-plus-copy"><b>Add from library</b><small>Browse and search your files</small></span></button>
-                            <button type="button" onclick="kavoshPlusAction('image')" class="kavosh-plus-item"><i class="fa-solid fa-image text-sky-400"></i><span class="kavosh-plus-copy"><b>Create image</b><small>Visualize anything</small></span></button>
-                            <button type="button" onclick="kavoshPlusAction('browser')" class="kavosh-plus-item"><i class="fa-solid fa-window-maximize text-sky-400"></i><span class="kavosh-plus-copy"><b>Add browser tabs</b><small>Connect browser tabs to Kavosh</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('upload')" class="kavosh-plus-item" data-kavosh-plus-label="upload"><i class="fa-solid fa-paperclip text-slate-300"></i><span class="kavosh-plus-copy"><b>Add photos &amp; files</b><small>Upload from computer</small></span><kbd>Ctrl+U</kbd></button>
+                            <button type="button" onclick="kavoshPlusAction('library')" class="kavosh-plus-item" data-kavosh-plus-label="library"><i class="fa-solid fa-folder-open text-slate-300"></i><span class="kavosh-plus-copy"><b>Add from library</b><small>Browse and search your files</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('image')" class="kavosh-plus-item" data-kavosh-plus-label="image"><i class="fa-solid fa-image text-sky-400"></i><span class="kavosh-plus-copy"><b>Create image</b><small>Visualize anything</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('browser')" class="kavosh-plus-item" data-kavosh-plus-label="browser"><i class="fa-solid fa-window-maximize text-sky-400"></i><span class="kavosh-plus-copy"><b>Add browser tabs</b><small>Connect browser tabs to Kavosh</small></span></button>
                             <div class="h-px bg-white/10 mx-3"></div>
-                            <button type="button" onclick="kavoshPlusAction('web')" class="kavosh-plus-item"><i class="fa-solid fa-globe text-sky-400"></i><span class="kavosh-plus-copy"><b>Web search</b><small>Find real-time news and info</small></span></button>
-                            <button type="button" onclick="kavoshPlusAction('research')" class="kavosh-plus-item"><i class="fa-solid fa-telescope text-sky-400"></i><span class="kavosh-plus-copy"><b>Deep research</b><small>Get a detailed report</small></span></button>
-                            <button type="button" onclick="kavoshPlusAction('thinking')" class="kavosh-plus-item"><i class="fa-solid fa-brain text-slate-100"></i><span class="kavosh-plus-copy"><b>Thinking</b><small>For detailed answers</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('web')" class="kavosh-plus-item" data-kavosh-plus-label="web"><i class="fa-solid fa-globe text-sky-400"></i><span class="kavosh-plus-copy"><b>Web search</b><small>Find real-time news and info</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('research')" class="kavosh-plus-item" data-kavosh-plus-label="research"><i class="fa-solid fa-telescope text-sky-400"></i><span class="kavosh-plus-copy"><b>Deep research</b><small>Get a detailed report</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('thinking')" class="kavosh-plus-item" data-kavosh-plus-label="thinking"><i class="fa-solid fa-brain text-slate-100"></i><span class="kavosh-plus-copy"><b>Thinking</b><small>For detailed answers</small></span></button>
                         </div>
                     </div>
                     <input type="file" id="file-attach-input" class="hidden" multiple accept="image/*,.txt,.md,.json,.csv,.js,.ts,.py,.html,.css,.pdf" onchange="handleFileAttach(event)" />
@@ -2388,14 +2388,35 @@
         (function installKavoshPlusMenuStyles(){
             if(document.getElementById('kavosh-plus-menu-styles')) return;
             const style=document.createElement('style'); style.id='kavosh-plus-menu-styles';
-            style.textContent = `.kavosh-plus-item{width:100%;display:flex;align-items:center;gap:14px;padding:13px 14px;text-align:left;color:#f5f5f5;background:transparent;border:0;cursor:pointer;font:inherit}.kavosh-plus-item:hover{background:#2b2b2b}.kavosh-plus-item>i{width:22px;text-align:center;font-size:19px;flex:none}.kavosh-plus-copy{display:flex;flex-direction:column;gap:2px;min-width:0}.kavosh-plus-copy b{font-size:14px;font-weight:500;white-space:nowrap}.kavosh-plus-copy small{font-size:12px;color:#a3a3a3;white-space:normal}.kavosh-plus-item kbd{margin-left:auto;background:#333;color:#ddd;border-radius:7px;padding:3px 7px;font-size:10px;white-space:nowrap}`;
+            style.textContent = `#kavosh-plus-menu{position:fixed!important;z-index:9999!important;width:min(360px,calc(100vw - 24px))!important;max-height:min(72vh,520px);overflow-y:auto;overscroll-behavior:contain;left:12px;right:auto;bottom:auto;top:auto}#kavosh-plus-menu[dir="rtl"]{text-align:right}#kavosh-plus-menu[dir="ltr"]{text-align:left}.kavosh-plus-item{width:100%;min-width:0;display:flex;align-items:center;gap:12px;padding:clamp(10px,2.2vw,14px);text-align:inherit;color:#f5f5f5;background:transparent;border:0;cursor:pointer;font:inherit;box-sizing:border-box}.kavosh-plus-item:hover{background:#2b2b2b}.kavosh-plus-item>i{width:22px;text-align:center;font-size:19px;flex:none}.kavosh-plus-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}.kavosh-plus-copy b{font-size:14px;font-weight:500;white-space:normal;overflow-wrap:anywhere;line-height:1.45}.kavosh-plus-copy small{font-size:12px;color:#a3a3a3;white-space:normal;overflow-wrap:anywhere;line-height:1.45}.kavosh-plus-item kbd{margin-inline-start:auto;background:#333;color:#ddd;border-radius:7px;padding:3px 7px;font-size:10px;white-space:nowrap;flex:none}#kavosh-plus-menu[dir="rtl"] .kavosh-plus-item{flex-direction:row-reverse}#kavosh-plus-menu[dir="rtl"] .kavosh-plus-item kbd{margin-inline-start:0;margin-inline-end:auto}@media(max-width:480px){#kavosh-plus-menu{width:min(330px,calc(100vw - 20px))!important;max-height:68vh}.kavosh-plus-item{gap:9px;padding:10px 11px}.kavosh-plus-copy b{font-size:13px}.kavosh-plus-copy small{font-size:11px}}`;
             document.head.appendChild(style);
         })();
+        function syncKavoshPlusMenuLanguage(){
+            const menu=document.getElementById('kavosh-plus-menu'); if(!menu)return;
+            const lang=(typeof currentLang!=='undefined'&&currentLang==='en')?'en':'fa';
+            const labels={"fa":{"upload":["افزودن عکس و فایل","بارگذاری از رایانه"],"library":["افزودن از کتابخانه","مرور و جست‌وجوی فایل‌ها"],"image":["ساخت تصویر","هر چیزی را تصویرسازی کنید"],"browser":["افزودن زبانه‌های مرورگر","اتصال زبانه‌های مرورگر به کاوش"],"web":["جست‌وجوی وب","یافتن اخبار و اطلاعات به‌روز"],"research":["پژوهش عمیق","تهیه گزارشی جامع و مفصل"],"thinking":["تفکر","برای پاسخ‌های دقیق‌تر"]},"en":{"upload":["Add photos & files","Upload from computer"],"library":["Add from library","Browse and search your files"],"image":["Create image","Visualize anything"],"browser":["Add browser tabs","Connect browser tabs to Kavosh"],"web":["Web search","Find real-time news and info"],"research":["Deep research","Get a detailed report"],"thinking":["Thinking","For detailed answers"]}};
+            menu.dir=lang==='fa'?'rtl':'ltr';
+            menu.querySelectorAll('[data-kavosh-plus-label]').forEach(row=>{
+                const pair=labels[lang][row.getAttribute('data-kavosh-plus-label')];if(!pair)return;
+                const b=row.querySelector('b'),small=row.querySelector('small');if(b)b.textContent=pair[0];if(small)small.textContent=pair[1];
+            });
+            const btn=document.getElementById('kavosh-plus-btn');if(btn){btn.title=lang==='fa'?'افزودن':'Add';btn.setAttribute('aria-label',btn.title);}
+        }
+        function positionKavoshPlusMenu(){
+            const menu=document.getElementById('kavosh-plus-menu'),btn=document.getElementById('kavosh-plus-btn');if(!menu||!btn)return;
+            const rect=btn.getBoundingClientRect(),width=Math.min(360,window.innerWidth-24);
+            const left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12));
+            menu.style.left=left+'px';menu.style.right='auto';menu.style.width=width+'px';
+            menu.style.top='auto';menu.style.bottom=(window.innerHeight-rect.top+10)+'px';
+            menu.style.maxHeight=Math.max(180,Math.min(window.innerHeight*.72,520))+'px';
+            requestAnimationFrame(()=>{const r=menu.getBoundingClientRect();if(r.top<12){menu.style.bottom='auto';menu.style.top=Math.min(rect.bottom+10,window.innerHeight-r.height-12)+'px';}});
+        }
         function toggleKavoshPlusMenu(event){
-            if(event) event.stopPropagation();
-            const menu=document.getElementById('kavosh-plus-menu'); const btn=document.getElementById('kavosh-plus-btn');
-            if(!menu||!btn)return;
-            const opening=menu.classList.contains('hidden'); menu.classList.toggle('hidden',!opening); btn.setAttribute('aria-expanded',String(opening));
+            if(event)event.stopPropagation();
+            const menu=document.getElementById('kavosh-plus-menu'),btn=document.getElementById('kavosh-plus-btn');if(!menu||!btn)return;
+            const opening=menu.classList.contains('hidden');
+            if(opening){syncKavoshPlusMenuLanguage();menu.classList.remove('hidden');positionKavoshPlusMenu();}else menu.classList.add('hidden');
+            btn.setAttribute('aria-expanded',String(opening));
         }
         function closeKavoshPlusMenu(){const menu=document.getElementById('kavosh-plus-menu');const btn=document.getElementById('kavosh-plus-btn');if(menu)menu.classList.add('hidden');if(btn)btn.setAttribute('aria-expanded','false');}
         function kavoshPlusAction(action){
@@ -2419,6 +2440,8 @@
         }
         document.addEventListener('click',function(e){if(!e.target.closest('#kavosh-plus-wrap'))closeKavoshPlusMenu();});
         document.addEventListener('keydown',function(e){if(e.key==='Escape')closeKavoshPlusMenu();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='u'){e.preventDefault();kavoshPlusAction('upload');}});
+        window.addEventListener('resize',function(){const m=document.getElementById('kavosh-plus-menu');if(m&&!m.classList.contains('hidden'))positionKavoshPlusMenu();});
+        window.addEventListener('scroll',closeKavoshPlusMenu,true);
 
         function setModeAndFocus(mode) {
             if (mode === 'image' && inputMode !== 'image') toggleMode();
