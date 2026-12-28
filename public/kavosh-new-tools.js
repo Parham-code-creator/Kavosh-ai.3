@@ -146,7 +146,7 @@
     const value=add();if(i!==s.length||!Number.isFinite(value))throw Error('نتیجه قابل محاسبه نیست.');return value;
   };
   const expression=$('#kn-expression',root), result=$('#kn-result',root);
-  const calculate=()=>{try{result.textContent='نتیجه: '+new Intl.NumberFormat('fa-IR',{maximumFractionDigits:10}).format(safeMath(expression.value));}catch(e){result.textContent=e.message;}};
+  const calculate=()=>{try{const value=safeMath(expression.value);const formatted=new Intl.NumberFormat('fa-IR',{maximumFractionDigits:10}).format(value);expression.value=String(value);result.textContent='نتیجه: '+formatted;expression.focus();expression.setSelectionRange(expression.value.length,expression.value.length);}catch(e){result.textContent=e.message;}};
   const clearCalc=()=>{expression.value='';result.textContent='';};
   root.querySelector('.kn-keypad').addEventListener('click',e=>{
     const button=e.target.closest('button[data-key]');if(!button)return;
