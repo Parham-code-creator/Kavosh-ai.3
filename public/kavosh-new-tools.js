@@ -47,7 +47,6 @@
         <button type="button" class="kn-home-card" data-kavosh-action="programming"><strong><i class="fa-solid fa-code" style="color:#fbbf24"></i> دستیار برنامه‌نویسی</strong><span class="kn-muted">تولید، توضیح و رفع اشکال کد</span><span>شروع کمک برنامه‌نویسی ←</span></button>
         <button type="button" class="kn-home-card" data-kavosh-action="news"><strong><i class="fa-solid fa-newspaper" style="color:#60a5fa"></i> اخبار کاوش</strong><span class="kn-muted">نمایش خبرهای تازه از سرویس اخبار</span><span>مشاهده اخبار ←</span></button>
         <button type="button" class="kn-home-card" data-kavosh-action="ticket"><strong><i class="fa-solid fa-headset" style="color:#34d399"></i> تیکت و پشتیبانی</strong><span class="kn-muted">ثبت و پیگیری درخواست پشتیبانی</span><span>ثبت درخواست ←</span></button>
-        <button type="button" class="kn-home-card" data-kavosh-action="class"><strong><i class="fa-solid fa-video" style="color:#a78bfa"></i> کلاس آنلاین</strong><span class="kn-muted">ساخت کلاس یا ورود با لینک دعوت</span><span>ورود به کلاس ←</span></button>
         <button type="button" class="kn-home-card" data-kavosh-action="videos"><strong><i class="fa-solid fa-circle-play" style="color:#2dd4bf"></i> کاوش ویدیو</strong><span class="kn-muted">مشاهده و بارگذاری ویدیوها</span><span>ورود به ویدیوها ←</span></button>
       </section>
       <section class="kn-view" data-view="calc"><div class="kn-backbar"><button type="button" data-back><i class="fa-solid fa-arrow-right"></i> بازگشت به ابزارها</button><strong>ماشین‌حساب</strong></div><div class="kn-card" style="max-width:760px;margin:auto">
@@ -102,9 +101,8 @@
     if(action==='chat'){ if(typeof setModeAndFocus==='function')setModeAndFocus('text'); else document.querySelector('#user-input')?.focus(); return; }
     if(action==='image'){ if(typeof setModeAndFocus==='function')setModeAndFocus('image'); return; }
     if(action==='pdf'){ const input=document.getElementById('file-attach-input');if(input){input.setAttribute('accept','.pdf,application/pdf');input.click();setTimeout(()=>input.setAttribute('accept','image/*,.txt,.md,.json,.csv,.js,.ts,.py,.html,.css,.pdf'),1000);}return; }
-    if(action==='programming'){ if(typeof setModeAndFocus==='function')setModeAndFocus('text');const input=document.getElementById('user-input');if(input){input.value='در نقش دستیار برنامه‌نویسی عمل کن. کد زیر یا مسئله برنامه‌نویسی من را تحلیل کن، راه‌حل امن و قابل اجرا بده و مراحل را توضیح بده.\\n\\n';input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));}return; }
+    if(action==='programming'){ if(typeof setModeAndFocus==='function')setModeAndFocus('text');const input=document.getElementById('user-input');document.body.dataset.kavoshChatMode='programming';if(input){input.value='';input.placeholder='کد یا مسئله برنامه‌نویسی‌ات را بنویس…';input.focus();input.dispatchEvent(new Event('input',{bubbles:true}));}return; }
     if(action==='ticket'){ if(typeof openTicketModal==='function')openTicketModal();else alert('بخش پشتیبانی در این صفحه در دسترس نیست.');return; }
-    if(action==='class'){ if(typeof window.openKavoshOnlineClass==='function')window.openKavoshOnlineClass();return; }
     if(action==='news'||action==='videos'){
       if(typeof window.openV2Tools==='function')window.openV2Tools();
       const tab=document.querySelector('.v2tab[data-tab="'+(action==='news'?'news':'more')+'"]');if(tab)tab.click();
