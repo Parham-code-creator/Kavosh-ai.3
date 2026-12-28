@@ -159,7 +159,6 @@ app.post('/api/admin/login', async (req, res) => {
       displayName: adminConfig.username
     });
     const ownerUserSession = await createUserSession(ownerUser, 'password');
-    setUserSessionCookie(res, ownerUserSession.token, ownerUserSession.expiresIn);
     res.setHeader('Set-Cookie', [
       ADMIN_COOKIE+'='+encodeURIComponent(token)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800',
       'kavosh_user_session='+encodeURIComponent(ownerUserSession.token)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age='+ownerUserSession.expiresIn
