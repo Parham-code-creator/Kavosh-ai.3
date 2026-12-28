@@ -2717,33 +2717,44 @@ app.get('/api/knowledge/search', requireUserSession, async (req, res) => {
 app.get('/api/news', async (req, res) => {
   try {
     const now = Date.now();
-    if (newsCache.items.length && (now - newsCache.at) < 10 * 60 * 1000) {
-      return res.json({ ok: true, items: newsCache.items, cached: true });
-    }
-    // منبع عمومی RSS (بدون کپی متن طولانی مقالات)
-    let items = [];
+    if (newsCache.items.length && (now - newsCache.at) < 60 * 1000) return res.json({ ok: true, items: newsCache.items, cached: true });
+    const published = await pgPool.query(
+      "SELECT id,title,body,created_at,expires_at FROM kavosh_admin_news WHERE expires_at IS NULL OR expires_at > NOW() ORDER BY created_at DESC LIMIT 50"
+    );
+    const items = published.rows.map(row => ({
+      id: row.id, title: row.title, body: row.body, source: 'kavosh',
+      imageUrl: '/api/news/' + row.id + '/image',
+      ts: new Date(row.created_at).getTime(),
+      expiresAt: row.expires_at ? new Date(row.expires_at).getTime() : null
+    }));
+    // RSS is supplemental; administrator-published Kavosh news is always included first.
     try {
       const r = await fetch('https://www.farsnews.ir/rss', { signal: AbortSignal.timeout(8000) });
       const xml = await r.text();
-      const blocks = xml.split('<item>').slice(1, 12);
-      items = blocks.map(function (b) {
+      const blocks = xml.split('<item>').slice(1, 8);
+      const rss = blocks.map(b => {
         const title = (b.match(/<title><!\[CDATA\[(.*?)\]\]><\/title>/) || b.match(/<title>(.*?)<\/title>/) || [])[1] || '';
         const link = (b.match(/<link>(.*?)<\/link>/) || [])[1] || '';
         return { title: String(title).replace(/<[^>]+>/g, '').trim(), link: String(link).trim(), source: 'news' };
-      }).filter(function (x) { return x.title; });
-    } catch (e) {
-      items = [
-        { title: 'دریافت خبر موقتاً در دسترس نیست', link: '', source: 'system' }
-      ];
-    }
-    newsCache.items = items;
-    newsCache.at = now;
+      }).filter(x => x.title);
+      items.push(...rss);
+    } catch (_) {}
+    newsCache.items = items; newsCache.at = now;
     res.json({ ok: true, items, cached: false });
   } catch (e) {
-    res.status(500).json({ ok: false, error: e.message });
+    console.error('News delivery failed:', e.message);
+    res.status(503).json({ ok: false, error: 'دریافت اخبار در حال حاضر ممکن نیست.' });
   }
 });
 
+app.get('/api/admin/news', requireOwnerSession, async (req,res) => {
+  try {const q=await pgPool.query('SELECT id,title,created_at,expires_at FROM kavosh_admin_news ORDER BY created_at DESC LIMIT 100');res.json({ok:true,items:q.rows});}
+  catch(e){res.status(503).json({ok:false,error:'فهرست اخبار دریافت نشد.'});}
+});
+app.delete('/api/admin/news/:id', requireOwnerSession, async (req,res) => {
+  try {const q=await pgPool.query('DELETE FROM kavosh_admin_news WHERE id=$1 RETURNING id',[req.params.id]);if(!q.rowCount)return res.status(404).json({ok:false,error:'خبر پیدا نشد.'});newsCache.at=0;res.json({ok:true});}
+  catch(e){res.status(503).json({ok:false,error:'حذف خبر انجام نشد.'});}
+});
 app.get('/api/news/:id/image', async (req,res) => {
   try {
     if(!/^\d+$/.test(String(req.params.id||'')))return res.status(400).end();
@@ -3232,14 +3243,22 @@ app.post('/api/admin/notifications', requireOwnerSession, async (req,res) => {
   try {
     const text=String((req.body&&req.body.text)||'').trim().slice(0,500);
     const target=String((req.body&&req.body.user)||'').trim().slice(0,80);
+    const expiresAt=req.body&&req.body.expiresAt?new Date(req.body.expiresAt):null;
     if(!text)return res.status(400).json({ok:false,error:'متن اعلان الزامی است.'});
-    if(target){
-      const user=await pgPool.query('SELECT id FROM kavosh_users WHERE lower(username)=lower($1) LIMIT 1',[target]);
-      if(!user.rowCount)return res.status(404).json({ok:false,error:'کاربر گیرنده پیدا نشد.'});
-      v2db.notifications.push({id:uid('nt'),user:user.rows[0].id,text,ts:Date.now()});
-    } else v2db.notifications.push({id:uid('nt'),user:'',text,ts:Date.now()});
-    return res.json({ok:true});
+    if(expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()))return res.status(400).json({ok:false,error:'تاریخ انقضا باید در آینده باشد.'});
+    let userId=null;
+    if(target){const user=await pgPool.query('SELECT id FROM kavosh_users WHERE lower(username)=lower($1) LIMIT 1',[target]);if(!user.rowCount)return res.status(404).json({ok:false,error:'کاربر گیرنده پیدا نشد.'});userId=user.rows[0].id;}
+    const saved=await pgPool.query('INSERT INTO kavosh_notifications(user_id,text,expires_at,created_by) VALUES($1,$2,$3,$4) RETURNING id',[userId,text,expiresAt,req.adminSession.sub]);
+    return res.json({ok:true,item:{id:saved.rows[0].id}});
   }catch(error){console.error('Admin notification failed:',error.message);return res.status(503).json({ok:false,error:'ثبت اعلان مدیر انجام نشد.'});}
+});
+app.get('/api/admin/notifications', requireOwnerSession, async (req,res) => {
+  try { const q=await pgPool.query("SELECT n.id,n.text,n.created_at,n.expires_at,u.username FROM kavosh_notifications n LEFT JOIN kavosh_users u ON u.id=n.user_id WHERE n.expires_at IS NULL OR n.expires_at>NOW() ORDER BY n.created_at DESC LIMIT 100");res.json({ok:true,items:q.rows}); }
+  catch(e){res.status(503).json({ok:false,error:'فهرست اعلان‌ها دریافت نشد.'});}
+});
+app.delete('/api/admin/notifications/:id', requireOwnerSession, async (req,res) => {
+  try {const q=await pgPool.query('DELETE FROM kavosh_notifications WHERE id=$1 RETURNING id',[req.params.id]);if(!q.rowCount)return res.status(404).json({ok:false,error:'اعلان پیدا نشد.'});res.json({ok:true});}
+  catch(e){res.status(503).json({ok:false,error:'حذف اعلان انجام نشد.'});}
 });
 
 app.post('/api/admin/news', requireOwnerSession, async (req,res) => {
@@ -3247,7 +3266,9 @@ app.post('/api/admin/news', requireOwnerSession, async (req,res) => {
     const title=String((req.body&&req.body.title)||'').trim().slice(0,140);
     const body=String((req.body&&req.body.body)||'').trim().slice(0,5000);
     const data=String((req.body&&req.body.imageData)||'');
+    const expiresAt=req.body&&req.body.expiresAt?new Date(req.body.expiresAt):null;
     if(!title||!body)return res.status(400).json({ok:false,error:'عنوان و متن خبر الزامی است.'});
+    if(expiresAt && (!Number.isFinite(expiresAt.getTime()) || expiresAt <= new Date()))return res.status(400).json({ok:false,error:'تاریخ انقضا باید در آینده باشد.'});
     let mime=null, bytes=null;
     if(data){
       const match=data.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/]+={0,2})$/);
@@ -3257,15 +3278,14 @@ app.post('/api/admin/news', requireOwnerSession, async (req,res) => {
       const signatures={'image/png':'89504e470d0a1a0a','image/jpeg':'ffd8ff','image/webp':'52494646'};
       if(!bytes.subarray(0,signatures[mime].length/2).equals(Buffer.from(signatures[mime],'hex')) || (mime==='image/webp' && bytes.subarray(8,12).toString('ascii')!=='WEBP'))return res.status(400).json({ok:false,error:'محتوای فایل با نوع تصویر هم‌خوانی ندارد.'});
     }
-    const saved=await pgPool.query('INSERT INTO kavosh_admin_news(title,body,image_data,image_mime,author) VALUES($1,$2,$3,$4,$5) RETURNING id,created_at',[title,body,bytes,mime,req.adminSession.sub]);
+    const saved=await pgPool.query('INSERT INTO kavosh_admin_news(title,body,image_data,image_mime,author,expires_at) VALUES($1,$2,$3,$4,$5,$6) RETURNING id,created_at',[title,body,bytes,mime,req.adminSession.sub,expiresAt]);
     newsCache.at=0; return res.json({ok:true,item:{id:saved.rows[0].id}});
   }catch(error){console.error('Admin news publish failed:',error.message);return res.status(503).json({ok:false,error:'ذخیره خبر انجام نشد؛ اتصال پایگاه‌داده را بررسی کنید.'});}
 });
 
-app.get('/api/notifications', requireUserSession, (req, res) => {
-  const user = req.auth.userId;
-  const items = v2db.notifications.filter(n => !n.user || n.user === user);
-  res.json({ ok: true, items: items.slice(-50) });
+app.get('/api/notifications', requireUserSession, async (req, res) => {
+  try {const q=await pgPool.query("SELECT id,text,created_at AS ts,expires_at FROM kavosh_notifications WHERE (user_id IS NULL OR user_id=$1) AND (expires_at IS NULL OR expires_at>NOW()) ORDER BY created_at DESC LIMIT 50",[req.auth.userId]);res.json({ok:true,items:q.rows});}
+  catch(e){console.error('Notifications delivery failed:',e.message);res.status(503).json({ok:false,error:'دریافت اعلان‌ها ممکن نیست.'});}
 });
 
 app.post('/api/notifications', requireUserSession, (req, res) => {
