@@ -2565,7 +2565,7 @@ app.post('/api/files/create', requireUserSession, async (req, res) => {
     return res.status(503).json({ok:false,error:'بررسی محدودیت بارگذاری موقتاً ممکن نیست.'});
   }
   const body=req.body||{};
-  const name=String(body.name||('file-'+Date.now()+'.txt')).replace(/[^\w\u0600-\u06FF.\-]+/g,'_').slice(0,80);
+  const name=sanitizeUploadedFileName(body.name,'file-'+Date.now()+'.txt',80);
   const content=typeof body.content==='string'?body.content:'';
   const size=Buffer.byteLength(content,'utf8');
   if(size>2*1024*1024)return res.status(413).json({ok:false,error:'file too large (2 MB max)'});
