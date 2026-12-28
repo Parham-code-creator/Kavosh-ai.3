@@ -678,7 +678,6 @@
             <div class="px-4 py-3 flex items-center justify-between gap-2 text-xs font-semibold text-slate-500 tracking-wider">
                 <span id="ui-recent-chats">گفتگوهای اخیر</span>
                 <div class="flex items-center gap-2">
-                    <button type="button" onclick="window.openKavoshOnlineClass&&window.openKavoshOnlineClass();return false;" class="text-violet-300 hover:text-white bg-violet-500/10 hover:bg-violet-500/20 border border-violet-500/30 rounded-lg px-2.5 py-1.5 flex items-center gap-1.5 normal-case" title="ورود به کلاس آنلاین"><i class="fa-solid fa-video"></i><span>کلاس آنلاین</span></button>
                     <button onclick="confirmClearAllChats()" class="text-slate-500 hover:text-red-400 transition flex items-center gap-1 normal-case text-xs" title="پاک کردن تمام گفتگوها"><i class="fa-regular fa-trash-can"></i> <span id="ui-clear-all">پاکسازی همه</span></button>
                 </div>
             </div>
@@ -2376,11 +2375,21 @@
         function setModeAndFocus(mode) {
             if (mode === 'image' && inputMode !== 'image') toggleMode();
             if (mode === 'text' && inputMode !== 'text') toggleMode();
+            const welcome = document.getElementById('welcome-screen');
+            if (welcome) welcome.style.display = 'none';
+            const suggestions = document.getElementById('input-suggestions');
+            if (suggestions) suggestions.style.display = 'none';
+            document.body.dataset.kavoshChatMode = mode === 'image' ? 'image' : 'chat';
             const input = document.getElementById('user-input');
             if (input) {
-                input.focus();
                 if (mode === 'image') input.placeholder = translations[currentLang].imagePlaceholder;
+                else if (document.body.dataset.kavoshChatMode !== 'programming') input.placeholder = translations[currentLang].placeholder || input.placeholder;
+                input.focus();
             }
+            const sidebar = document.getElementById('sidebar');
+            const overlay = document.getElementById('mobile-overlay');
+            if (sidebar) sidebar.classList.remove('mobile-open');
+            if (overlay) overlay.classList.remove('active');
         }
 
         function fillAndSend(text) {
@@ -7200,6 +7209,6 @@ window.v2AdminSummary=v2AdminSummary;
 
 
 <script src="/public/kavosh-new-tools.js" defer></script>
-<script src="/public/kavosh-online-class.js" defer></script>
+
 </body>
 </html>
