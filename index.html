@@ -2334,6 +2334,7 @@
 
 
         function newChat() {
+            document.body.dataset.kavoshChatMode = 'chat';
             currentChatId = 'chat_' + Date.now();
             conversationMemory = [];
             // آخرین گفتگوی واقعی را با چت خالی جدید بازنویسی نکن
@@ -3113,6 +3114,11 @@ Rules:
 - اگر پروژه خیلی بزرگ است، باز هم کد کامل را در بلوک بده؛ سیستم برای حجم بالای ۷۰هزار کاراکتر دکمه دانلود فایل می‌سازد.
 - اگر قبلاً در همین گفتگو فایل فرستاده، در تاریخچه هست؛ نگو چیزی نفرستاده.
 - خلاصه و مفید باش، مگر اینکه کد کامل یا توضیح کامل بخواهد.`;
+            if (document.body.dataset.kavoshChatMode === 'programming') {
+                systemPrompt += isUserEnglish
+                    ? ('\n\nYou are now acting as a senior software engineering and programming assistant. Help debug, explain, design, and write code. Ask for missing technical details when needed, prefer secure and maintainable solutions, and provide complete runnable examples when requested.')
+                    : ('\n\nدر این گفتگو نقش دستیار تخصصی برنامه‌نویسی و مهندسی نرم‌افزار را داری. در نوشتن، تحلیل، توضیح و رفع اشکال کد کمک کن؛ اگر جزئیات فنی لازم کم است سؤال روشن بپرس؛ راه‌حل امن و قابل نگهداری پیشنهاد بده و در صورت درخواست، نمونه کامل و قابل اجرا ارائه کن.');
+            }
             if (hasImg) {
                 systemPrompt += isUserEnglish
                     ? `
