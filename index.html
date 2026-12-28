@@ -282,6 +282,69 @@
             -webkit-text-fill-color: transparent;
         }
 
+        /* High-contrast day theme: keep status, warning and error text readable. */
+        body.day-mode [class*="text-yellow-"],
+        body.day-mode [class*="text-amber-"],
+        body.day-mode [class*="text-orange-"] {
+            color: #854d0e !important;
+            -webkit-text-fill-color: #854d0e !important;
+        }
+        body.day-mode [class*="text-red-"],
+        body.day-mode [class*="text-rose-"] {
+            color: #b91c1c !important;
+            -webkit-text-fill-color: #b91c1c !important;
+        }
+        body.day-mode [class*="text-pink-"] {
+            color: #9d174d !important;
+            -webkit-text-fill-color: #9d174d !important;
+        }
+        body.day-mode [class*="text-sky-"],
+        body.day-mode [class*="text-cyan-"],
+        body.day-mode [class*="text-blue-"] {
+            color: #075985 !important;
+            -webkit-text-fill-color: #075985 !important;
+        }
+        body.day-mode .msg-ai,
+        body.day-mode .msg-ai * {
+            color: #1e293b;
+        }
+        body.day-mode .msg-ai [class*="text-red-"],
+        body.day-mode .msg-ai [class*="text-rose-"] {
+            color: #b91c1c !important;
+            -webkit-text-fill-color: #b91c1c !important;
+        }
+        body.day-mode [class*="bg-yellow-"],
+        body.day-mode [class*="bg-amber-"] {
+            background-color: #fef3c7 !important;
+            border-color: #d97706 !important;
+        }
+        body.day-mode [class*="bg-red-"],
+        body.day-mode [class*="bg-rose-"] {
+            background-color: #fee2e2 !important;
+            border-color: #dc2626 !important;
+        }
+        body.day-mode [class*="bg-sky-"],
+        body.day-mode [class*="bg-cyan-"],
+        body.day-mode [class*="bg-blue-"] {
+            background-color: #e0f2fe !important;
+        }
+        body.day-mode .text-white,
+        body.day-mode [class*="text-white/"] {
+            color: #0f172a !important;
+            -webkit-text-fill-color: #0f172a !important;
+        }
+        body.day-mode button[class*="bg-gradient-to-"],
+        body.day-mode a[class*="bg-gradient-to-"],
+        body.day-mode .msg-user {
+            color: #ffffff !important;
+            -webkit-text-fill-color: #ffffff !important;
+        }
+        body.day-mode .msg-ai .msg-actions-menu,
+        body.day-mode .msg-ai .msg-actions-menu button {
+            background: #ffffff !important;
+            color: #0f172a !important;
+        }
+
         /* Custom Scrollbar */
         ::-webkit-scrollbar { width: 5px; height: 5px; }
         ::-webkit-scrollbar-track { background: transparent; }

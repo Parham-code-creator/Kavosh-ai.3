@@ -150,8 +150,21 @@ app.post('/api/admin/login', async (req, res) => {
       "INSERT INTO kavosh_admin_sessions(token_hash,username,role,expires_at) VALUES($1,$2,$3,to_timestamp($4::double precision/1000))",
       [tokenHash,adminConfig.username,role,expiresAt]
     );
-    res.setHeader('Set-Cookie',ADMIN_COOKIE+'='+encodeURIComponent(token)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800');
-    return res.json({ok:true,user:{username:adminConfig.username,displayName:adminConfig.username,uid:'SERVER-ADMIN',role,tier:'Owner',plan:'Owner',isAdmin:true,isOwner:true}});
+    // The owner dashboard also uses account-scoped APIs (chat, notifications, quota).
+    // Establish a separate user session for the configured Eitaa owner identity; never
+    // treat a browser-only/localStorage admin flag as server authentication.
+    const ownerUser = await upsertEitaaUser({
+      eitaaId: KAVOSH_EITAA_OWNER_ID,
+      username: adminConfig.username,
+      displayName: adminConfig.username
+    });
+    const ownerUserSession = await createUserSession(ownerUser, 'password');
+    res.setHeader('Set-Cookie', [
+      ADMIN_COOKIE+'='+encodeURIComponent(token)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=28800',
+      'kavosh_user_session='+encodeURIComponent(ownerUserSession.token)+'; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age='+ownerUserSession.expiresIn
+    ]);
+    const publicOwner = publicPasswordUser(ownerUser);
+    return res.json({ok:true,user:{...publicOwner,plan:'Owner',isAdmin:true,isOwner:true}});
   } catch(error) {
     console.error('Admin login security check failed:',error.message);
     return res.status(503).json({ok:false,error:'بررسی امنیتی ورود مدیر موقتاً در دسترس نیست.'});
