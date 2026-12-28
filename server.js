@@ -2549,6 +2549,13 @@ app.post('/api/web-search', async (req, res) => {
 });
 
 
+function sanitizeUploadedFileName(value, fallback, maxLength) {
+  const raw = typeof value === 'string' ? value : '';
+  const safe = raw.replace(/[<>:"/\\\\|?*\\u0000-\\u001F\\u007F]/g, '_').trim()
+    .replace(/^\\.+/, '').slice(0, maxLength);
+  return safe || fallback;
+}
+
 app.post('/api/files/create', requireUserSession, async (req, res) => {
   try {
     if (!(await consumeAuthLimit('file_upload', req.auth.userId, 1000000, 10 * 1000)))
@@ -3301,13 +3308,16 @@ app.post('/api/files/upload', requireUserSession, async (req, res) => {
     return res.status(503).json({ok:false,error:'بررسی محدودیت بارگذاری موقتاً ممکن نیست.'});
   }
   const body=req.body||{};
-  const name=String(body.name||'upload.txt').replace(/[\\/\\\\]/g,'_').slice(0,120);
+  const name=sanitizeUploadedFileName(body.name,'upload.txt',120);
   const content=typeof body.content==='string'?body.content:'';
   const size=Buffer.byteLength(content,'utf8');
   if(size>2*1024*1024)return res.status(413).json({ok:false,error:'file too large (2 MB max)'});
   const mimeType=String(body.mimeType||'text/plain').split(';')[0].trim().toLowerCase();
   if(!['text/plain','text/markdown','text/csv','application/json'].includes(mimeType))
     return res.status(415).json({ok:false,error:'فقط فایل‌های متنی پشتیبانی می‌شوند.'});
+  if(mimeType==='application/json'){
+    try{JSON.parse(content);}catch(_){return res.status(400).json({ok:false,error:'محتوای فایل JSON معتبر نیست.'});}
+  }
   let requestId=null, quotaReserved=false, persisted=false;
   try {
     requestId=normalizeUsageRequestId(body.requestId);
