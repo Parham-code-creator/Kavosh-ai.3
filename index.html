@@ -824,9 +824,21 @@
 
                 <div class="relative glass-strong border border-slate-700/50 rounded-full shadow-2xl input-glow transition-all duration-300 flex items-center px-2 py-1.5 gap-1">
 
-                    <button type="button" onclick="document.getElementById('file-attach-input').click()" class="text-slate-400 hover:text-sky-300 w-10 h-10 rounded-full flex items-center justify-center transition shrink-0" title="افزودن فایل">
-                        <i class="fa-solid fa-paperclip text-sm"></i>
-                    </button>
+                    <div class="relative shrink-0" id="kavosh-plus-wrap">
+                        <button type="button" id="kavosh-plus-btn" onclick="toggleKavoshPlusMenu(event)" aria-label="افزودن" aria-expanded="false" class="w-10 h-10 rounded-full bg-slate-800/80 hover:bg-slate-700 text-slate-200 flex items-center justify-center transition" title="افزودن">
+                            <i class="fa-solid fa-plus text-base"></i>
+                        </button>
+                        <div id="kavosh-plus-menu" class="hidden absolute bottom-14 left-0 z-[100] w-[min(360px,calc(100vw-32px))] rounded-2xl border border-slate-200/10 bg-[#171717] shadow-2xl overflow-hidden text-left" dir="ltr">
+                            <button type="button" onclick="kavoshPlusAction('upload')" class="kavosh-plus-item"><i class="fa-solid fa-paperclip text-slate-300"></i><span class="kavosh-plus-copy"><b>Add photos &amp; files</b><small>Upload from computer</small></span><kbd>Ctrl+U</kbd></button>
+                            <button type="button" onclick="kavoshPlusAction('library')" class="kavosh-plus-item"><i class="fa-solid fa-folder-open text-slate-300"></i><span class="kavosh-plus-copy"><b>Add from library</b><small>Browse and search your files</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('image')" class="kavosh-plus-item"><i class="fa-solid fa-image text-sky-400"></i><span class="kavosh-plus-copy"><b>Create image</b><small>Visualize anything</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('browser')" class="kavosh-plus-item"><i class="fa-solid fa-window-maximize text-sky-400"></i><span class="kavosh-plus-copy"><b>Add browser tabs</b><small>Connect browser tabs to Kavosh</small></span></button>
+                            <div class="h-px bg-white/10 mx-3"></div>
+                            <button type="button" onclick="kavoshPlusAction('web')" class="kavosh-plus-item"><i class="fa-solid fa-globe text-sky-400"></i><span class="kavosh-plus-copy"><b>Web search</b><small>Find real-time news and info</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('research')" class="kavosh-plus-item"><i class="fa-solid fa-telescope text-sky-400"></i><span class="kavosh-plus-copy"><b>Deep research</b><small>Get a detailed report</small></span></button>
+                            <button type="button" onclick="kavoshPlusAction('thinking')" class="kavosh-plus-item"><i class="fa-brain text-slate-100"></i><span class="kavosh-plus-copy"><b>Thinking</b><small>For detailed answers</small></span></button>
+                        </div>
+                    </div>
                     <input type="file" id="file-attach-input" class="hidden" multiple accept="image/*,.txt,.md,.json,.csv,.js,.ts,.py,.html,.css,.pdf" onchange="handleFileAttach(event)" />
 
                     <textarea id="user-input" rows="1" placeholder="پیام خود را بنویسید یا بپرسید..." class="flex-1 bg-transparent text-slate-100 placeholder-slate-500 text-sm sm:text-base p-3 focus:outline-none resize-none max-h-32 leading-relaxed" onkeydown="handleKeyPress(event)"></textarea>
@@ -2373,6 +2385,41 @@
 
         function clearChat() { newChat(); }
 
+        (function installKavoshPlusMenuStyles(){
+            if(document.getElementById('kavosh-plus-menu-styles')) return;
+            const style=document.createElement('style'); style.id='kavosh-plus-menu-styles';
+            style.textContent = `.kavosh-plus-item{width:100%;display:flex;align-items:center;gap:14px;padding:13px 14px;text-align:left;color:#f5f5f5;background:transparent;border:0;cursor:pointer;font:inherit}.kavosh-plus-item:hover{background:#2b2b2b}.kavosh-plus-item>i{width:22px;text-align:center;font-size:19px;flex:none}.kavosh-plus-copy{display:flex;flex-direction:column;gap:2px;min-width:0}.kavosh-plus-copy b{font-size:14px;font-weight:500;white-space:nowrap}.kavosh-plus-copy small{font-size:12px;color:#a3a3a3;white-space:normal}.kavosh-plus-item kbd{margin-left:auto;background:#333;color:#ddd;border-radius:7px;padding:3px 7px;font-size:10px;white-space:nowrap}`;
+            document.head.appendChild(style);
+        })();
+        function toggleKavoshPlusMenu(event){
+            if(event) event.stopPropagation();
+            const menu=document.getElementById('kavosh-plus-menu'); const btn=document.getElementById('kavosh-plus-btn');
+            if(!menu||!btn)return;
+            const opening=menu.classList.contains('hidden'); menu.classList.toggle('hidden',!opening); btn.setAttribute('aria-expanded',String(opening));
+        }
+        function closeKavoshPlusMenu(){const menu=document.getElementById('kavosh-plus-menu');const btn=document.getElementById('kavosh-plus-btn');if(menu)menu.classList.add('hidden');if(btn)btn.setAttribute('aria-expanded','false');}
+        function kavoshPlusAction(action){
+            closeKavoshPlusMenu();
+            if(action==='upload'){const f=document.getElementById('file-attach-input');if(f)f.click();return;}
+            if(action==='library'){if(typeof openLibrary==='function')openLibrary();return;}
+            if(action==='image'){if(typeof setModeAndFocus==='function')setModeAndFocus('image');return;}
+            if(action==='web'){
+                if(typeof window.openV2Tools==='function'){window.openV2Tools();const tab=document.querySelector('.v2tab[data-tab="search"]');if(tab)tab.click();setTimeout(()=>{const q=document.getElementById('v2-search-q');if(q)q.focus();},80);}
+                else if(typeof showToast==='function')showToast('جست‌وجوی وب در دسترس نیست','error');
+                return;
+            }
+            if(action==='research'||action==='thinking'){
+                document.body.dataset.kavoshChatMode=action;
+                const w=document.getElementById('welcome-screen');if(w)w.style.display='none';
+                const sug=document.getElementById('input-suggestions');if(sug)sug.style.display='none';
+                const input=document.getElementById('user-input');if(input){input.placeholder=action==='research'?'موضوع پژوهش عمیق را بنویسید…':'سؤال خود را برای بررسی دقیق بنویسید…';input.focus();}
+                return;
+            }
+            if(action==='browser'&&typeof showToast==='function')showToast('اتصال تب‌های مرورگر هنوز در کاوش فعال نشده است.','error');
+        }
+        document.addEventListener('click',function(e){if(!e.target.closest('#kavosh-plus-wrap'))closeKavoshPlusMenu();});
+        document.addEventListener('keydown',function(e){if(e.key==='Escape')closeKavoshPlusMenu();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='u'){e.preventDefault();kavoshPlusAction('upload');}});
+
         function setModeAndFocus(mode) {
             if (mode === 'image' && inputMode !== 'image') toggleMode();
             if (mode === 'text' && inputMode !== 'text') toggleMode();
@@ -3114,6 +3161,12 @@ Rules:
 - اگر پروژه خیلی بزرگ است، باز هم کد کامل را در بلوک بده؛ سیستم برای حجم بالای ۷۰هزار کاراکتر دکمه دانلود فایل می‌سازد.
 - اگر قبلاً در همین گفتگو فایل فرستاده، در تاریخچه هست؛ نگو چیزی نفرستاده.
 - خلاصه و مفید باش، مگر اینکه کد کامل یا توضیح کامل بخواهد.`;
+            if (document.body.dataset.kavoshChatMode === 'research') {
+                systemPrompt += isUserEnglish ? '\\n\\nAct as a deep research assistant: investigate the question carefully, organize findings, explain uncertainty, and provide a thorough structured report. Do not claim to have browsed unless search results are actually supplied.' : '\\n\\nدر نقش دستیار پژوهش عمیق عمل کن: مسئله را با دقت بررسی کن، یافته‌ها را ساختارمند ارائه بده، عدم قطعیت‌ها را روشن کن و گزارش کامل و مستند به اطلاعات در دسترس بنویس. ادعای جست‌وجوی زنده نکن مگر نتایج جست‌وجو واقعاً فراهم شده باشد.';
+            }
+            if (document.body.dataset.kavoshChatMode === 'thinking') {
+                systemPrompt += isUserEnglish ? '\\n\\nThink carefully before answering. Check assumptions, compare alternatives, and explain the reasoning clearly and accurately.' : '\\n\\nپیش از پاسخ، مسئله را با دقت بررسی کن؛ فرض‌ها را بسنج، گزینه‌ها را مقایسه کن و پاسخ دقیق و روشن همراه با توضیح کافی ارائه بده.';
+            }
             if (document.body.dataset.kavoshChatMode === 'programming') {
                 systemPrompt += isUserEnglish
                     ? ('\n\nYou are now acting as a senior software engineering and programming assistant. Help debug, explain, design, and write code. Ask for missing technical details when needed, prefer secure and maintainable solutions, and provide complete runnable examples when requested.')
