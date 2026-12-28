@@ -1217,6 +1217,7 @@
                 </div>
                 <p class="text-xs text-slate-400">اعلان را برای همه کاربران یا فقط یک کاربر ارسال کن.</p>
                 <textarea id="admin-notification-text" maxlength="500" rows="3" placeholder="متن اعلان را بنویس..." class="w-full bg-slate-900/80 border border-slate-700/70 rounded-xl p-3 text-sm text-slate-100 outline-none focus:border-sky-500 resize-y"></textarea>
+                <label class="block text-xs text-slate-400">تاریخ انقضای اعلان (اختیاری؛ خالی = بدون انقضا)<input id="admin-notification-expires" type="datetime-local" class="mt-1 w-full bg-slate-900/80 border border-slate-700 rounded-xl px-3 py-2 text-slate-100"></label>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <select id="admin-notification-target" class="bg-slate-900/80 border border-slate-700/70 rounded-xl px-3 py-2 text-xs text-slate-100">
                         <option value="all">ارسال برای همه کاربران</option>
@@ -1236,8 +1237,17 @@
                 <div class="flex items-center gap-2 text-violet-300"><i class="fa-solid fa-newspaper"></i><h4 class="text-sm font-bold">انتشار خبر در اخبار کاوش</h4></div>
                 <input id="admin-news-title" maxlength="140" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm text-slate-100" placeholder="عنوان خبر">
                 <textarea id="admin-news-body" maxlength="5000" rows="4" class="w-full bg-slate-900/80 border border-slate-700 rounded-xl p-3 text-sm text-slate-100" placeholder="متن خبر یا اعلان"></textarea>
+                <label class="block text-xs text-slate-400">تاریخ انقضای خبر (اختیاری؛ خالی = بدون انقضا)<input id="admin-news-expires" type="datetime-local" class="mt-1 w-full bg-slate-900/80 border border-slate-700 rounded-xl px-3 py-2 text-slate-100"></label>
                 <input id="admin-news-image" type="file" accept="image/png,image/jpeg,image/webp" class="w-full text-xs text-slate-300">
                 <div class="flex items-center justify-between gap-2 flex-wrap"><small id="admin-news-status" class="text-xs text-slate-400" aria-live="polite">تصویر PNG، JPG یا WebP تا ۵ مگابایت</small><button type="button" id="admin-news-publish" onclick="publishAdminNews()" class="bg-violet-600 hover:bg-violet-500 text-white font-bold text-xs px-5 py-2.5 rounded-xl">انتشار خبر</button></div>
+            </section>
+            <section class="space-y-2 border border-violet-500/20 rounded-2xl p-4">
+                <div class="flex items-center justify-between gap-2"><h4 class="text-sm font-bold text-violet-300">مدیریت اخبار منتشرشده</h4><button type="button" onclick="loadAdminNews()" class="text-xs bg-slate-700 px-3 py-1.5 rounded-lg">بروزرسانی</button></div>
+                <div id="admin-news-list" class="space-y-2 text-xs">برای نمایش اخبار، بروزرسانی را بزن.</div>
+            </section>
+            <section class="space-y-2 border border-sky-500/20 rounded-2xl p-4">
+                <div class="flex items-center justify-between gap-2"><h4 class="text-sm font-bold text-sky-300">مدیریت اعلان‌های فعال</h4><button type="button" onclick="loadAdminNotifications()" class="text-xs bg-slate-700 px-3 py-1.5 rounded-lg">بروزرسانی</button></div>
+                <div id="admin-notifications-list" class="space-y-2 text-xs">برای نمایش اعلان‌ها، بروزرسانی را بزن.</div>
             </section>
 
             <div class="space-y-3">
@@ -6479,10 +6489,12 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try {
                 let imageData='';
                 if(file) imageData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(new Error('خواندن تصویر ناموفق بود.'));reader.readAsDataURL(file);});
-                const response=await fetch('/api/admin/news',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,body,imageData})});
+                const expiresValue=document.getElementById('admin-news-expires')?.value||'';
+                const expiresAt=expiresValue?new Date(expiresValue).toISOString():null;
+                const response=await fetch('/api/admin/news',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({title,body,imageData,expiresAt})});
                 const data=await response.json().catch(()=>({}));
                 if(!response.ok||!data.ok)throw new Error(data.error||'انتشار خبر انجام نشد.');
-                document.getElementById('admin-news-title').value='';document.getElementById('admin-news-body').value='';document.getElementById('admin-news-image').value='';
+                document.getElementById('admin-news-title').value='';document.getElementById('admin-news-body').value='';document.getElementById('admin-news-image').value='';document.getElementById('admin-news-expires').value='';await loadAdminNews();
                 status.textContent='خبر با موفقیت منتشر شد.';showToast('خبر منتشر شد');
             } catch(error){status.textContent=error.message||'خطا در انتشار خبر';showToast(status.textContent,'error');}
             finally{button.disabled=false;}
@@ -6507,11 +6519,11 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const response = await fetch('/api/admin/notifications', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ user: target === 'all' ? '' : username, text })
+                    body: JSON.stringify({ user: target === 'all' ? '' : username, text, expiresAt: (document.getElementById('admin-notification-expires')?.value ? new Date(document.getElementById('admin-notification-expires').value).toISOString() : null) })
                 });
                 const data = await response.json().catch(() => ({}));
                 if (!response.ok || !data.ok) throw new Error(data.error || 'ثبت اعلان ناموفق بود.');
-                document.getElementById('admin-notification-text').value = '';
+                document.getElementById('admin-notification-text').value = ''; document.getElementById('admin-notification-expires').value = ''; await loadAdminNotifications();
                 status.textContent = target === 'all' ? 'اعلان برای همه کاربران ثبت شد.' : 'اعلان برای ' + username + ' ثبت شد.';
                 showToast('اعلان با موفقیت ثبت شد');
             } catch (error) {
@@ -6523,6 +6535,22 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         }
 
         window.sendAdminNotification = sendAdminNotification;
+        async function loadAdminNews() {
+            const list=document.getElementById('admin-news-list'); if(!list)return; list.textContent='در حال دریافت…';
+            try {const r=await fetch('/api/admin/news',{credentials:'same-origin'});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'خطا');
+                list.innerHTML=(d.items||[]).map(x=>'<div class="flex items-center justify-between gap-2 bg-slate-900/60 rounded-lg p-2"><div class="min-w-0"><b>'+escapeHtml(x.title)+'</b><div class="text-slate-400">'+new Date(x.created_at).toLocaleString('fa-IR')+' · '+(x.expires_at?'انقضا: '+new Date(x.expires_at).toLocaleString('fa-IR'):'بدون انقضا')+'</div></div><button type="button" onclick="deleteAdminNews('+Number(x.id)+')" class="shrink-0 bg-red-700 px-3 py-1.5 rounded-lg">حذف</button></div>').join('')||'خبری ثبت نشده است.';
+            }catch(e){list.textContent=e.message;}
+        }
+        async function deleteAdminNews(id) {if(!confirm('این خبر برای همه کاربران حذف شود؟'))return;try{const r=await fetch('/api/admin/news/'+encodeURIComponent(id),{method:'DELETE',credentials:'same-origin'});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'حذف ناموفق بود');await loadAdminNews();showToast('خبر حذف شد');}catch(e){showToast(e.message,'error');}}
+        async function loadAdminNotifications() {
+            const list=document.getElementById('admin-notifications-list'); if(!list)return; list.textContent='در حال دریافت…';
+            try {const r=await fetch('/api/admin/notifications',{credentials:'same-origin'});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'خطا');
+                list.innerHTML=(d.items||[]).map(x=>'<div class="flex items-center justify-between gap-2 bg-slate-900/60 rounded-lg p-2"><div class="min-w-0"><b>'+escapeHtml(x.text)+'</b><div class="text-slate-400">'+(x.username?'برای '+escapeHtml(x.username):'برای همه')+' · '+new Date(x.created_at).toLocaleString('fa-IR')+' · '+(x.expires_at?'انقضا: '+new Date(x.expires_at).toLocaleString('fa-IR'):'بدون انقضا')+'</div></div><button type="button" onclick="deleteAdminNotification('+Number(x.id)+')" class="shrink-0 bg-red-700 px-3 py-1.5 rounded-lg">حذف</button></div>').join('')||'اعلان فعالی ثبت نشده است.';
+            }catch(e){list.textContent=e.message;}
+        }
+        async function deleteAdminNotification(id) {if(!confirm('این اعلان برای کاربران حذف شود؟'))return;try{const r=await fetch('/api/admin/notifications/'+encodeURIComponent(id),{method:'DELETE',credentials:'same-origin'});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||'حذف ناموفق بود');await loadAdminNotifications();showToast('اعلان حذف شد');}catch(e){showToast(e.message,'error');}}
+        window.loadAdminNews=loadAdminNews;window.loadAdminNotifications=loadAdminNotifications;window.deleteAdminNews=deleteAdminNews;window.deleteAdminNotification=deleteAdminNotification;
+
 
         async function openAdminModal() {
             if (!currentUser || !(currentUser.isAdmin || currentUser.isVice)) {
@@ -6538,6 +6566,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             renderDiscountCodes();
             loadEitaaConfig();
             renderAdminPriceFields();
+            loadAdminNews(); loadAdminNotifications();
         }
         function closeAdminModal() { document.getElementById('admin-modal').style.display = 'none'; }
 
