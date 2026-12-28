@@ -2388,7 +2388,7 @@
         (function installKavoshPlusMenuStyles(){
             if(document.getElementById('kavosh-plus-menu-styles')) return;
             const style=document.createElement('style'); style.id='kavosh-plus-menu-styles';
-            style.textContent = `#kavosh-plus-menu{position:fixed!important;z-index:9999!important;width:min(360px,calc(100vw - 24px))!important;max-height:min(72vh,520px);overflow-y:auto;overscroll-behavior:contain;left:12px;right:auto;bottom:auto;top:auto}#kavosh-plus-menu[dir="rtl"]{text-align:right}#kavosh-plus-menu[dir="ltr"]{text-align:left}.kavosh-plus-item{width:100%;min-width:0;display:flex;align-items:center;gap:12px;padding:clamp(10px,2.2vw,14px);text-align:inherit;color:#f5f5f5;background:transparent;border:0;cursor:pointer;font:inherit;box-sizing:border-box}.kavosh-plus-item:hover{background:#2b2b2b}.kavosh-plus-item>i{width:22px;text-align:center;font-size:19px;flex:none}.kavosh-plus-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}.kavosh-plus-copy b{font-size:14px;font-weight:500;white-space:normal;overflow-wrap:anywhere;line-height:1.45}.kavosh-plus-copy small{font-size:12px;color:#a3a3a3;white-space:normal;overflow-wrap:anywhere;line-height:1.45}.kavosh-plus-item kbd{margin-inline-start:auto;background:#333;color:#ddd;border-radius:7px;padding:3px 7px;font-size:10px;white-space:nowrap;flex:none}#kavosh-plus-menu[dir="rtl"] .kavosh-plus-item{flex-direction:row-reverse}#kavosh-plus-menu[dir="rtl"] .kavosh-plus-item kbd{margin-inline-start:0;margin-inline-end:auto}@media(max-width:480px){#kavosh-plus-menu{width:min(330px,calc(100vw - 20px))!important;max-height:68vh}.kavosh-plus-item{gap:9px;padding:10px 11px}.kavosh-plus-copy b{font-size:13px}.kavosh-plus-copy small{font-size:11px}}`;
+            style.textContent = `#kavosh-plus-menu{position:fixed!important;z-index:2147483000!important;width:min(360px,calc(100vw - 24px))!important;max-width:calc(100vw - 24px)!important;max-height:min(72dvh,520px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;left:12px;right:auto;bottom:auto;top:auto;margin:0}#kavosh-plus-menu[dir="rtl"]{text-align:right}#kavosh-plus-menu[dir="ltr"]{text-align:left}.kavosh-plus-item{width:100%;min-width:0;display:flex;align-items:center;gap:12px;padding:clamp(10px,2.2vw,14px);text-align:inherit;color:#f5f5f5;background:transparent;border:0;cursor:pointer;font:inherit;box-sizing:border-box}.kavosh-plus-item:hover{background:#2b2b2b}.kavosh-plus-item>i{width:22px;text-align:center;font-size:19px;flex:none}.kavosh-plus-copy{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}.kavosh-plus-copy b{font-size:14px;font-weight:500;white-space:normal;overflow-wrap:anywhere;line-height:1.45}.kavosh-plus-copy small{font-size:12px;color:#a3a3a3;white-space:normal;overflow-wrap:anywhere;line-height:1.45}.kavosh-plus-item kbd{margin-inline-start:auto;background:#333;color:#ddd;border-radius:7px;padding:3px 7px;font-size:10px;white-space:nowrap;flex:none}#kavosh-plus-menu[dir="rtl"] .kavosh-plus-item{flex-direction:row-reverse}#kavosh-plus-menu[dir="rtl"] .kavosh-plus-item kbd{margin-inline-start:0;margin-inline-end:auto}@media(max-width:480px){#kavosh-plus-menu{width:min(330px,calc(100vw - 20px))!important;max-height:68vh}.kavosh-plus-item{gap:9px;padding:10px 11px}.kavosh-plus-copy b{font-size:13px}.kavosh-plus-copy small{font-size:11px}}`;
             document.head.appendChild(style);
         })();
         function syncKavoshPlusMenuLanguage(){
@@ -2403,19 +2403,49 @@
             const btn=document.getElementById('kavosh-plus-btn');if(btn){btn.title=lang==='fa'?'افزودن':'Add';btn.setAttribute('aria-label',btn.title);}
         }
         function positionKavoshPlusMenu(){
-            const menu=document.getElementById('kavosh-plus-menu'),btn=document.getElementById('kavosh-plus-btn');if(!menu||!btn)return;
-            const rect=btn.getBoundingClientRect(),width=Math.min(360,window.innerWidth-24);
-            const left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12));
-            menu.style.left=left+'px';menu.style.right='auto';menu.style.width=width+'px';
-            menu.style.top='auto';menu.style.bottom=(window.innerHeight-rect.top+10)+'px';
-            menu.style.maxHeight=Math.max(180,Math.min(window.innerHeight*.72,520))+'px';
-            requestAnimationFrame(()=>{const r=menu.getBoundingClientRect();if(r.top<12){menu.style.bottom='auto';menu.style.top=Math.min(rect.bottom+10,window.innerHeight-r.height-12)+'px';}});
+            const menu=document.getElementById('kavosh-plus-menu'),btn=document.getElementById('kavosh-plus-btn');
+            if(!menu||!btn||menu.classList.contains('hidden'))return;
+            const rect=btn.getBoundingClientRect();
+            const vw=document.documentElement.clientWidth||window.innerWidth;
+            const vh=window.visualViewport?window.visualViewport.height:window.innerHeight;
+            const margin=12,gap=8;
+            const width=Math.max(220,Math.min(360,vw-margin*2));
+            menu.style.position='fixed';
+            menu.style.boxSizing='border-box';
+            menu.style.width=width+'px';
+            menu.style.maxWidth='calc(100vw - 24px)';
+            menu.style.maxHeight=Math.max(140,Math.min(vh*.72,520))+'px';
+            menu.style.overflowY='auto';
+            menu.style.left=Math.max(margin,Math.min(rect.left,vw-width-margin))+'px';
+            menu.style.right='auto';
+            menu.style.bottom='auto';
+            menu.style.top='auto';
+            menu.style.transform='none';
+            const availableBelow=vh-rect.bottom-gap-margin;
+            const availableAbove=rect.top-gap-margin;
+            if(availableBelow>=Math.min(menu.scrollHeight,220)||availableBelow>=availableAbove){
+                menu.style.top=Math.min(vh-margin-menu.offsetHeight,rect.bottom+gap)+'px';
+                menu.style.maxHeight=Math.max(140,Math.min(520,availableBelow))+'px';
+            }else{
+                menu.style.top='auto';
+                menu.style.bottom=Math.max(margin,vh-rect.top+gap)+'px';
+                menu.style.maxHeight=Math.max(140,Math.min(520,availableAbove))+'px';
+            }
+            const finalRect=menu.getBoundingClientRect();
+            if(finalRect.right>vw-margin)menu.style.left=Math.max(margin,vw-finalRect.width-margin)+'px';
+            if(finalRect.left<margin)menu.style.left=margin+'px';
         }
         function toggleKavoshPlusMenu(event){
             if(event)event.stopPropagation();
             const menu=document.getElementById('kavosh-plus-menu'),btn=document.getElementById('kavosh-plus-btn');if(!menu||!btn)return;
             const opening=menu.classList.contains('hidden');
-            if(opening){syncKavoshPlusMenuLanguage();menu.classList.remove('hidden');positionKavoshPlusMenu();}else menu.classList.add('hidden');
+            if(opening){
+                if(menu.parentElement!==document.body)document.body.appendChild(menu);
+                syncKavoshPlusMenuLanguage();
+                menu.classList.remove('hidden');
+                positionKavoshPlusMenu();
+                requestAnimationFrame(positionKavoshPlusMenu);
+            }else menu.classList.add('hidden');
             btn.setAttribute('aria-expanded',String(opening));
         }
         function closeKavoshPlusMenu(){const menu=document.getElementById('kavosh-plus-menu');const btn=document.getElementById('kavosh-plus-btn');if(menu)menu.classList.add('hidden');if(btn)btn.setAttribute('aria-expanded','false');}
@@ -2438,7 +2468,7 @@
             }
             if(action==='browser'&&typeof showToast==='function')showToast('اتصال تب‌های مرورگر هنوز در کاوش فعال نشده است.','error');
         }
-        document.addEventListener('click',function(e){if(!e.target.closest('#kavosh-plus-wrap'))closeKavoshPlusMenu();});
+        document.addEventListener('click',function(e){if(!e.target.closest('#kavosh-plus-wrap')&&!e.target.closest('#kavosh-plus-menu'))closeKavoshPlusMenu();});
         document.addEventListener('keydown',function(e){if(e.key==='Escape')closeKavoshPlusMenu();if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='u'){e.preventDefault();kavoshPlusAction('upload');}});
         window.addEventListener('resize',function(){const m=document.getElementById('kavosh-plus-menu');if(m&&!m.classList.contains('hidden'))positionKavoshPlusMenu();});
         window.addEventListener('scroll',closeKavoshPlusMenu,true);
