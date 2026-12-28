@@ -6697,7 +6697,18 @@ async function v2KnowSearch(){
     var response=await fetch('/api/knowledge/search?q='+encodeURIComponent(q),{credentials:'same-origin'});
     var d=await response.json();
     if(!response.ok){out.textContent=d.error||(response.status===401?'برای جستجو ابتدا با ورود امن حساب شوید.':'خطا');return;}
-    out.innerHTML=(d.items||[]).map(function(x){return '<div class="p-2 rounded bg-slate-800/80"><b>'+String(x.title||'').replace(/</g,'&lt;')+'</b><div>'+String(x.snippet||'').replace(/</g,'&lt;')+'</div></div>';}).join('')||'چیزی نیست';
+    out.replaceChildren();
+    (Array.isArray(d.items)?d.items:[]).forEach(function(x){
+      var card=document.createElement('div');
+      card.className='p-2 rounded bg-slate-800/80';
+      var heading=document.createElement('b');
+      heading.textContent=String(x&&x.title||'');
+      var snippet=document.createElement('div');
+      snippet.textContent=String(x&&x.snippet||'');
+      card.append(heading,snippet);
+      out.appendChild(card);
+    });
+    if(!out.childElementCount) out.textContent='چیزی نیست';
   }catch(e){ out.textContent='خطا'; }
 }
 async function v2CreateClass(){
