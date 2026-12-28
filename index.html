@@ -1491,6 +1491,36 @@
             }, 3200);
         }
 
+        // Clipboard fallback for embedded browsers (including Eitaa WebView) without navigator.clipboard.
+        async function copyText(encodedText) {
+            let text = '';
+            try { text = decodeURIComponent(String(encodedText == null ? '' : encodedText)); }
+            catch (_) { text = String(encodedText == null ? '' : encodedText); }
+            try {
+                if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function' && window.isSecureContext) {
+                    await navigator.clipboard.writeText(text);
+                } else {
+                    const area = document.createElement('textarea');
+                    area.value = text;
+                    area.setAttribute('readonly', '');
+                    area.style.position = 'fixed';
+                    area.style.opacity = '0';
+                    area.style.pointerEvents = 'none';
+                    document.body.appendChild(area);
+                    area.focus();
+                    area.select();
+                    const copied = document.execCommand('copy');
+                    area.remove();
+                    if (!copied) throw new Error('Clipboard permission denied');
+                }
+                showToast(currentLang === 'en' ? 'Copied!' : 'متن پاسخ کپی شد');
+                return true;
+            } catch (error) {
+                showToast(currentLang === 'en' ? 'Copy failed; select and copy manually.' : 'کپی خودکار ممکن نشد؛ متن را دستی انتخاب و کپی کنید.', 'error');
+                return false;
+            }
+        }
+
         try { usersDB = JSON.parse(localStorage.getItem('kavosh_users') || '[]') || []; } catch (e) { usersDB = []; }
         try { currentUser = JSON.parse(localStorage.getItem('kavosh_current_user') || 'null'); } catch (e) { currentUser = null; }
         if (!currentUser) {
@@ -3045,6 +3075,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
             try {
                 const res = await fetch("/api/groq", {
                     method: 'POST',
+                    credentials: 'same-origin',
                     headers: { 
                         'Content-Type': 'application/json'
                     },
@@ -3071,9 +3102,15 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 if (!res.ok) {
                     isError = true;
                     const errMsg = data.error?.message || data.message || data.error || `خطای سرور (${res.status})`;
-                    aiReply = currentLang === 'en' 
-                        ? `⚠️ API Error: ${errMsg}\n\nPlease check the OpenAI/Gemini provider configuration or try again later.`
-                        : `⚠️ خطا در ارتباط با هوش مصنوعی:\n${errMsg}\n\nتنظیمات سرویس هوش مصنوعی OpenAI/Gemini را بررسی کنید یا کمی بعد دوباره تلاش کنید.`;
+                    if (res.status === 401) {
+                        aiReply = currentLang === 'en'
+                            ? '⚠️ Your secure server session has expired or is missing. Sign out and sign in again, then retry your message.'
+                            : '⚠️ نشست امن حساب شما در سرور معتبر نیست یا منقضی شده است. یک‌بار از حساب خارج شوید و دوباره وارد شوید؛ سپس پیام را دوباره بفرستید.';
+                    } else {
+                        aiReply = currentLang === 'en'
+                            ? `⚠️ API Error: ${errMsg}\n\nPlease check the OpenAI/Gemini provider configuration or try again later.`
+                            : `⚠️ خطا در ارتباط با هوش مصنوعی:\n${errMsg}\n\nتنظیمات سرویس هوش مصنوعی OpenAI/Gemini را بررسی کنید یا کمی بعد دوباره تلاش کنید.`;
+                    }
                 } else if (data.choices && data.choices[0]?.message?.content) {
                     aiReply = data.choices[0].message.content.trim();
                     rememberAssistantReply(aiReply);
