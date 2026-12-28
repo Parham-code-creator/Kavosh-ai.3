@@ -10,6 +10,22 @@ const serverPath = path.join(root, 'server.js');
 const htmlPath = path.join(root, 'index.html');
 check('server.js syntax', () => new vm.Script(fs.readFileSync(serverPath, 'utf8'), { filename: 'server.js' }));
 check('index.html exists', () => { if (!fs.existsSync(htmlPath)) throw new Error('index.html missing'); });
+check('owner admin login also creates account-scoped user session', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  const start=source.indexOf("app.post('/api/admin/login'");
+  const end=source.indexOf("app.post('/api/admin/logout'",start);
+  const route=source.slice(start,end);
+  if(!route.includes('upsertEitaaUser')) throw new Error('owner identity is not mapped to account record');
+  if(!route.includes("createUserSession(ownerUser, 'password')")) throw new Error('owner login does not create user session');
+  if(!route.includes("kavosh_user_session=")) throw new Error('owner login does not set user session cookie');
+});
+check('day theme enforces readable warning and error colors', () => {
+  const html=fs.readFileSync(htmlPath,'utf8');
+  if(!html.includes('body.day-mode [class*="text-yellow-"]')) throw new Error('day-mode warning contrast override missing');
+  if(!html.includes('body.day-mode [class*="text-red-"]')) throw new Error('day-mode error contrast override missing');
+  if(!html.includes('body.day-mode .msg-ai')) throw new Error('day-mode assistant message contrast override missing');
+});
+
 if (fs.existsSync(htmlPath)) {
   const html = fs.readFileSync(htmlPath, 'utf8');
   const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)].map(m => m[1]).filter(s => s.trim());
