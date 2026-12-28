@@ -154,8 +154,9 @@
     if(key==='='){calculate();return;}
     if(key==='clear'){clearCalc();expression.focus();return;}
     if(key==='back'){expression.value=expression.value.slice(0,-1);expression.focus();return;}
-    if(key==='sign'){const value=expression.value.trim();if(value)expression.value=value.startsWith('-(')&&value.endsWith(')')?value.slice(2,-1):'-('+value+')';else expression.value='-';expression.focus();return;}
-    expression.value+=key;expression.focus();
+    if(key==='sign'){const value=expression.value.trim();if(value)expression.value=value.startsWith('−(')&&value.endsWith(')')?value.slice(2,-1):'−('+value+')';else expression.value='−';expression.focus();return;}
+    const displayKey=key==='*'?'×':key==='/'?'÷':key==='-'?'−':key;
+    expression.value+=displayKey;expression.focus();
   });
   $('#kn-calc',root).onclick=calculate;
   $('#kn-clear',root).onclick=clearCalc;
