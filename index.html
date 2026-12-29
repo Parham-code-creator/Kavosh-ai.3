@@ -744,7 +744,7 @@
             <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto space-y-8 animate-fade-in px-4">
                 <div class="space-y-4">
                     <h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-50 leading-relaxed" id="ui-welcome-title">
-                        امروز چه برنامه‌ای در دستور کار است؟
+                        هر وقت آماده‌ای، من آماده‌ام!
                     </h1>
                     <p class="text-sm text-slate-400 max-w-md mx-auto leading-relaxed" id="ui-welcome-desc">
                         من <span class="gradient-text font-bold">کاوش AI3</span> هستم — چت، تولید تصویر و کمک به زبان فارسی و انگلیسی
@@ -2366,7 +2366,7 @@
                 <div id="welcome-screen" class="h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto space-y-8 animate-fade-in px-4">
                     <div class="space-y-4">
                         <h1 class="text-2xl sm:text-3xl md:text-4xl font-bold text-slate-50 leading-relaxed" id="ui-welcome-title">
-                            ${isFa ? 'امروز چه برنامه‌ای در دستور کار است؟' : 'What\'s on the agenda today?'}
+                            ${isFa ? 'هر وقت آماده‌ای، من آماده‌ام!' : 'Whenever you are ready, I am ready!'}
                         </h1>
                         <p class="text-sm text-slate-400 max-w-md mx-auto leading-relaxed" id="ui-welcome-desc">
                             ${isFa ? 'من <span class="gradient-text font-bold">کاوش AI3</span> هستم — چت، تولید تصویر و کمک به زبان فارسی و انگلیسی' : 'I am <span class="gradient-text font-bold">Kavosh AI3</span> — chat, image generation & help in Persian and English'}
@@ -7262,6 +7262,70 @@ window.v2AdminSummary=v2AdminSummary;
 
 
 <script src="/public/kavosh-new-tools.js" defer></script>
+
+
+    <script>
+    (() => {
+        const welcomePhrases = {
+            fa: [
+                'هر وقت آماده‌ای، من آماده‌ام!',
+                'سلام! امروز چطور می‌تونم کمکت کنم؟',
+                'بیا با هم یه چیز تازه یاد بگیریم.',
+                'هر سؤالی داری، بپرس!',
+                'آماده‌ای یه ایده جذاب رو بررسی کنیم؟',
+                'چه چیزی ذهنت رو مشغول کرده؟',
+                'بگو از کجا شروع کنیم!',
+                'می‌خوای یه مسئله رو با هم حل کنیم؟',
+                'برای ساختن یه چیز تازه آماده‌ای؟',
+                'من اینجام؛ بگو چه کمکی ازم برمیاد.'
+            ],
+            en: [
+                'Whenever you are ready, I am ready!',
+                'Hello! How can I help today?',
+                'Let’s learn something new together.',
+                'Ask me anything!',
+                'Ready to explore an interesting idea?',
+                'What is on your mind?',
+                'Tell me where we should begin.',
+                'Shall we solve a problem together?',
+                'Ready to create something new?',
+                'I’m here. How can I help?'
+            ]
+        };
+        let phraseIndex = 0;
+        let timer = null;
+        function rotateWelcomePhrase() {
+            const title = document.getElementById('ui-welcome-title');
+            const welcome = document.getElementById('welcome-screen');
+            if (!title || !welcome || welcome.style.display === 'none') return;
+            const lang = (document.documentElement.lang || 'fa').toLowerCase().startsWith('en') ? 'en' : 'fa';
+            title.textContent = welcomePhrases[lang][phraseIndex % welcomePhrases[lang].length];
+            phraseIndex++;
+        }
+        function startWelcomePhraseRotation() {
+            if (timer) clearInterval(timer);
+            rotateWelcomePhrase();
+            timer = setInterval(rotateWelcomePhrase, 5000);
+        }
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', startWelcomePhraseRotation, { once: true });
+        } else {
+            startWelcomePhraseRotation();
+        }
+        const observer = new MutationObserver(() => {
+            const welcome = document.getElementById('welcome-screen');
+            if (welcome && welcome.style.display !== 'none') {
+                const title = document.getElementById('ui-welcome-title');
+                if (title && !title.dataset.phraseRotationReady) {
+                    title.dataset.phraseRotationReady = '1';
+                    phraseIndex = 0;
+                    rotateWelcomePhrase();
+                }
+            }
+        });
+        observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+    })();
+    </script>
 
 </body>
 </html>
