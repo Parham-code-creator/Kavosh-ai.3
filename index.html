@@ -6984,56 +6984,6 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
       <div class="v2panel" data-panel="news">
         <div id="v2-news-out" class="mt-2 space-y-2"><div class="text-slate-400">در حال دریافت اخبار…</div></div>
       </div>
-      <div class="v2panel hidden" data-panel="class">
-        <div class="flex gap-2">
-          <input id="v2-class-name" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="نام کلاس" />
-          <button type="button" onclick="v2CreateClass()" class="px-3 py-2 rounded-lg bg-emerald-600">ساخت</button>
-        </div>
-        <button type="button" onclick="v2ListClasses()" class="mt-2 px-3 py-2 rounded-lg bg-slate-700">لیست کلاس‌ها</button>
-        <div id="v2-class-out" class="mt-2 space-y-1"></div>
-        <div class="mt-3 flex gap-2">
-          <input id="v2-grade-subject" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="درس" />
-          <input id="v2-grade-score" type="number" class="w-20 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="نمره" />
-          <button type="button" onclick="v2AddGrade()" class="px-3 py-2 rounded-lg bg-amber-600">ثبت نمره</button>
-        </div>
-        <div id="v2-grade-out" class="mt-2"></div>
-      </div>
-      <div class="v2panel hidden" data-panel="bourse">
-        <button type="button" onclick="v2Bourse()" class="px-3 py-2 rounded-lg bg-amber-600">وضعیت بورس</button>
-        <div class="flex gap-2 mt-2">
-          <input id="v2-buy-qty" type="number" value="1" class="w-20 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" />
-          <button type="button" onclick="v2BourseTrade('buy')" class="px-3 py-2 rounded-lg bg-emerald-600">خرید</button>
-          <button type="button" onclick="v2BourseTrade('sell')" class="px-3 py-2 rounded-lg bg-rose-600">فروش</button>
-        </div>
-        <div id="v2-bourse-out" class="mt-2 space-y-1"></div>
-      </div>
-      <div class="v2panel hidden" data-panel="room">
-        <div class="flex gap-2">
-          <input id="v2-room-name" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" value="lobby" />
-          <button type="button" onclick="v2RoomJoin()" class="px-3 py-2 rounded-lg bg-sky-600">ورود اتاق</button>
-        </div>
-        <textarea id="v2-room-board" class="w-full mt-2 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" rows="3" placeholder="تخته اتاق"></textarea>
-        <button type="button" onclick="v2RoomSaveBoard()" class="mt-1 px-3 py-2 rounded-lg bg-slate-700">ذخیره تخته</button>
-        <div class="flex gap-2 mt-2">
-          <input id="v2-room-chat" class="flex-1 rounded-lg bg-slate-800 border border-slate-600 px-2 py-2" placeholder="پیام اتاق" />
-          <button type="button" onclick="v2RoomChat()" class="px-3 py-2 rounded-lg bg-violet-600">ارسال</button>
-        </div>
-        <div id="v2-room-out" class="mt-2 space-y-1"></div>
-      </div>
-      <div class="v2panel hidden" data-panel="shop">
-        <button type="button" onclick="v2Shop()" class="px-3 py-2 rounded-lg bg-fuchsia-600">اقلام فروشگاه</button>
-        <div id="v2-shop-out" class="mt-2 space-y-1"></div>
-      </div>
-      <div class="v2panel hidden" data-panel="more">
-        <div class="grid grid-cols-2 gap-2">
-          <button type="button" onclick="v2LoadModels()" class="px-3 py-2 rounded-lg bg-slate-700">مدل‌ها</button>
-          <button type="button" onclick="v2Contests()" class="px-3 py-2 rounded-lg bg-slate-700">مسابقه‌ها</button>
-          <button type="button" onclick="v2TeacherChat()" class="px-3 py-2 rounded-lg bg-slate-700">چت معلم</button>
-          <button type="button" onclick="v2Videos()" class="px-3 py-2 rounded-lg bg-slate-700">ویدیوها</button>
-          <button type="button" onclick="v2Ktba()" class="px-3 py-2 rounded-lg bg-slate-700">وضعیت KTBA</button>
-          <button type="button" onclick="v2AdminSummary()" class="px-3 py-2 rounded-lg bg-slate-700">خلاصه ادمین</button>
-        </div>
-        <div id="v2-more-out" class="mt-2 space-y-1"></div>
       </div>
     </div>
   </div>
