@@ -2453,10 +2453,109 @@ app.post('/api/review-coupon/redeem', requireUserSession, async (req,res) => {
   } finally { client.release(); }
 });
 
+
+app.post('/api/wallet/purchase-subscription', requireUserSession, async (req,res) => {
+  if(!pgPool||!dbReady)return res.status(503).json({ok:false,error:'کیف پول موقتاً در دسترس نیست.'});
+  const planId=String(req.body&&req.body.planId||'').trim().slice(0,80);
+  const months=Number(req.body&&req.body.months);
+  if(!/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(planId)||![1,3,6,12].includes(months))
+    return res.status(400).json({ok:false,error:'طرح یا مدت اشتراک معتبر نیست.'});
+  const client=await pgPool.connect();
+  try{
+    await client.query('BEGIN');
+    const user=await client.query("SELECT id FROM kavosh_users WHERE id=$1 AND status='active' FOR UPDATE",[req.auth.userId]);
+    if(!user.rowCount){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'حساب کاربری فعال پیدا نشد.'});}
+    const active=await client.query("SELECT id FROM kavosh_user_entitlements WHERE user_id=$1 AND status='active' AND starts_at<=NOW() AND (expires_at IS NULL OR expires_at>NOW()) LIMIT 1 FOR UPDATE",[req.auth.userId]);
+    if(active.rowCount){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'ابتدا اشتراک فعال فعلی را لغو یا تا پایان آن صبر کنید.'});}
+    const planResult=await client.query("SELECT plan_id,name FROM kavosh_plan_catalog WHERE plan_id=$1 AND plan_id<>'free' AND active=TRUE",[planId]);
+    if(!planResult.rowCount){await client.query('ROLLBACK');return res.status(400).json({ok:false,error:'طرح انتخاب‌شده معتبر یا فعال نیست.'});}
+    const plan=planResult.rows[0];
+    const settings=readSettings();
+    const basePrice=Number(settings.planPrices&&settings.planPrices[plan.name]);
+    if(!Number.isSafeInteger(basePrice)||basePrice<=0||basePrice>100000000){await client.query('ROLLBACK');return res.status(503).json({ok:false,error:'قیمت معتبر این طرح در تنظیمات مدیریت ثبت نشده است.'});}
+    const discountPercent=months===3?10:months===6?15:months===12?20:0;
+    const amountToman=Math.round(basePrice*months*(1-discountPercent/100));
+    if(!Number.isSafeInteger(amountToman)||amountToman<=0){await client.query('ROLLBACK');return res.status(400).json({ok:false,error:'مبلغ نهایی اشتراک معتبر نیست.'});}
+    await client.query('INSERT INTO kavosh_wallet_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING',[req.auth.userId]);
+    const wallet=await client.query('SELECT balance_toman FROM kavosh_wallet_accounts WHERE user_id=$1 FOR UPDATE',[req.auth.userId]);
+    const balance=BigInt(wallet.rows[0].balance_toman);
+    if(balance<BigInt(amountToman)){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'موجودی کیف پول برای خرید این اشتراک کافی نیست.',balanceToman:balance.toString(),requiredToman:amountToman});}
+    const purchaseId=require('crypto').randomUUID();
+    const entitlementId=require('crypto').randomUUID();
+    const nextBalance=balance-BigInt(amountToman);
+    const durationMs=months*30*24*60*60*1000;
+    const metadata={planName:plan.name,priceToman:amountToman,baseMonthlyPriceToman:basePrice,durationMonths:months,durationMs,discountPercent,paymentMethod:'wallet',entitlementId};
+    await client.query('UPDATE kavosh_wallet_accounts SET balance_toman=$2,updated_at=NOW() WHERE user_id=$1',[req.auth.userId,nextBalance.toString()]);
+    await client.query("INSERT INTO kavosh_wallet_transactions(id,user_id,type,amount_toman,balance_after_toman,source,reference_id,description) VALUES($1,$2,'debit',$3,$4,'subscription_purchase',$5,$6)",
+      [require('crypto').randomUUID(),req.auth.userId,amountToman,nextBalance.toString(),'subscription-purchase:'+purchaseId,'خرید اشتراک '+plan.name+' ('+months+' ماهه)']);
+    await client.query("INSERT INTO kavosh_purchases(id,user_id,plan_id,amount,currency,status,metadata) VALUES($1,$2,$3,$4,'IRR','paid',$5::jsonb)",
+      [purchaseId,req.auth.userId,planId,amountToman*10,JSON.stringify(metadata)]);
+    await client.query("INSERT INTO kavosh_user_entitlements(id,user_id,plan_id,status,starts_at,expires_at,source,source_ref,amount_paid_toman,duration_ms) VALUES($1,$2,$3,'active',NOW(),NOW()+($4::bigint*INTERVAL '1 millisecond'),'wallet',$5,$6,$4)",
+      [entitlementId,req.auth.userId,planId,durationMs,purchaseId,amountToman]);
+    await client.query("UPDATE kavosh_users SET tier=$2,profile=COALESCE(profile,'{}'::jsonb)||$3::jsonb,updated_at=NOW() WHERE id=$1",
+      [req.auth.userId,plan.name,JSON.stringify({plan:plan.name,planExpires:Date.now()+durationMs})]);
+    await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'subscription.purchased_from_wallet','entitlement',$2,$3::jsonb)",
+      [req.auth.userId,entitlementId,JSON.stringify({purchaseId,planId,amountToman,months,discountPercent})]);
+    await client.query('COMMIT');
+    return res.status(201).json({ok:true,purchaseId,entitlementId,plan:plan.name,amountToman,balanceToman:nextBalance.toString(),months,expiresAt:Date.now()+durationMs});
+  }catch(error){
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Wallet subscription purchase failed:',error.message);
+    return res.status(500).json({ok:false,error:'خرید اشتراک از کیف پول انجام نشد.'});
+  }finally{client.release();}
+});
+
+app.post('/api/subscription/cancel', requireUserSession, async (req,res) => {
+  if(!pgPool||!dbReady)return res.status(503).json({ok:false,error:'لغو اشتراک فعلاً در دسترس نیست.'});
+  const client=await pgPool.connect();
+  try{
+    await client.query('BEGIN');
+    const user=await client.query("SELECT id FROM kavosh_users WHERE id=$1 AND status='active' FOR UPDATE",[req.auth.userId]);
+    if(!user.rowCount){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'حساب کاربری فعال پیدا نشد.'});}
+    const found=await client.query(
+      "SELECT e.id,e.plan_id,e.source,e.source_ref,e.starts_at,e.expires_at,e.amount_paid_toman,e.duration_ms,p.name FROM kavosh_user_entitlements e JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id WHERE e.user_id=$1 AND e.status='active' AND e.starts_at<=NOW() AND e.expires_at>NOW() ORDER BY e.starts_at DESC LIMIT 1 FOR UPDATE OF e",
+      [req.auth.userId]);
+    if(!found.rowCount){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'اشتراک فعالی برای لغو پیدا نشد.'});}
+    const entitlement=found.rows[0];
+    if(entitlement.source!=='wallet'||!entitlement.source_ref||!Number(entitlement.amount_paid_toman)||!Number(entitlement.duration_ms)){
+      await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'بازپرداخت خودکار فقط برای اشتراک‌هایی که با کیف پول خریده شده‌اند فعال است.'});
+    }
+    const now=Date.now(), expiry=new Date(entitlement.expires_at).getTime();
+    const duration=Math.max(1,Number(entitlement.duration_ms));
+    const remaining=Math.max(0,Math.min(duration,expiry-now));
+    const paid=Number(entitlement.amount_paid_toman);
+    const refund=Math.max(0,Math.min(paid,Math.round(paid*remaining/duration)));
+    const consumed=paid-refund;
+    await client.query("UPDATE kavosh_user_entitlements SET status='revoked',cancelled_at=NOW(),refunded_toman=$2,consumed_toman=$3 WHERE id=$1 AND status='active'",
+      [entitlement.id,refund,consumed]);
+    await client.query("UPDATE kavosh_users SET tier='رایگان',profile=COALESCE(profile,'{}'::jsonb)||jsonb_build_object('plan','رایگان','planExpires',0),updated_at=NOW() WHERE id=$1",[req.auth.userId]);
+    await client.query('INSERT INTO kavosh_wallet_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING',[req.auth.userId]);
+    const wallet=await client.query('SELECT balance_toman FROM kavosh_wallet_accounts WHERE user_id=$1 FOR UPDATE',[req.auth.userId]);
+    const next=BigInt(wallet.rows[0].balance_toman)+BigInt(refund);
+    if(next>BigInt(Number.MAX_SAFE_INTEGER)){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'موجودی کیف پول از حد مجاز بیشتر می‌شود.'});}
+    const balanceAfter=next.toString();
+    if(refund>0){
+      await client.query('UPDATE kavosh_wallet_accounts SET balance_toman=$2,updated_at=NOW() WHERE user_id=$1',[req.auth.userId,balanceAfter]);
+      await client.query("INSERT INTO kavosh_wallet_transactions(id,user_id,type,amount_toman,balance_after_toman,source,reference_id,description) VALUES($1,$2,'credit',$3,$4,'subscription_cancellation',$5,$6)",
+        [require('crypto').randomUUID(),req.auth.userId,refund,balanceAfter,'subscription-refund:'+entitlement.id,'بازگشت مانده اشتراک '+entitlement.name]);
+    }
+    await client.query("UPDATE kavosh_purchases SET status='refunded',metadata=metadata||$2::jsonb,updated_at=NOW() WHERE id=$1 AND user_id=$3",
+      [entitlement.source_ref,JSON.stringify({cancelledAt:now,refundedToman:refund,consumedToman:consumed}),req.auth.userId]);
+    await client.query("INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'subscription.cancelled_and_refunded','entitlement',$2,$3::jsonb)",
+      [req.auth.userId,entitlement.id,JSON.stringify({paidToman:paid,refundedToman:refund,consumedToman:consumed,remainingMs:remaining})]);
+    await client.query('COMMIT');
+    return res.json({ok:true,refundedToman:refund,consumedToman:consumed,paidToman:paid,balanceToman:balanceAfter});
+  }catch(error){
+    await client.query('ROLLBACK').catch(()=>{});
+    console.error('Subscription cancellation failed:',error.message);
+    return res.status(500).json({ok:false,error:'لغو اشتراک و محاسبه بازپرداخت انجام نشد.'});
+  }finally{client.release();}
+});
+
 app.get('/api/user-plan', requireUserSession, async (req,res) => {
   try {
     const result=await pgPool.query(
-      `SELECT e.plan_id,p.name,p.quotas,e.expires_at,e.status
+      `SELECT e.id AS entitlement_id,e.plan_id,p.name,p.quotas,e.expires_at,e.status,e.source,e.amount_paid_toman,e.refunded_toman,e.consumed_toman
        FROM kavosh_user_entitlements e JOIN kavosh_plan_catalog p ON p.plan_id=e.plan_id
        WHERE e.user_id=$1 AND e.status IN ('active','expired') AND e.starts_at<=NOW()
        ORDER BY e.starts_at DESC,e.created_at DESC LIMIT 1`,[req.auth.userId]);
@@ -2475,6 +2574,10 @@ app.get('/api/user-plan', requireUserSession, async (req,res) => {
     res.json({ok:true,plan:{
       planId:current.plan_id,plan:current.name,tier:current.name,quotas:current.quotas,
       planExpires:expiresAt,expired,expiresSoon,active:!!active,
+      canCancel:!!(active && active.source==='wallet' && Number(active.amount_paid_toman)>0),
+      entitlementId:active?active.entitlement_id:null,
+      amountPaidToman:active?Number(active.amount_paid_toman||0):0,
+      refundedToman:active?Number(active.refunded_toman||0):0,
       expiredPlan:expired?latest.name:null
     }});
   } catch(error) {
