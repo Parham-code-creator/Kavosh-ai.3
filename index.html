@@ -951,6 +951,12 @@
                     <label class="block text-xs font-medium text-slate-400 mb-1.5">شماره تلفن</label>
                     <input type="text" id="profile-phone" readonly class="w-full bg-slate-900/80 border border-slate-700/60 rounded-xl px-4 py-2.5 text-sm text-slate-100" dir="ltr" placeholder="هنوز دریافت نشده">
                 </div>
+                <div class="border-t border-slate-700/50 pt-4">
+                    <button type="button" onclick="openWalletModal()" class="w-full rounded-xl border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 font-bold py-3 px-4 flex items-center justify-between gap-3 transition">
+                        <span class="flex items-center gap-2"><i class="fa-solid fa-wallet"></i> کیف پول کاوش</span>
+                        <span class="text-xs">مشاهده موجودی و تراکنش‌ها <i class="fa-solid fa-chevron-left mr-1"></i></span>
+                    </button>
+                </div>
                 <div class="border-t border-slate-700/50 pt-4 space-y-2">
                     <h4 class="text-xs font-bold text-emerald-400">وضعیت اشتراک</h4>
                     <div class="bg-slate-900/70 border border-slate-700/50 rounded-xl p-3 text-xs space-y-1.5">
@@ -1045,6 +1051,34 @@
                 <button type="submit" id="ui-ticket-send" class="w-full bg-gradient-to-r from-sky-600 to-violet-600 hover:from-sky-500 hover:to-violet-500 text-white font-medium py-2.5 rounded-xl text-xs transition shadow-lg shadow-sky-500/20">ارسال تیکت</button>
             </form>
             <div id="user-tickets-list" class="space-y-2.5 max-h-60 overflow-y-auto pr-1"></div>
+        </div>
+    </div>
+
+    <!-- Wallet Modal -->
+    <div id="wallet-modal" style="display:none" class="fixed inset-0 bg-black/70 backdrop-blur-md z-[60] flex items-center justify-center p-4">
+        <div class="glass-strong border border-slate-700/50 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative space-y-5 max-h-[90vh] overflow-y-auto modal-enter">
+            <div class="flex items-center justify-between border-b border-slate-700/50 pb-4">
+                <h3 class="text-lg font-bold text-emerald-400 flex items-center gap-2"><i class="fa-solid fa-wallet"></i> کیف پول کاوش</h3>
+                <button type="button" onclick="closeWalletModal()" class="text-slate-300 hover:text-white p-2 rounded-xl hover:bg-slate-700/80" aria-label="بستن"><i class="fa-solid fa-xmark text-xl"></i></button>
+            </div>
+            <div class="rounded-2xl bg-gradient-to-br from-emerald-600/20 to-sky-600/10 border border-emerald-500/30 p-5 text-center space-y-2">
+                <div class="text-xs text-slate-400">موجودی قابل استفاده</div>
+                <div id="wallet-balance" class="text-3xl font-black text-emerald-300" dir="rtl">—</div>
+                <div class="text-xs text-slate-400">تومان</div>
+            </div>
+            <div class="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200 leading-7">
+                افزایش موجودی آنلاین پس از تکمیل اتصال امن درگاه پرداخت فعال می‌شود. در حال حاضر هیچ پرداختی از این بخش دریافت نمی‌شود.
+            </div>
+            <button type="button" disabled class="w-full rounded-xl bg-slate-700/60 text-slate-400 py-3 text-sm font-bold cursor-not-allowed"><i class="fa-solid fa-lock ml-2"></i>افزایش موجودی — به‌زودی</button>
+            <div class="space-y-3">
+                <div class="flex items-center justify-between">
+                    <h4 class="text-sm font-bold text-slate-200">تاریخچه تراکنش‌ها</h4>
+                    <button type="button" onclick="loadWallet()" class="text-xs text-sky-300 hover:text-sky-200"><i class="fa-solid fa-rotate ml-1"></i>به‌روزرسانی</button>
+                </div>
+                <div id="wallet-transactions" class="space-y-2 text-xs">
+                    <div class="text-center text-slate-500 py-5">در حال دریافت اطلاعات...</div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -6363,6 +6397,44 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                             + '<div class="text-[10px] text-slate-500 mt-1">' + (t.isClosed ? 'بسته' : 'باز') + '</div></div>';
                     }).join('');
                 }
+            }
+        }
+
+        function closeWalletModal() { const el=document.getElementById('wallet-modal'); if(el) el.style.display='none'; }
+        function openWalletModal() {
+            if(!currentUser){showToast(currentLang==='en'?'Please login first.':'برای مشاهده کیف پول ابتدا وارد حساب شوید.','error');openAuthModal();return;}
+            const el=document.getElementById('wallet-modal'); if(el) el.style.display='flex';
+            loadWallet();
+        }
+        async function loadWallet() {
+            const balanceEl=document.getElementById('wallet-balance');
+            const listEl=document.getElementById('wallet-transactions');
+            if(balanceEl) balanceEl.textContent='...';
+            if(listEl) listEl.innerHTML='<div class="text-center text-slate-500 py-5">در حال دریافت اطلاعات...</div>';
+            try {
+                const response=await fetch('/api/wallet',{method:'GET',credentials:'same-origin',headers:{'Accept':'application/json'}});
+                const data=await response.json().catch(()=>({}));
+                if(!response.ok||!data.ok) throw new Error(data.error||'دریافت کیف پول ناموفق بود.');
+                const money=Number(data.balanceToman||0);
+                if(balanceEl) balanceEl.textContent=money.toLocaleString('fa-IR');
+                const rows=Array.isArray(data.transactions)?data.transactions:[];
+                if(!listEl) return;
+                if(!rows.length){listEl.innerHTML='<div class="text-center text-slate-500 py-6 border border-slate-700/40 rounded-xl">هنوز تراکنشی ثبت نشده است.</div>';return;}
+                listEl.innerHTML=rows.map(tx=>{
+                    const credit=tx.type==='credit';
+                    const amount=Number(tx.amount_toman||0).toLocaleString('fa-IR');
+                    const date=tx.created_at?new Date(tx.created_at).toLocaleString(currentLang==='en'?'en-US':'fa-IR'):'—';
+                    const label=credit?'افزایش موجودی':'برداشت از کیف پول';
+                    return '<div class="rounded-xl border border-slate-700/50 bg-slate-900/50 p-3 flex items-center justify-between gap-3">'
+                        +'<div class="min-w-0"><div class="font-bold '+(credit?'text-emerald-300':'text-rose-300')+'">'+label+'</div>'
+                        +'<div class="text-[10px] text-slate-500 mt-1">'+date+'</div>'
+                        +'<div class="text-[10px] text-slate-500 mt-1 truncate">'+escapeHtml(tx.description||'')+'</div></div>'
+                        +'<div class="text-left shrink-0"><div class="font-bold '+(credit?'text-emerald-300':'text-rose-300')+'" dir="ltr">'+(credit?'+':'−')+amount+'</div>'
+                        +'<div class="text-[10px] text-slate-500 mt-1">موجودی: '+Number(tx.balance_after_toman||0).toLocaleString('fa-IR')+'</div></div></div>';
+                }).join('');
+            } catch(error) {
+                if(balanceEl) balanceEl.textContent='—';
+                if(listEl) listEl.innerHTML='<div class="text-center text-rose-300 py-5">'+escapeHtml(error.message||'خطا در دریافت کیف پول')+'</div>';
             }
         }
 
