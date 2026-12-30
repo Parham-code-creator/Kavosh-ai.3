@@ -494,6 +494,70 @@ app.post('/api/legacy-account/link', requireUserSession, requireRecentIdentityVe
   } finally {client.release();}
 });
 
+// ==================== کیف پول کاربران ====================
+app.get('/api/wallet', requireUserSession, async (req,res) => {
+  if (!pgPool || !dbReady) return res.status(503).json({ok:false,error:'کیف پول موقتاً در دسترس نیست.'});
+  try {
+    await pgPool.query(
+      'INSERT INTO kavosh_wallet_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING',
+      [req.auth.userId]
+    );
+    const [account,history] = await Promise.all([
+      pgPool.query('SELECT balance_toman,updated_at FROM kavosh_wallet_accounts WHERE user_id=$1',[req.auth.userId]),
+      pgPool.query(
+        'SELECT id,type,amount_toman,balance_after_toman,source,description,created_at FROM kavosh_wallet_transactions WHERE user_id=$1 ORDER BY created_at DESC LIMIT 50',
+        [req.auth.userId]
+      )
+    ]);
+    return res.json({ok:true,balanceToman:String(account.rows[0]?.balance_toman || 0),updatedAt:account.rows[0]?.updated_at || null,transactions:history.rows});
+  } catch(error) {
+    console.error('Wallet read failed:',error.message);
+    return res.status(503).json({ok:false,error:'دریافت اطلاعات کیف پول انجام نشد.'});
+  }
+});
+
+// Only authenticated administrators may issue a wallet credit. Every adjustment is
+// transactionally recorded and idempotent; client-side balance values are never trusted.
+app.post('/api/admin/wallet/credit', requireAdminSession, async (req,res) => {
+  const userId=String(req.body?.userId || '').trim();
+  const amount=Number(req.body?.amountToman);
+  const requestId=String(req.body?.requestId || '').trim();
+  const description=String(req.body?.description || 'افزایش موجودی توسط مدیریت').trim().slice(0,240);
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId))
+    return res.status(400).json({ok:false,error:'شناسه حساب معتبر نیست.'});
+  if(!Number.isSafeInteger(amount) || amount<1000 || amount>100000000)
+    return res.status(400).json({ok:false,error:'مبلغ باید بین ۱٬۰۰۰ تا ۱۰۰٬۰۰۰٬۰۰۰ تومان باشد.'});
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(requestId))
+    return res.status(400).json({ok:false,error:'شناسه یکتای درخواست معتبر نیست.'});
+  if(!pgPool || !dbReady) return res.status(503).json({ok:false,error:'پایگاه داده آماده نیست.'});
+  const client=await pgPool.connect();
+  try {
+    await client.query('BEGIN');
+    const activeUser=await client.query("SELECT id FROM kavosh_users WHERE id=$1 AND status='active' FOR UPDATE",[userId]);
+    if(!activeUser.rows.length){await client.query('ROLLBACK');return res.status(404).json({ok:false,error:'حساب کاربری فعال پیدا نشد.'});}
+    await client.query('INSERT INTO kavosh_wallet_accounts(user_id) VALUES($1) ON CONFLICT(user_id) DO NOTHING',[userId]);
+    const account=await client.query('SELECT balance_toman FROM kavosh_wallet_accounts WHERE user_id=$1 FOR UPDATE',[userId]);
+    const nextBalance=BigInt(account.rows[0].balance_toman)+BigInt(amount);
+    if(nextBalance>BigInt(Number.MAX_SAFE_INTEGER)){await client.query('ROLLBACK');return res.status(409).json({ok:false,error:'موجودی از حد مجاز بیشتر می‌شود.'});}
+    await client.query('UPDATE kavosh_wallet_accounts SET balance_toman=$2,updated_at=NOW() WHERE user_id=$1',[userId,nextBalance.toString()]);
+    await client.query(
+      "INSERT INTO kavosh_wallet_transactions(id,user_id,type,amount_toman,balance_after_toman,source,reference_id,description) VALUES($1,$2,'credit',$3,$4,'admin_adjustment',$5,$6)",
+      [require('crypto').randomUUID(),userId,amount,nextBalance.toString(),'wallet-admin-credit:'+requestId,description]
+    );
+    await client.query(
+      "INSERT INTO kavosh_audit_log(actor_user_id,action,resource_type,resource_id,details) VALUES($1,'wallet.credited','user',$2,$3::jsonb)",
+      [null,userId,JSON.stringify({amountToman:amount,requestId,description})]
+    );
+    await client.query('COMMIT');
+    return res.json({ok:true,balanceToman:nextBalance.toString()});
+  } catch(error) {
+    await client.query('ROLLBACK').catch(()=>{});
+    if(error.code==='23505') return res.status(409).json({ok:false,error:'این درخواست قبلاً ثبت شده است.'});
+    console.error('Wallet credit failed:',error.message);
+    return res.status(500).json({ok:false,error:'افزایش موجودی انجام نشد.'});
+  } finally {client.release();}
+});
+
 app.get('/api/auth/me', requireUserSession, (req,res) => {
   const u=req.auth.user;
   res.json({ok:true,authenticated:true,user:{uid:u.id,username:u.username || u.email || u.phone || ('user_'+u.id.slice(0,8)),eitaaId:u.eitaa_id, email:u.email,phone:u.phone,displayName:u.display_name,tier:u.tier,role:u.role,profile:u.profile}});
