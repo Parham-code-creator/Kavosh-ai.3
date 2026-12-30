@@ -575,7 +575,7 @@ check('subscription endpoint reports expiry and upcoming renewal warnings', () =
 check('wallet uses durable per-user balances and immutable transaction history', () => {
   const source=fs.readFileSync(serverPath,'utf8');
   const browser=fs.readFileSync(htmlPath,'utf8');
-  const migration=fs.readFileSync(path.join(root,'migrations','016_wallet.sql'),'utf8');
+  const migration=fs.readFileSync(path.join(root,'migrations','021_wallet.sql'),'utf8');
   if(!/CREATE TABLE IF NOT EXISTS kavosh_wallet_accounts/i.test(migration) ||
      !/CREATE TABLE IF NOT EXISTS kavosh_wallet_transactions/i.test(migration) ||
      !/REFERENCES kavosh_users\(id\) ON DELETE CASCADE/i.test(migration) ||
