@@ -7,6 +7,7 @@ let nodemailer = null;
 try { nodemailer = require('nodemailer'); } catch (e) { console.warn('nodemailer not installed — email OTP disabled until npm install'); }
 const app = express();
 const { Pool } = require('pg');
+const paymentGatewayRotation = require('./payment-gateways');
 const pgPool = process.env.DATABASE_URL ? new Pool({
   connectionString: process.env.DATABASE_URL,
   // Render internal database URLs generally use TLS only when explicitly requested.
@@ -1285,6 +1286,18 @@ app.post('/api/groq', requireUserSession, async (req, res) => {
     });
   } catch (error) {
     res.status(500).json({ error: { message: error.message || 'Proxy error' } });
+  }
+});
+
+// Gateway configuration is intentionally separate from payment execution.
+// This endpoint exposes readiness only; it never exposes merchant secrets.
+app.get('/api/payment/gateways/status', requireUserSession, async (req, res) => {
+  try {
+    const gateways = await paymentGatewayRotation.getStatus(pgPool, dbReady);
+    return res.json({ ok: true, rotationEnabled: paymentGatewayRotation.rotationEnabled(), gateways });
+  } catch (error) {
+    console.error('Payment gateway status failed:', error.message);
+    return res.status(503).json({ ok: false, error: 'وضعیت درگاه‌ها فعلاً در دسترس نیست.' });
   }
 });
 
