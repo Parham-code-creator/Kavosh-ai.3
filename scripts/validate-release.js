@@ -571,3 +571,29 @@ check('subscription endpoint reports expiry and upcoming renewal warnings', () =
       !browser.includes('kavosh_expiry_notice_') || !browser.includes('kavosh_expiry_soon_'))
     throw new Error('expiry state must reach the client and trigger user notifications');
 });
+
+check('wallet uses durable per-user balances and immutable transaction history', () => {
+  const source=fs.readFileSync(serverPath,'utf8');
+  const browser=fs.readFileSync(htmlPath,'utf8');
+  const migration=fs.readFileSync(path.join(root,'migrations','016_wallet.sql'),'utf8');
+  if(!/CREATE TABLE IF NOT EXISTS kavosh_wallet_accounts/i.test(migration) ||
+     !/CREATE TABLE IF NOT EXISTS kavosh_wallet_transactions/i.test(migration) ||
+     !/REFERENCES kavosh_users\(id\) ON DELETE CASCADE/i.test(migration) ||
+     !/reference_id TEXT UNIQUE/i.test(migration))
+    throw new Error('wallet schema must persist account balances and unique ledger references');
+  const walletStart=source.indexOf("app.get('/api/wallet'");
+  const creditStart=source.indexOf("app.post('/api/admin/wallet/credit'");
+  const authMe=source.indexOf("app.get('/api/auth/me'",walletStart);
+  const wallet=source.slice(walletStart,creditStart);
+  const credit=source.slice(creditStart,authMe);
+  if(walletStart<0 || !wallet.includes('requireUserSession') ||
+     !wallet.includes('kavosh_wallet_transactions') || !wallet.includes('LIMIT 50'))
+    throw new Error('wallet read API must be authenticated and return recent ledger entries');
+  if(!credit.includes('requireAdminSession') || !credit.includes("client.query('BEGIN')") ||
+     !credit.includes("client.query('COMMIT')") || !credit.includes('wallet-admin-credit:') ||
+     !credit.includes("error.code==='23505'"))
+    throw new Error('wallet credits must be admin-only, transactional and idempotent');
+  if(!browser.includes('id="wallet-modal"') || !browser.includes("function openWalletModal()") ||
+     !browser.includes("fetch('/api/wallet'") || !browser.includes('id="wallet-transactions"'))
+    throw new Error('wallet interface must expose balance and transaction history');
+});
