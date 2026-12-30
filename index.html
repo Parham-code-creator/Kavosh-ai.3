@@ -964,6 +964,7 @@
                         <div class="flex justify-between"><span class="text-slate-400">وضعیت</span><span id="profile-sub-status" class="text-slate-200">—</span></div>
                         <div class="flex justify-between"><span class="text-slate-400">تاریخ انقضا</span><span id="profile-sub-expires" class="text-slate-200" dir="ltr">—</span></div>
                     </div>
+                    <button id="profile-cancel-subscription" type="button" onclick="cancelWalletSubscription()" style="display:none" class="w-full rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/20 text-rose-300 font-bold py-2.5 text-xs">لغو اشتراک و بازگشت مانده به کیف پول</button>
                 </div>
                 <div class="border-t border-slate-700/50 pt-4 space-y-2">
                     <h4 class="text-xs font-bold text-amber-400">سابقه خرید اشتراک</h4>
@@ -1067,9 +1068,9 @@
                 <div class="text-xs text-slate-400">تومان</div>
             </div>
             <div class="rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-xs text-amber-200 leading-7">
-                افزایش موجودی آنلاین پس از تکمیل اتصال امن درگاه پرداخت فعال می‌شود. در حال حاضر هیچ پرداختی از این بخش دریافت نمی‌شود.
+                خرید اشتراک با موجودی فعلی کیف پول امکان‌پذیر است. افزایش موجودی آنلاین تا اتصال امن درگاه غیرفعال می‌ماند.
             </div>
-            <button type="button" disabled class="w-full rounded-xl bg-slate-700/60 text-slate-400 py-3 text-sm font-bold cursor-not-allowed"><i class="fa-solid fa-lock ml-2"></i>افزایش موجودی — به‌زودی</button>
+            <button type="button" onclick="closeWalletModal();openPlansModal()" class="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 text-white py-3 text-sm font-bold"><i class="fa-solid fa-crown ml-2"></i>خرید اشتراک با کیف پول</button>
             <div class="space-y-3">
                 <div class="flex items-center justify-between">
                     <h4 class="text-sm font-bold text-slate-200">تاریخچه تراکنش‌ها</h4>
@@ -1097,6 +1098,8 @@
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4" id="plans-container"></div>
             <div id="payment-box" style="display: none;" class="bg-slate-900/60 border border-slate-700/50 p-5 rounded-2xl space-y-4">
+                <button type="button" onclick="paySubscriptionWithWallet()" class="w-full bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold py-3 rounded-xl text-sm"><i class="fa-solid fa-wallet ml-2"></i>پرداخت امن با کیف پول کاوش</button>
+                <p class="text-[11px] text-slate-400 text-center">مبلغ نهایی در سرور محاسبه و پیش از خرید با موجودی کیف پول بررسی می‌شود.</p>
                 <h4 class="text-sm font-bold text-amber-400 border-b border-slate-700/50 pb-2.5"><span id="ui-pay-header">پرداخت اشتراک:</span> <span id="selected-plan-name"></span> (<span id="selected-plan-price"></span> تومان)</h4>
                 
                 <!-- بخش کدهای تخفیف فعال -->
@@ -5879,6 +5882,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                 const data = await res.json().catch(function () { return {}; });
                 const plan = data && data.plan;
                 if (!plan) return false;
+                window.currentServerPlan = plan;
                 if (plan.expired || (plan.planExpires && Date.now() > Number(plan.planExpires))) {
                     const expiryKey = 'kavosh_expiry_notice_' + currentUser.username + '_' + String(plan.planExpires || 'expired');
                     if (!localStorage.getItem(expiryKey)) {
@@ -6311,6 +6315,8 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         function renderProfileSubscription() {
             if (!currentUser) return;
             const st = getSubscriptionStatus(currentUser);
+            const cancelButton = document.getElementById('profile-cancel-subscription');
+            if (cancelButton) cancelButton.style.display = window.currentServerPlan && window.currentServerPlan.canCancel ? 'block' : 'none';
             const tEl = document.getElementById('profile-sub-tier');
             const sEl = document.getElementById('profile-sub-status');
             const eEl = document.getElementById('profile-sub-expires');
@@ -6398,6 +6404,55 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
                     }).join('');
                 }
             }
+        }
+
+
+        async function paySubscriptionWithWallet() {
+            if (!currentUser || !selectedPlan) { showToast('ابتدا وارد حساب شوید و یک طرح انتخاب کنید.', 'error'); return; }
+            if (appliedDiscount && Number(appliedDiscount.percent) > 0) {
+                showToast('برای پرداخت با کیف پول، کدهای تخفیف محلی قابل اعمال نیستند؛ تخفیف مدت اشتراک خودکار محاسبه می‌شود.', 'error');
+                return;
+            }
+            const months = Number(selectedDuration || 1);
+            const response = await fetch('/api/wallet/purchase-subscription', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ planId: selectedPlan.planId, months })
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.ok) {
+                if (data.requiredToman) showToast((data.error || 'موجودی کافی نیست') + ' مبلغ لازم: ' + Number(data.requiredToman).toLocaleString('fa-IR') + ' تومان', 'error');
+                else showToast(data.error || 'خرید اشتراک از کیف پول انجام نشد.', 'error');
+                return;
+            }
+            currentUser.tier = data.plan; currentUser.plan = data.plan; currentUser.planExpires = data.expiresAt;
+            try { persistSession(currentUser, true); } catch (_) {}
+            closePlansModal();
+            showToast('اشتراک فعال شد. مبلغ ' + Number(data.amountToman).toLocaleString('fa-IR') + ' تومان از کیف پول کسر شد.');
+            try { await refreshMyPlanFromServer(); } catch (_) {}
+            try { await loadWallet(); } catch (_) {}
+            try { renderProfileSubscription(); updateQuotaUI(); } catch (_) {}
+        }
+
+        async function cancelWalletSubscription() {
+            if (!window.confirm('اشتراک فعلی لغو شود؟ هزینه مدت استفاده‌شده کسر و مانده به کیف پول برمی‌گردد.')) return;
+            const button = document.getElementById('profile-cancel-subscription');
+            if (button) button.disabled = true;
+            try {
+                const response = await fetch('/api/subscription/cancel', {
+                    method: 'POST', credentials: 'same-origin',
+                    headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({})
+                });
+                const data = await response.json().catch(() => ({}));
+                if (!response.ok || !data.ok) throw new Error(data.error || 'لغو اشتراک انجام نشد.');
+                currentUser.tier = 'رایگان'; currentUser.plan = 'رایگان'; currentUser.planExpires = 0;
+                try { persistSession(currentUser, true); } catch (_) {}
+                showToast('اشتراک لغو شد؛ ' + Number(data.refundedToman).toLocaleString('fa-IR') + ' تومان به کیف پول برگشت.');
+                await refreshMyPlanFromServer(); await loadWallet();
+                renderProfileSubscription(); updateQuotaUI();
+            } catch (error) {
+                showToast(error.message || 'لغو اشتراک انجام نشد.', 'error');
+            } finally { if (button) button.disabled = false; }
         }
 
         function closeWalletModal() { const el=document.getElementById('wallet-modal'); if(el) el.style.display='none'; }
@@ -7008,7 +7063,7 @@ The user also wants an IMAGE. You MUST still write a full useful text explanatio
         });
 
             // FINAL BIND — always runs
-            var __bindNames = ['adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'linkLegacyAccount', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
+            var __bindNames = ['cancelWalletSubscription', 'paySubscriptionWithWallet', 'adminReplyTicket', 'applyDiscountCode', 'approveReceipt', 'banUser', 'changeDuration', 'clearChat', 'closeAdminChatsModal', 'closeAdminModal', 'closeAuthModal', 'closeConfirmModal', 'closeFeedbackModal', 'closeInputModal', 'closeLibraryView', 'closeMyTicket', 'closePlansModal', 'closeProfileModal', 'closeSidebarMobile', 'closeTicketModal', 'closeV2Tools', 'closeWelcomeModal', 'confirmClearAllChats', 'confirmDeleteMyAccount', 'confirmDeleteSingleChat', 'confirmLogout', 'copyAccountUid', 'copyCodeBlock', 'copyPayCardNumber', 'copyProfileUid', 'createDiscountCode', 'createFolderPrompt', 'deleteDiscountCode', 'downloadCodeBlock', 'downloadGeneratedImage', 'executeConfirmAction', 'fillAndSend', 'fillDiscountCode', 'filterLibraryByFolder', 'finishUidModal', 'goBack', 'handleLogin', 'handleRegister', 'linkLegacyAccount', 'handleSendAction', 'loadChat', 'loadChatFromLibrary', 'messageToPdf', 'moveChatToFolder', 'newChat', 'notifyUsersAboutDiscount', 'openAdminModal', 'openAuthModal', 'openLibrary', 'openPlansModal', 'openProfileModal', 'openReceiptLightbox', 'openTicketModal', 'openV2Tools', 'promptMoveToFolder', 'rateMessage', 'regenerateAccountUid', 'rejectReceipt', 'removeAttachedFile', 'renameChatPrompt', 'reportMessage', 'requestEitaaContact', 'saveAdminPlanPrices', 'saveEitaaConfig', 'scrollProfileModal', 'selectPlan', 'sendMessage', 'sendRecoverOtp', 'setAppTheme', 'setModeAndFocus', 'setPayMode', 'shareMessage', 'stopCurrentProcess', 'submitFeedback', 'submitRecoverAccount', 'switchLibraryFullTab', 'switchTab', 'toggleChatMenu', 'toggleMode', 'toggleMsgMenu', 'toggleRecoverBox', 'toggleSidebar', 'toggleTheme', 'toggleVoiceInput', 'unbanUser', 'userReplyTicket', 'v2AddGrade', 'v2AdminSummary', 'v2Bourse', 'v2BourseTrade', 'v2Buy', 'v2Contests', 'v2CreateClass', 'v2JoinClass', 'v2KnowIngest', 'v2KnowSearch', 'v2Ktba', 'v2ListClasses', 'v2LoadModels', 'v2LoadNews', 'v2RoomChat', 'v2RoomJoin', 'v2RoomSaveBoard', 'v2Shop', 'v2TeacherChat', 'v2Videos', 'v2WebSearch', 'viewUserChats'];
             __bindNames.forEach(function(n){
                 try {
                     var fn = window[n];
